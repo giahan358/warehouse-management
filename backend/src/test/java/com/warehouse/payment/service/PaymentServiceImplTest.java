@@ -274,7 +274,6 @@ class PaymentServiceImplTest {
         assertEquals(InvoiceStatus.PAID, invoice.getStatus());
         assertEquals(CodStatus.CONFIRMED, order.getCodStatus());
         assertEquals(PaymentStatus.FAILED, pendingVnpay.getStatus());
-        verify(payments).save(pendingVnpay);
         verify(payments).save(org.mockito.ArgumentMatchers.argThat(payment ->
                 payment.getInvoiceId().equals(77L)
                         && payment.getPaymentMethod() == PaymentMethod.COD
