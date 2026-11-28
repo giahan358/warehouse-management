@@ -46,4 +46,15 @@ class AuthControllerEmailVerificationTest {
         assertTrue(response.getBody().contains("Liên kết không hợp lệ"));
         verify(authService).verifyEmail(org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    void logoutReturnsSuccessWithoutRevokingTheStatelessToken() {
+        AuthService authService = mock(AuthService.class);
+        AuthController controller = new AuthController(authService, mock(JwtService.class));
+
+        var response = controller.logout();
+
+        assertEquals("Đăng xuất thành công", response.message());
+        verifyNoInteractions(authService);
+    }
 }

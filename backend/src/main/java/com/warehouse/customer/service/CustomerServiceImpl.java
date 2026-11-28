@@ -6,6 +6,7 @@ import com.warehouse.common.enums.UserRole;
 import com.warehouse.common.enums.UserStatus;
 import com.warehouse.common.exception.BusinessException;
 import com.warehouse.common.response.PageResponse;
+import com.warehouse.common.util.DatabaseConstraintUtils;
 import com.warehouse.common.util.EnumParser;
 import com.warehouse.customer.dto.CreateCustomerRequest;
 import com.warehouse.customer.dto.CustomerListResponse;
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -90,7 +92,18 @@ public class CustomerServiceImpl implements CustomerService {
                 : request.servicePackage());
         customer.setCapacityM3(request.capacityM3() == null ? BigDecimal.ZERO : request.capacityM3());
         customer.setCreatedAt(LocalDateTime.now(BUSINESS_ZONE));
-        Customer saved = customerRepository.save(customer);
+        Customer saved;
+        try {
+            saved = customerRepository.saveAndFlush(customer);
+        } catch (DataIntegrityViolationException exception) {
+            if (DatabaseConstraintUtils.isUniqueConstraintViolation(exception, "user_id")) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "CUSTOMER_PROFILE_EXISTS",
+                        "Tài khoản đã có hồ sơ khách hàng");
+            }
+            throw exception;
+        }
         return findDetails(saved.getId());
     }
 
