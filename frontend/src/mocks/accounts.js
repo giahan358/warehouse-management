@@ -28,7 +28,7 @@ export const accountsMock = [
   {
     id: 'USR-CUS-108',
     name: 'Nguyễn Hoàng Lan',
-    email: 'lan.nguyen@anphattech.vn',
+    email: 'customer@example.com',
     password: 'Customer@123',
     role: 'CUSTOMER',
     org: 'An Phát Tech Corp',

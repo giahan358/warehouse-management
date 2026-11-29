@@ -38,6 +38,19 @@ FE nên test ở 3 mức:
 
 Ví dụ, FE có thể dùng dữ liệu giả để kiểm tra danh sách hàng hóa mà chưa cần kết nối MySQL. Khi BE hoàn thành API, chuyển sang gọi API thật qua axiosClient.js.
 
+**Kết nối Frontend với Backend**
+
+Trong `frontend/.env`, cấu hình địa chỉ Backend và tắt mock:
+
+```env
+VITE_API_BASE_URL=http://localhost:8080/api/v1
+VITE_USE_MOCK=false
+```
+
+Khởi động lại Vite sau khi đổi biến môi trường. Backend phải đang chạy, tài khoản Customer phải đăng nhập qua `/customer/login` bằng tài khoản đã tồn tại trong Backend và có hồ sơ Customer liên kết. Tài khoản demo trong `accounts.js` chỉ dùng ở chế độ mock, không phải tài khoản đăng nhập Backend.
+
+Cổng Customer dùng các API Backend sau: `/auth/me`; `/dashboard/customer` và `/dashboard/customer/operations`; `/inventory/me` và `/inventory/me/summary`; `/inbound-receipts` (kèm chi tiết, trạng thái, sản phẩm và hủy); `/outbound-orders` và `/cod/me`; `/products`; `/invoices/me`, `/invoices/me/current` và `/invoices/{id}/payments/vnpay`; `/customers/me`. Các yêu cầu phân trang dùng tham số `page` và `size` của Spring, token đăng nhập được gửi trong header Bearer.
+
 Chạy test:
 ```
 npm run test:run
