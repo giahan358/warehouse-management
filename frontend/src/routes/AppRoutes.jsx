@@ -48,7 +48,7 @@ export default function AppRoutes() {
             <Route path="emails" element={<EmailHistoryPage />} />
           </Route>
 
-          <Route element={<RoleRoute allow={[ROLES.STAFF]} />}>
+          <Route element={<RoleRoute allow={[ROLES.ADMIN, ROLES.STAFF]} />}>
             <Route path="staff/inbound" element={<StaffInboundSchedulePage />} />
             <Route path="staff/counting" element={<StaffCountingListPage />} />
             <Route path="staff/counting/:id" element={<InboundDetailPage />} />

@@ -1,5 +1,5 @@
-import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
-import { usersMock } from '../mocks/data'
+import axiosClient from './internalClient'
+
 import { unwrapApi, unwrapPage } from './apiResponse'
 
 const normalizeUser = (user) => ({
@@ -12,28 +12,14 @@ const normalizeUser = (user) => ({
   status: user.status,
 })
 
-export const getAll = async (params) => USE_MOCK
-  ? mockResolve([...usersMock])
-  : (await unwrapPage(await axiosClient.get('/users', { params }))).items.map(normalizeUser)
+export const getAll = async (params) => (await unwrapPage(await axiosClient.get('/users', { params }))).items.map(normalizeUser)
 
-export const getSummary = async () => USE_MOCK
-  ? mockResolve({ totalUsers: usersMock.length, customerCount: 0, staffCount: 0, lockedCount: 0 })
-  : unwrapApi(await axiosClient.get('/users/summary'))
-export const getPermissionMatrix = async () => USE_MOCK
-  ? mockResolve(null)
-  : unwrapApi(await axiosClient.get('/users/permission-matrix'))
+export const getSummary = async () => unwrapApi(await axiosClient.get('/users/summary'))
+export const getPermissionMatrix = async () => unwrapApi(await axiosClient.get('/users/permission-matrix'))
 export const getById = async (id) => normalizeUser(unwrapApi(await axiosClient.get(`/users/${id}`)))
 
 export const create = async (payload) => {
-  if (USE_MOCK) {
-    const prefix = { CUSTOMER: 'CUS', STAFF: 'STF', ADMIN: 'ADM' }[payload.role]
-    const row = { id: `USR-${prefix}-${String(usersMock.length + 100).padStart(3, '0')}`,
-      name: payload.fullName,
-      email: payload.email, provider: 'Email', role: payload.role,
-      org: payload.role === 'CUSTOMER' ? payload.businessName : 'Trung tâm Điều hành Quốc gia', status: 'ACTIVE' }
-    usersMock.unshift(row)
-    return mockResolve(row)
-  }
+  
   if (payload.role === 'STAFF') {
     const result = unwrapApi(await axiosClient.post('/users', {
       fullName: payload.fullName, email: payload.email, phone: payload.phone,
@@ -81,20 +67,12 @@ export const create = async (payload) => {
 }
 
 export const updateStatus = async (id, status, reason) => {
-  if (USE_MOCK) {
-    const row = usersMock.find((user) => user.id === id)
-    if (row) row.status = status
-    return mockResolve(row ? { ...row } : { id, status })
-  }
+  
   return normalizeUser(unwrapApi(await axiosClient.patch(`/users/${id}/status`, { status, reason })))
 }
 
 // Backend has no role/scope mutation or delete endpoint; keep these calls explicit.
-export const updatePermissions = (id, scopes) => USE_MOCK
-  ? mockResolve({ id, scopes })
-  : Promise.reject(new Error('Backend hiện chưa có API cập nhật ma trận phân quyền.'))
-export const remove = (id) => USE_MOCK
-  ? mockResolve({ id })
-  : Promise.reject(new Error('Backend hiện chưa có API xóa tài khoản.'))
+export const updatePermissions = (id, scopes) => Promise.reject(new Error('Backend hiện chưa có API cập nhật ma trận phân quyền.'))
+export const remove = (id) => Promise.reject(new Error('Backend hiện chưa có API xóa tài khoản.'))
 
 export default { getAll, getSummary, getPermissionMatrix, getById, create, updateStatus, updatePermissions, remove }

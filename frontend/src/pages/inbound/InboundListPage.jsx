@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Input, Select, Space, Table, message } from 'antd'
 import { PlusCircleOutlined, SearchOutlined, WarningOutlined, CarOutlined } from '@ant-design/icons'
+import { useNavigate } from 'react-router-dom'
 import inboundApi from '../../api/inboundApi'
 import PageHeader from '../../components/common/PageHeader'
 import StatusTag from '../../components/common/StatusTag'
@@ -12,6 +13,7 @@ import AsnDetailModal from '../../components/common/AsnDetailModal'
 const dockColor = { 'Dock D-01': '#0057c2', 'Dock D-02': '#727786', 'Dock D-03': '#006767' }
 
 export default function InboundListPage() {
+  const navigate = useNavigate()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState([])
@@ -69,6 +71,7 @@ export default function InboundListPage() {
   }
 
   const columns = [
+    {title:'Kiểm đếm',render:(_,r) => <Button size="small" onClick={() => navigate('/staff/counting/'+(r.receiptId ?? r.id))}>Mở phiếu</Button>},
     {
       title: 'MÃ PHIẾU ASN', dataIndex: 'id',
       render: (v, r) => <span className="mono-link" style={r.status === 'CANCELLED' ? { color: '#727786' } : undefined}>{r.status === 'CANCELLED' && <span style={{ color: '#ba1a1a' }}>⊗ </span>}{v}</span>,

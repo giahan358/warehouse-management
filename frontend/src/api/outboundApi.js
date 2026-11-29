@@ -1,11 +1,12 @@
-import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
-import { outboundMock } from '../mocks/data'
-import { fulfillmentMock } from '../mocks/staffData'
+import axiosClient from './internalClient'
+
+
 import { unwrapApi, unwrapPage, toNumber } from './apiResponse'
 
 const normalizeStatus = (status) => status === 'PREPARING' ? 'PICKING' : status
 const displayCarrier = (carrier) => carrier === 'VIETTEL_POST' ? 'Viettel Post'
-  : ['GHN', 'SELF_PICKUP'].includes(carrier) ? carrier : '—'
+  : carrier === 'SELF_PICKUP' ? 'Nhận tại kho'
+    : carrier === 'GHN' ? 'GHN' : '—'
 const normalizeOrder = (order) => ({
   ...order,
   id: order.orderCode ?? String(order.id ?? ''),
@@ -46,12 +47,10 @@ const normalizeDetail = async (order) => {
   return { ...normalizeOrder(order), contract: '', dock: '—', items }
 }
 
-export const getAll = async (params) => USE_MOCK
-  ? mockResolve(outboundMock)
-  : (await unwrapPage(await axiosClient.get('/outbound-orders', { params }))).items.map(normalizeOrder)
+export const getAll = async (params) => (await unwrapPage(await axiosClient.get('/outbound-orders', { params }))).items.map(normalizeOrder)
 
 export const getFulfillment = async (params) => {
-  if (USE_MOCK) return mockResolve(structuredClone(fulfillmentMock))
+  
   const [ordersRes, countsRes] = await Promise.all([
     axiosClient.get('/outbound-orders', { params: { page: 0, size: 100, ...params } }),
     axiosClient.get('/outbound-orders/status-counts'),
@@ -65,16 +64,14 @@ export const getFulfillment = async (params) => {
 }
 
 export const getById = async (id) => {
-  if (USE_MOCK) return mockResolve(outboundMock.find((row) => row.id === id) ?? null)
+  
   return normalizeDetail(unwrapApi(await axiosClient.get(`/outbound-orders/${id}`)))
 }
 
-export const getStatusCounts = async (params) => USE_MOCK
-  ? mockResolve(null)
-  : unwrapApi(await axiosClient.get('/outbound-orders/status-counts', { params }))
+export const getStatusCounts = async (params) => unwrapApi(await axiosClient.get('/outbound-orders/status-counts', { params }))
 
 export const updateStatus = async (id, status) => {
-  if (USE_MOCK) return mockResolve({ id, status })
+  
   const endpoints = {
     PICKING: 'start-preparing', PREPARING: 'start-preparing',
     PACKED: 'mark-packed', HANDED_OVER: 'mark-in-delivery', IN_DELIVERY: 'mark-in-delivery',
@@ -85,21 +82,15 @@ export const updateStatus = async (id, status) => {
   return normalizeOrder(unwrapApi(await axiosClient.patch('/outbound-orders/' + id + '/' + endpoint)))
 }
 
-export const updateActualQuantity = async (orderId, itemId, quantityActual, note) => USE_MOCK
-  ? mockResolve({ orderId, itemId, quantityActual, note })
-  : unwrapApi(await axiosClient.patch('/outbound-orders/' + orderId + '/items/' + itemId + '/actual-quantity', { quantityActual, note }))
+export const updateActualQuantity = async (orderId, itemId, quantityActual, note) => unwrapApi(await axiosClient.patch('/outbound-orders/' + orderId + '/items/' + itemId + '/actual-quantity', { quantityActual, note }))
 
-export const updateTracking = async (id, carrier, trackingCode) => USE_MOCK
-  ? mockResolve({ id, carrier, trackingCode })
-  : normalizeOrder(unwrapApi(await axiosClient.patch('/outbound-orders/' + id + '/tracking', { carrier, trackingCode })))
+export const updateTracking = async (id, carrier, trackingCode) => normalizeOrder(unwrapApi(await axiosClient.patch('/outbound-orders/' + id + '/tracking', { carrier, trackingCode })))
 
 export const getHandoverReport = async (id) => {
-  if (USE_MOCK) return mockResolve(null)
+  
   return normalizeDetail(unwrapApi(await axiosClient.get('/outbound-orders/' + id + '/handover-report')))
 }
 
-export const reportShortage = (id, payload) => USE_MOCK
-  ? mockResolve({ id, reported: true })
-  : Promise.reject(new Error('Backend chưa có API báo cáo thiếu riêng; cần cập nhật số lượng thực tế từng mặt hàng.'))
+export const reportShortage = (id, payload) => Promise.reject(new Error('Backend chưa có API báo cáo thiếu riêng; cần cập nhật số lượng thực tế từng mặt hàng.'))
 
 export default { getAll, getFulfillment, getById, getStatusCounts, updateStatus, updateActualQuantity, updateTracking, getHandoverReport, reportShortage }

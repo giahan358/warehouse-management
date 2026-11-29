@@ -154,7 +154,7 @@ export default function StaffInboundSchedulePage() {
       <PageHeader
         eyebrow="TIẾP NHẬN HÀNG / DANH SÁCH LỊCH NHẬP KHO TỪ KHÁCH HÀNG"
         title="Tiếp nhận & Quản lý Lịch nhập kho"
-        tag="CA SÁNG • DOCK A1-A6 HOẠT ĐỘNG"
+        tag="CA SÁNG"
         extra={
           <div style={{ display: 'flex', gap: 8 }}>
             <Button icon={<ReloadOutlined />} onClick={refresh}>Làm mới</Button>

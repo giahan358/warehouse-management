@@ -1,7 +1,7 @@
-import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
-import { inventoryMock } from '../mocks/data'
-import { staffInventoryMock } from '../mocks/staffData'
-import { stockHistoryMock } from '../mocks/popupData'
+import axiosClient from './internalClient'
+
+
+
 import { unwrapApi, unwrapPage, toNumber } from './apiResponse'
 
 const normalizeInventory = (row) => ({
@@ -30,7 +30,7 @@ async function getLiveInventory(params) {
 }
 
 export const getAll = async (params) => {
-  if (USE_MOCK) return mockResolve([...inventoryMock])
+  
   const [productsResponse, inventoryResponse, customersResponse] = await Promise.all([
     axiosClient.get('/products', { params: { page: 0, size: 100, ...params } }),
     axiosClient.get('/inventory', { params: { page: 0, size: 100, ...params } }),
@@ -49,6 +49,7 @@ export const getAll = async (params) => {
       id: stock?.id ?? product.id,
       inventoryId: stock?.inventoryId,
       productId: product.id,
+      productStatus: product.status,
       sku: product.sku,
       name: product.name,
       tag: product.category ?? '—',
@@ -69,31 +70,23 @@ export const getAll = async (params) => {
 }
 
 export const getStaffInventory = async (params) => {
-  if (USE_MOCK) return mockResolve(staffInventoryMock)
+  
   return (await getLiveInventory(params)).items.map(normalizeInventory)
 }
 
 export const getSummary = async (params) => {
-  if (USE_MOCK) return mockResolve(null)
+  
   return unwrapApi(await axiosClient.get('/inventory/summary', { params }))
 }
 
 // BE exposes a product's current stock, not a movement history endpoint.
 export const getStockHistory = async (productId) => {
-  if (USE_MOCK) return mockResolve(stockHistoryMock[productId] ?? [])
+  
   throw new Error('Backend hiện chưa có API lịch sử biến động tồn kho.')
 }
 
 export const createSku = async (payload) => {
-  if (USE_MOCK) {
-    const { skuTenantOptions } = await import('../mocks/popupData')
-    const owner = skuTenantOptions.find((t) => t.value === payload.tenantId)?.label.split(' (')[0] ?? payload.tenantId
-    const row = { ...payload, sku: payload.sku, tag: payload.categoryTag, name: payload.name, owner,
-      bin: `Z${payload.zone}-CHƯA GÁN`, onHand: 0, allocated: 0, unit: payload.uom,
-      status: 'OUT', received: '—', note: 'Chờ nhập kho lần đầu' }
-    inventoryMock.unshift(row)
-    return mockResolve(row)
-  }
+  
   const dimensions = String(payload.dimensions ?? '').split(/[x×]/i).map((value) => Number(value.trim()))
   if (dimensions.length !== 3 || dimensions.some((value) => !Number.isFinite(value) || value <= 0)) {
     throw new Error('Kích thước sản phẩm cần đủ Dài × Rộng × Cao (cm).')
@@ -108,7 +101,7 @@ export const createSku = async (payload) => {
 }
 
 export const relocate = async ({ targets = [], zone, rack, shelf, bin }) => {
-  if (USE_MOCK) return mockResolve({ targets, zone, rack, shelf, bin })
+  
   if (!targets.length || !zone || !rack || !shelf || !bin) throw new Error('Cần chọn tồn kho và vị trí kệ mới.')
   const locationCode = `Z${zone}-${rack}-${shelf}-${bin}`
   return Promise.all(targets.map(async (target) => {
@@ -118,8 +111,6 @@ export const relocate = async ({ targets = [], zone, rack, shelf, bin }) => {
 }
 
 // There is no inventory audit/adjustment API in the current BE.
-export const createAudit = (payload) => USE_MOCK
-  ? mockResolve({ id: `KK-${Date.now().toString().slice(-6)}`, ...payload })
-  : Promise.reject(new Error('Backend hiện chưa có API tạo phiếu kiểm kê.'))
+export const createAudit = (payload) => Promise.reject(new Error('Backend hiện chưa có API tạo phiếu kiểm kê.'))
 
 export default { getAll, getStaffInventory, getSummary, getStockHistory, createSku, relocate, createAudit }

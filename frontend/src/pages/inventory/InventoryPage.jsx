@@ -1,3 +1,5 @@
+import { setProductStatus, internalError } from '../../api/internalApi'
+import InternalRecordModal from '../../components/forms/InternalRecordModal'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Input, Space, Table, Tooltip, message } from 'antd'
 import {
@@ -24,6 +26,7 @@ const FILTERS = [
 
 export default function InventoryPage() {
   const [rows, setRows] = useState([])
+  const [recordTarget, setRecordTarget] = useState(null)
   const [summary, setSummary] = useState(null)
   const [zones, setZones] = useState([])
   const [loading, setLoading] = useState(true)
@@ -69,6 +72,7 @@ export default function InventoryPage() {
   }))
 
   const columns = [
+    { title: 'HIỂN THỊ SẢN PHẨM', dataIndex: 'productStatus', render: value => value === 'HIDDEN' ? 'Đã ẩn' : value === 'ACTIVE' ? 'Đang hiển thị' : '—' },
     {
       title: 'MÃ SKU & SẢN PHẨM', width: 320,
       render: (_, r) => (
@@ -100,8 +104,11 @@ export default function InventoryPage() {
     {
       title: 'THAO TÁC', align: 'center',
       render: (_, r) => (
-        <Space size={0}>
-          <Tooltip title="Lịch sử giao dịch"><Button type="text" icon={<HistoryOutlined />} onClick={() => setHistory({ open: true, item: r })} /></Tooltip>
+        <Space size={0} wrap>
+ <Button size="small" onClick={() => setRecordTarget({path:'/products/'+r.productId, title:'Chi tiết sản phẩm'})}>Chi tiết</Button>
+ <Button size="small" onClick={() => setRecordTarget({path:'/products/'+r.productId, kind:'product', edit:true, title:'Sửa sản phẩm'})}>Sửa</Button>
+ <Button size="small" onClick={async () => { try { await setProductStatus(r.productId, r.productStatus === 'HIDDEN' ? 'ACTIVE' : 'HIDDEN'); message.success('Đã cập nhật trạng thái sản phẩm'); await load() } catch(e) { message.error(internalError(e)) } }}>{r.productStatus === 'HIDDEN' ? 'Hiện sản phẩm' : 'Ẩn sản phẩm'}</Button>
+          <Tooltip title="Lịch sử giao dịch"><Button type="text" icon={<HistoryOutlined />} disabled title="Chưa có API lịch sử tồn kho" /></Tooltip>
           <Tooltip title="Điều chuyển vị trí Rack">
             <Button type="text" icon={<SwapOutlined />} disabled={r.onHand === 0} onClick={() => setRelocation({ open: true, targets: [r] })} />
           </Tooltip>
@@ -119,7 +126,7 @@ export default function InventoryPage() {
         subtitle="Theo dõi thực tế, phân bổ vị trí Bin/Rack và kiểm soát hàng quá hạn cho các tài khoản đối tác lưu kho."
         extra={(
           <Space>
-            <Button size="large" icon={<AuditOutlined />} onClick={() => setAuditOpen(true)}>Tạo Phiếu Kiểm Kê</Button>
+            <Button size="large" icon={<AuditOutlined />} disabled title="Chưa có API kiểm kê">Tạo Phiếu Kiểm Kê</Button>
             <Button type="primary" size="large" icon={<PlusSquareOutlined />} onClick={() => setCreateOpen(true)}>Khai Báo SKU Mới</Button>
           </Space>
         )}
@@ -157,7 +164,7 @@ export default function InventoryPage() {
       <Table rowKey="sku" loading={loading} columns={columns} dataSource={data}
         rowSelection={{ selectedRowKeys: selectedKeys, onChange: setSelectedKeys }} scroll={{ x: 1300 }}
         rowClassName={(r) => (r.status === 'EXPIRING' ? 'row-danger' : r.status === 'OUT' ? 'row-muted' : '')}
-        pagination={{ total: summary?.total ?? 0, pageSize: 20, showSizeChanger: true, showQuickJumper: true }} />
+        pagination={{ total: data.length, pageSize: 20, showSizeChanger: true, showQuickJumper: true }} />
 
       <div className="card-flat" style={{ marginTop: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
@@ -197,6 +204,7 @@ export default function InventoryPage() {
       <StockHistoryDrawer open={history.open} item={history.item} onClose={() => setHistory((h) => ({ ...h, open: false }))} />
       <RelocationModal open={relocation.open} targets={relocation.targets}
         onClose={() => setRelocation((r) => ({ ...r, open: false }))} onDone={() => { setSelectedKeys([]); load() }} />
+      <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={load} />
     </div>
   )
 }

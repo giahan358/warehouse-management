@@ -5,8 +5,8 @@ import dayjs from 'dayjs'
 import customerApi from '../../api/customerApi'
 import productApi from '../../api/productApi'
 import inboundApi from '../../api/inboundApi'
-import { USE_MOCK } from '../../api/axiosClient'
-import { inventoryMock } from '../../mocks/data'
+
+
 import { modalStyles } from '../common/PopupHeader'
 
 // ===== Cấu hình =====
@@ -68,17 +68,12 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
   const [submitting, setSubmitting] = useState(false)
 
   const customers = useMemo(() => customerRows ?? [], [customerRows])
-  const mockProducts = useMemo(() => (
-    USE_MOCK && customerId
-      ? inventoryMock.map((p, i) => ({ id: i + 1, customerId, sku: p.sku, name: p.name, unit: p.unit }))
-      : []
-  ), [customerId])
   const products = useMemo(
-    () => (USE_MOCK ? mockProducts : (productRes.customerId === customerId ? productRes.rows : [])),
-    [mockProducts, productRes, customerId],
+    () => (productRes.customerId === customerId ? productRes.rows : []),
+    [productRes, customerId],
   )
   const loadingCustomers = open && customerRows === null
-  const loadingProducts = !USE_MOCK && Boolean(customerId) && productRes.customerId !== customerId
+  const loadingProducts = Boolean(customerId) && productRes.customerId !== customerId
   const loadingOptions = loadingCustomers || loadingProducts
 
   // Mở popup: nạp danh sách khách hàng + khôi phục bản nháp (nếu có)
@@ -98,9 +93,9 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
       })
   }, [open, form])
 
-  // Đổi khách hàng: nạp danh mục SKU của khách đó (mock thì dùng useMemo ở trên)
+  // Đổi khách hàng: nạp danh mục SKU của khách đó từ backend
   useEffect(() => {
-    if (USE_MOCK || !open || !customerId) return
+    if (!open || !customerId) return
     productApi.getProducts({ customerId, size: 100 })
       .then((response) => setProductRes({
         customerId,
@@ -164,7 +159,7 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
     setSubmitting(true)
     try {
       const response = await inboundApi.createReceipt({
-        customerId: USE_MOCK ? values.customerId : Number(values.customerId),
+        customerId: Number(values.customerId),
         expectedAt: values.expectedAt.format('YYYY-MM-DDTHH:mm:ss'),
         vehiclePlate: values.vehiclePlate?.trim() || undefined,
         timeSlot: values.expectedAt.hour() < 12 ? 'MORNING' : 'AFTERNOON',

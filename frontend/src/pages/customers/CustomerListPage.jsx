@@ -1,3 +1,4 @@
+import InternalRecordModal from '../../components/forms/InternalRecordModal'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Input, Select, Table, Tag, Tooltip, Space, message } from 'antd'
@@ -25,6 +26,7 @@ function FeeTag({ r }) {
 
 export default function CustomerListPage() {
   const [rows, setRows] = useState([])
+  const [recordTarget, setRecordTarget] = useState(null)
   const [loading, setLoading] = useState(true)
   const [keyword, setKeyword] = useState('')
   const [plan, setPlan] = useState('all')
@@ -111,6 +113,7 @@ export default function CustomerListPage() {
       title: 'THAO TÁC', align: 'center',
       render: (_, r) => (
         <Space>
+          <Button size="small" onClick={() => setRecordTarget({path:'/customers/'+r.id,kind:'customer',edit:true,title:'Sửa hồ sơ khách hàng'})}>Sửa hồ sơ</Button>
           <Tooltip title="Xem chi tiết"><Button type="text" onClick={() => setDetail({ open: true, customer: r })} icon={<EyeOutlined style={{ color: '#0057c2' }} />} /></Tooltip>
           <Tooltip title={r.account === 'LOCKED' ? 'Mở khóa' : 'Khóa tài khoản'}>
             <Button type="text" onClick={() => setLockTarget(r)}
@@ -163,6 +166,7 @@ export default function CustomerListPage() {
       <ConfirmModal open={!!renewTarget} title="Gia hạn hợp đồng"
         content={`Gia hạn hợp đồng của ${renewTarget?.name} thêm 12 tháng?`}
         onOk={renewContract} onCancel={() => setRenewTarget(null)} />
+      <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={() => customerApi.getAll({page:0,size:100}).then(setRows).catch(e => message.error(e.message))} />
     </div>
   )
 }

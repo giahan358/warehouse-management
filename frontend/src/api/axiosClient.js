@@ -13,6 +13,7 @@ axiosClient.interceptors.request.use((config) => {
   const publicEndpoints = new Set([
     '/auth/login',
     '/auth/register',
+    '/auth/resend-verification',
     '/auth/setup-password',
     '/auth/dev-login',
     '/payments/vnpay/return',

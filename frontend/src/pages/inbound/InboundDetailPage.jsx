@@ -7,7 +7,7 @@ import {
 } from '@ant-design/icons'
 import { useNavigate, useParams } from 'react-router-dom'
 import inboundApi from '../../api/inboundApi'
-import { USE_MOCK } from '../../api/axiosClient'
+
 import PageHeader from '../../components/common/PageHeader'
 import Loading from '../../components/common/Loading'
 import SegmentedBar from '../../components/common/SegmentedBar'
@@ -86,14 +86,7 @@ export default function InboundDetailPage() {
   const handleScan = () => {
     const barcode = scan.trim()
     if (!barcode) return
-    if (USE_MOCK) {
-      const hit = lines.find((line) => line.barcode === barcode.toLowerCase() || line.sku.toLowerCase() === barcode.toLowerCase())
-      if (!hit) message.error(`Không tìm thấy SKU / barcode "${barcode}" trong phiếu này`)
-      else { addQty(hit.sku, 1); setActiveSku(hit.sku) }
-      setScan('')
-      scanRef.current?.focus()
-      return
-    }
+    
     inboundApi.scanReceipt(id, barcode, 1)
       .then(() => load())
       .catch((error) => message.error(error?.response?.data?.message ?? `Không tìm thấy SKU / barcode "${barcode}" trong phiếu này`))

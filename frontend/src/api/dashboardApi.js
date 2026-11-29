@@ -1,13 +1,13 @@
 import dayjs from 'dayjs'
-import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
-import { dashboardMock } from '../mocks/data'
-import { staffDashboardMock } from '../mocks/staffData'
+import axiosClient from './internalClient'
+
+
 import { unwrapApi, unwrapPage, toNumber } from './apiResponse'
 
 const cash = (value) => new Intl.NumberFormat('vi-VN').format(toNumber(value))
 
 export const getAdminDashboard = async (range = 'Ngày') => {
-  if (USE_MOCK) return mockResolve(dashboardMock)
+  
   const now = dayjs()
   const from = now.subtract(29, 'day').format('YYYY-MM-DD')
   const to = now.format('YYYY-MM-DD')
@@ -58,7 +58,7 @@ export const getAdminDashboard = async (range = 'Ngày') => {
 }
 
 export const getZoneUsage = async () => {
-  if (USE_MOCK) return []
+  
   return unwrapApi(await axiosClient.get('/dashboard/admin/zone-usage')) ?? []
 }
 
@@ -70,7 +70,7 @@ const taskDisplay = {
 }
 
 export const getStaffDashboard = async () => {
-  if (USE_MOCK) return mockResolve(staffDashboardMock)
+  
   const [summaryRes, tasksRes] = await Promise.all([
     axiosClient.get('/dashboard/staff'),
     axiosClient.get('/dashboard/staff/tasks', { params: { page: 0, size: 100, sort: 'dueAt,asc' } }),

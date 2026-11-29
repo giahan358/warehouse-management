@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { Avatar, Button, Checkbox, Modal, message } from 'antd'
 import { SafetyCertificateOutlined } from '@ant-design/icons'
 import userApi from '../../api/userApi'
+import { permissionScopes } from '../../constants/internalOptions'
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
-import { permissionScopesMock } from '../../mocks/popupData'
-import { USE_MOCK } from '../../api/axiosClient'
+
+
 
 const SCOPE_GROUP = {
   users: 'accountManagement', lock: 'accountManagement', internal: 'accountManagement', admin: 'accountManagement',
@@ -17,16 +18,13 @@ const SCOPE_GROUP = {
 
 // Modal "Cấu hình quyền & chính sách bảo vệ Tenant" — PATCH /users/{id}/roles
 export default function UserPermissionModal({ open, user, onClose, onSaved }) {
-  const scopes = user ? permissionScopesMock[user.role] ?? [] : []
+  const scopes = user ? permissionScopes[user.role] ?? [] : []
   const [checked, setChecked] = useState({})
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!open || !user) return
-    if (USE_MOCK) {
-      setChecked(Object.fromEntries(scopes.map((s) => [s.key, !!s.checked])))
-      return
-    }
+    
     userApi.getPermissionMatrix().then((matrix) => {
       const groups = new Map((matrix?.groups ?? []).map((group) => [group.name, group.roles]))
       const roleKey = user.role === 'STAFF' ? 'WAREHOUSE_STAFF' : user.role
@@ -35,7 +33,7 @@ export default function UserPermissionModal({ open, user, onClose, onSaved }) {
         Boolean(groups.get(SCOPE_GROUP[scope.key])?.[roleKey]),
       ])))
     }).catch((error) => {
-      setChecked(Object.fromEntries(scopes.map((s) => [s.key, !!s.checked])))
+      setChecked({})
       message.error(error?.response?.data?.message ?? error.message ?? 'Không tải được ma trận quyền từ Backend')
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,7 +62,7 @@ export default function UserPermissionModal({ open, user, onClose, onSaved }) {
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button onClick={onClose}>Hủy bỏ</Button>
-          <Button type="primary" loading={saving} onClick={handleSave}>Lưu thay đổi phân quyền (PATCH /users/{user?.id}/roles)</Button>
+          <Button type="primary" loading={saving} disabled title="Backend chưa hỗ trợ cập nhật quyền">Chưa hỗ trợ cập nhật quyền</Button>
         </div>
       }>
       {user && (
@@ -82,7 +80,7 @@ export default function UserPermissionModal({ open, user, onClose, onSaved }) {
           <div style={{ fontWeight: 600, marginBottom: 8 }}>Phạm vi dữ liệu cho phép (Tenant Scope)</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {scopes.map((s) => (
-              <Checkbox key={s.key} disabled={s.disabled} checked={!!checked[s.key]}
+              <Checkbox disabled key={s.key} checked={!!checked[s.key]}
                 onChange={(e) => setChecked((c) => ({ ...c, [s.key]: e.target.checked }))}>
                 {s.label}
               </Checkbox>

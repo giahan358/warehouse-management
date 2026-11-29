@@ -1,3 +1,4 @@
+import InternalRecordModal from '../../components/forms/InternalRecordModal'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Input, Select, Table, message } from 'antd'
 import { FilterOutlined, InboxOutlined, ReloadOutlined, SearchOutlined, UndoOutlined } from '@ant-design/icons'
@@ -12,6 +13,7 @@ import { formatDateTime } from '../../utils/formatDate'
 // Nhân viên kho chỉ XEM tồn kho; tồn kho chỉ đổi qua xác nhận nhập kho (UC09) / xuất kho (UC11)
 export default function StaffInventoryPage() {
   const [rows, setRows] = useState([])
+  const [recordTarget, setRecordTarget] = useState(null)
   const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(true)
   const [updatedAt, setUpdatedAt] = useState(null)
@@ -60,6 +62,7 @@ export default function StaffInventoryPage() {
   const resetFilters = () => { setOwner('all'); setKeyword(''); setStatus('all') }
 
   const columns = [
+ {title:'Chi tiết', render:(_,r) => <Button type="link" onClick={() => setRecordTarget({path:'/products/'+r.productId,title:'Chi tiết sản phẩm'})}>Xem sản phẩm</Button>},
     {
       title: 'MÃ SKU & SẢN PHẨM', width: 340,
       render: (_, r) => (
@@ -90,7 +93,6 @@ export default function StaffInventoryPage() {
       <PageHeader
         eyebrow="KHO VẬN & LƯU TRỮ / PHÂN HỆ NHÂN VIÊN KHO / TRA CỨU TỒN KHO"
         title="Tra cứu Tồn kho Toàn diện theo Khách hàng & Sản phẩm"
-        tag="WMS-INV-QUERY"
         extra={<Button icon={<ReloadOutlined />} onClick={load}>Làm mới dữ liệu tồn kho</Button>}
       />
 
@@ -148,6 +150,7 @@ export default function StaffInventoryPage() {
           footer={() => <span className="text-muted">Cập nhật gần nhất: {formatDateTime(updatedAt)}</span>}
         />
       </div>
+      <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={undefined} />
     </div>
   )
 }

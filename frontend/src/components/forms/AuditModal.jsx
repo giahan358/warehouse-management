@@ -3,7 +3,7 @@ import { Button, Form, Input, Modal, Radio, Select, message } from 'antd'
 import { AuditOutlined } from '@ant-design/icons'
 import inventoryApi from '../../api/inventoryApi'
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
-import { auditZoneOptions } from '../../mocks/popupData'
+import { auditZoneOptions } from "../../constants/internalOptions"
 
 // Modal "Tạo phiếu kiểm kê kho"
 export default function AuditModal({ open, onClose }) {

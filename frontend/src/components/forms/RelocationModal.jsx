@@ -3,7 +3,7 @@ import { Button, Form, Input, InputNumber, Modal, Select, message } from 'antd'
 import { VerticalAlignTopOutlined } from '@ant-design/icons'
 import inventoryApi from '../../api/inventoryApi'
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
-import { relocationZoneOptions } from '../../mocks/popupData'
+import { relocationZoneOptions } from "../../constants/internalOptions"
 
 const required = (msg) => [{ required: true, message: msg }]
 const upper = (v) => (typeof v === 'string' ? v.toUpperCase() : v)

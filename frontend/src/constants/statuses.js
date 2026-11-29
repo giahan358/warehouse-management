@@ -14,6 +14,7 @@ export const INBOUND_STATUS = {
 }
 
 export const OUTBOUND_STATUS = {
+  PACKED: { label: 'Đã đóng gói', ...cyan },
   IN_DELIVERY: { label: 'Đang giao hàng', ...blue },
   DELIVERED: { label: 'Giao thành công', ...green },
   RETURNED: { label: 'Chuyển hoàn kho', ...red },
