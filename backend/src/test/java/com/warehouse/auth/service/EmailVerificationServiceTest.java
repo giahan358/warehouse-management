@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import com.warehouse.common.exception.BusinessException;
 import com.warehouse.user.model.User;
 import org.junit.jupiter.api.Test;
+import org.springframework.mail.MailSendException;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.SimpleMailMessage;
@@ -51,6 +52,26 @@ class EmailVerificationServiceTest {
     void reportsUnavailableWhenSmtpSenderIsNotConfigured() {
         EmailVerificationService service = new EmailVerificationService(
                 mock(JavaMailSender.class), " ", "http://localhost:8080");
+        User user = new User();
+        user.setEmail("owner@example.com");
+        user.setFullName("Warehouse Owner");
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.sendVerificationEmail(user, "A".repeat(43)));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
+        assertEquals("EMAIL_VERIFICATION_UNAVAILABLE", exception.getCode());
+    }
+
+    @Test
+    void reportsUnavailableWhenSmtpSendFails() {
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        org.mockito.Mockito.doThrow(new MailSendException("SMTP unavailable"))
+                .when(mailSender)
+                .send(org.mockito.ArgumentMatchers.any(SimpleMailMessage.class));
+        EmailVerificationService service = new EmailVerificationService(
+                mailSender, "sender@example.com", "http://localhost:8080");
         User user = new User();
         user.setEmail("owner@example.com");
         user.setFullName("Warehouse Owner");

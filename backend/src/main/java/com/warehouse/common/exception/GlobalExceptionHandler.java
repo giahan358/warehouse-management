@@ -33,6 +33,16 @@ public class GlobalExceptionHandler {
                 null);
     }
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(
+            org.springframework.security.access.AccessDeniedException exception) {
+        return error(
+                HttpStatus.FORBIDDEN,
+                "FORBIDDEN",
+                "You do not have permission to access this resource",
+                null);
+    }
+
     /**
      * Chuẩn hóa lỗi validation trên request body, thường phát sinh từ @Valid.
      * Mỗi phần tử details chứa tên field và lý do field không hợp lệ.

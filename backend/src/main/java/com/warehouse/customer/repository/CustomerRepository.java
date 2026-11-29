@@ -1,10 +1,8 @@
 package com.warehouse.customer.repository;
 
 import com.warehouse.customer.model.Customer;
-import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.util.Optional;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,8 +16,7 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     Optional<Customer> findByUserId(Long userId);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from Customer c where c.id = :id")
+    @Query(value = "SELECT * FROM customers WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<Customer> findLockedById(@Param("id") Long id);
 
     @Query(value = """
