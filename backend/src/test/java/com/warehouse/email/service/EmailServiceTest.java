@@ -72,6 +72,33 @@ class EmailServiceTest {
     }
 
     @Test
+    void invoiceEmailPrefersCustomersBillingAddressOverAccountAddress() throws Exception {
+        Customer customer = new Customer();
+        setId(customer, 4L);
+        customer.setUserId(8L);
+        customer.setBusinessName("Acme");
+        customer.setBillingEmail("ap@acme.example");
+        Invoice invoice = new Invoice();
+        invoice.setId(12L);
+        invoice.setCustomerId(4L);
+        invoice.setInvoiceCode("INV-12");
+        invoice.setTotalAmount(new BigDecimal("55.00"));
+        when(invoices.findById(12L)).thenReturn(Optional.of(invoice));
+        when(customers.findById(4L)).thenReturn(Optional.of(customer));
+        when(notifications.save(any(EmailNotification.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        EmailService service = new EmailService(mailSender, notifications, customers, users,
+                orders, invoices, "sender@example.com");
+
+        var result = service.sendInvoiceEmail(12L, null);
+
+        assertEquals("ap@acme.example", result.recipientEmail());
+        verify(users, org.mockito.Mockito.never()).findById(8L);
+        ArgumentCaptor<SimpleMailMessage> messageCaptor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(messageCaptor.capture());
+        assertEquals("ap@acme.example", messageCaptor.getValue().getTo()[0]);
+    }
+
+    @Test
     void smtpFailureIsRecordedAsFailedNotification() throws Exception {
         Customer customer = new Customer();
         setId(customer, 4L);

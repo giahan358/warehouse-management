@@ -301,6 +301,21 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void codCannotBeMarkedCollectedBeforeDelivery() {
+        OutboundOrder order = codOrder();
+        order.setStatus(OutboundStatus.IN_DELIVERY);
+        order.setCodStatus(CodStatus.PENDING_RECONCILE);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service().updateCodStatus(21L, CodStatus.COLLECTED));
+
+        assertEquals("COD_INVALID_STATUS", exception.getCode());
+        assertEquals(CodStatus.PENDING_RECONCILE, order.getCodStatus());
+        verify(orders, never()).save(order);
+    }
+
+    @Test
     void codCannotBeConfirmedBeforeDeliveredAndCollected() {
         OutboundOrder order = codOrder();
         order.setStatus(OutboundStatus.IN_DELIVERY);

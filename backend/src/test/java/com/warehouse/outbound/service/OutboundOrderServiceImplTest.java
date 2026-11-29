@@ -319,6 +319,40 @@ class OutboundOrderServiceImplTest {
     }
 
     @Test
+    void fullyPickedOrderCanBePacked() {
+        OutboundOrder order = order(OutboundStatus.PREPARING);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        when(orders.save(order)).thenReturn(order);
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(item(BigDecimal.TEN, new BigDecimal("9"))));
+
+        var response = service.markPacked(21L);
+
+        assertEquals(OutboundStatus.PACKED, response.status());
+        assertEquals(new BigDecimal("9"), response.items().getFirst().quantityActual());
+    }
+
+    @Test
+    void actualPickedQuantityMustStayBetweenZeroAndRequestedQuantity() {
+        OutboundOrder order = order(OutboundStatus.PREPARING);
+        OutboundOrderItem orderItem = item(BigDecimal.TEN, BigDecimal.TEN);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(orderItem));
+
+        BusinessException negative = assertThrows(BusinessException.class,
+                () -> service.updateActualQuantity(21L, 31L,
+                        new UpdateOutboundActualQuantityRequest(new BigDecimal("-1"), null)));
+        BusinessException aboveRequested = assertThrows(BusinessException.class,
+                () -> service.updateActualQuantity(21L, 31L,
+                        new UpdateOutboundActualQuantityRequest(new BigDecimal("11"), null)));
+
+        assertEquals("INVALID_QUANTITY", negative.getCode());
+        assertEquals("INVALID_QUANTITY", aboveRequested.getCode());
+        assertEquals(BigDecimal.TEN, orderItem.getQuantityActual());
+        verify(customers, org.mockito.Mockito.never()).findLockedById(8L);
+        verify(inventories, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
     void packedOrderCanEnterDeliveryAndThenBeMarkedDelivered() {
         OutboundOrder order = order(OutboundStatus.PACKED);
         order.setCodAmount(new BigDecimal("250.00"));
@@ -346,6 +380,21 @@ class OutboundOrderServiceImplTest {
         assertEquals("INVALID_ORDER_STATUS", exception.getCode());
         assertEquals(OutboundStatus.PACKED, order.getStatus());
         verify(orders, org.mockito.Mockito.never()).save(order);
+    }
+
+    @Test
+    void handoverReportContainsTheActualPickedQuantity() {
+        OutboundOrder order = order(OutboundStatus.IN_DELIVERY);
+        OutboundOrderItem pickedItem = item(new BigDecimal("10"), new BigDecimal("8"));
+        when(orders.findById(21L)).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(pickedItem));
+
+        var report = service.getHandoverReport(21L);
+
+        assertEquals(OutboundStatus.IN_DELIVERY, report.status());
+        assertEquals(1, report.items().size());
+        assertEquals(new BigDecimal("10"), report.items().getFirst().quantityRequested());
+        assertEquals(new BigDecimal("8"), report.items().getFirst().quantityActual());
     }
 
     private OutboundOrder order(OutboundStatus status) {

@@ -23,10 +23,13 @@ import com.warehouse.invoice.repository.InvoiceItemRepository;
 import com.warehouse.invoice.repository.InvoiceRepository;
 import com.warehouse.outbound.repository.OutboundOrderRepository;
 import com.warehouse.payment.repository.PaymentRepository;
+import com.warehouse.user.model.User;
 import com.warehouse.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.lang.reflect.Field;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -169,6 +172,36 @@ class InvoiceServiceImplTest {
 
         assertEquals("VALIDATION_ERROR", exception.getCode());
         org.mockito.Mockito.verifyNoInteractions(invoices);
+    }
+
+    @Test
+    void currentInvoiceUsesTheNearestDueEligibleInvoice() throws Exception {
+        Customer customer = customerWithId(8L, 5L);
+        User user = new User();
+        user.setId(5L);
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        Invoice nearest = new Invoice();
+        nearest.setId(52L);
+        nearest.setInvoiceCode("INV-NEAR");
+        nearest.setCustomerId(8L);
+        nearest.setDueDate(today.plusDays(2));
+        nearest.setStatus(InvoiceStatus.UNPAID);
+        nearest.setTotalAmount(new BigDecimal("120.00"));
+        Invoice later = new Invoice();
+        later.setId(53L);
+        later.setCustomerId(8L);
+        later.setDueDate(today.plusDays(10));
+        later.setStatus(InvoiceStatus.OVERDUE);
+        when(users.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(user));
+        when(customers.findByUserId(5L)).thenReturn(Optional.of(customer));
+        when(invoices.findByCustomerIdAndStatusInAndDueDateIsNotNullOrderByDueDateAsc(8L,
+                List.of(InvoiceStatus.UNPAID, InvoiceStatus.OVERDUE))).thenReturn(List.of(nearest, later));
+
+        var result = service.getCurrentInvoice("owner@example.com");
+
+        assertEquals(52L, result.invoice().id().longValue());
+        assertEquals(2L, result.daysLeft().longValue());
+        assertEquals(new BigDecimal("120.00"), result.amountDue());
     }
 
     private Customer customerWithId(Long id, Long userId) throws Exception {

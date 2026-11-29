@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 
 import com.warehouse.common.exception.BusinessException;
 import com.warehouse.dashboard.dto.DashboardFlowPoint;
+import com.warehouse.dashboard.dto.DashboardTaskResponse;
 import com.warehouse.dashboard.dto.ZoneUsageResponse;
 import com.warehouse.dashboard.repository.DashboardRepository;
 import com.warehouse.customer.repository.CustomerRepository;
@@ -93,6 +94,31 @@ class DashboardServiceImplTest {
 
         org.junit.jupiter.api.Assertions.assertThrows(BusinessException.class,
                 () -> service.getStaffTasks(PageRequest.of(0, 101)));
+    }
+
+    @Test
+    void staffTaskQueueReturnsRequestedPageAndEmptyOutOfRangePage() {
+        var pageable = PageRequest.of(1, 2);
+        DashboardTaskResponse task = new DashboardTaskResponse("OUTBOUND", "OUTBOUND_ORDER", 12L,
+                "OUT-12", "Acme", "Dock A", null, "PENDING");
+        when(repository.getStaffTasks(2, 2)).thenReturn(List.of(task));
+        when(repository.countStaffTasks()).thenReturn(3L);
+        DashboardServiceImpl service = service(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+
+        var result = service.getStaffTasks(pageable);
+
+        assertEquals(1, result.page());
+        assertEquals(2, result.size());
+        assertEquals(3L, result.totalElements());
+        assertEquals(2, result.totalPages());
+        assertEquals(task, result.content().getFirst());
+
+        var beyondLastPage = PageRequest.of(4, 2);
+        when(repository.getStaffTasks(2, 8)).thenReturn(List.of());
+        var empty = service.getStaffTasks(beyondLastPage);
+        assertEquals(4, empty.page());
+        assertEquals(0, empty.content().size());
+        assertEquals(2, empty.totalPages());
     }
 
     private DashboardServiceImpl service(BigDecimal a, BigDecimal b, BigDecimal c) {
