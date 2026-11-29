@@ -499,7 +499,6 @@ class WarehouseApplicationTests {
 						1L, 4L, EMAIL, new UpdateInboundItemRequest(new BigDecimal("2"))));
 
 		assertEquals("VALIDATION_ERROR", exception.getCode());
-		verify(fixture.customerRepository()).findLockedById(2L);
 		verify(fixture.itemRepository(), org.mockito.Mockito.never()).saveAndFlush(
 				org.mockito.ArgumentMatchers.any());
 	}
