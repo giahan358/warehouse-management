@@ -1,3 +1,4 @@
+import InternalAccountModal from '../../components/forms/InternalAccountModal'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Drawer, Input, Select, Space, Table, Tag, message } from 'antd'
 import { ReloadOutlined, SearchOutlined, MailOutlined } from '@ant-design/icons'
@@ -12,6 +13,7 @@ const STATUS = {
 }
 
 export default function EmailHistoryPage() {
+  const [accountMode, setAccountMode] = useState(null)
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -63,6 +65,7 @@ export default function EmailHistoryPage() {
 
   return (
     <div className="page">
+      <InternalAccountModal mode={accountMode} onClose={() => setAccountMode(null)} />
       <PageHeader eyebrow="PORTAL QUẢN TRỊ / THÔNG BÁO & EMAIL" title="Lịch sử gửi email" subtitle="Theo dõi trạng thái gửi thông báo đơn xuất kho và tra cứu nội dung email." />
       <div className="card-flat" style={{ marginBottom: 16 }}>
         <Space wrap>
@@ -70,6 +73,7 @@ export default function EmailHistoryPage() {
           <Input value={customerId} onChange={(event) => { setCustomerId(event.target.value); setPage(0) }} onPressEnter={load} allowClear style={{ width: 200 }} prefix={<SearchOutlined />} placeholder="ID khách hàng" />
           <Input value={orderId} onChange={(event) => { setOrderId(event.target.value); setPage(0) }} onPressEnter={load} allowClear style={{ width: 280 }} prefix={<SearchOutlined />} placeholder="Mã ID đơn xuất" />
           <Button icon={<ReloadOutlined />} onClick={load}>Làm mới</Button>
+          <Button onClick={() => setAccountMode('email')}>Gửi email thử</Button>
         </Space>
       </div>
       <div className="card-flat" style={{ padding: 0 }}>

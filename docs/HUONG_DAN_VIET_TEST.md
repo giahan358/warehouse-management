@@ -1,382 +1,397 @@
-# Hướng dẫn viết test
+# Hướng dẫn viết và chạy test theo project hiện tại
 
-Tài liệu này dành cho cả nhóm. Mục tiêu: có một bộ test **nhỏ nhưng đúng chỗ**, viết nhanh, chạy được bằng một lệnh. Đặt file này ở `docs/HUONG_DAN_VIET_TEST.md`.
+Tài liệu này hướng dẫn cách viết test. Phạm vi cần làm và người phụ trách nằm trong [KE_HOACH_TEST_BE_SPRING.md](KE_HOACH_TEST_BE_SPRING.md); quy tắc nghiệp vụ lấy từ [hợp đồng API BE](danh_sach_api_BE_phan_cong_v3.md).
 
-> Tên thư mục (`backend/`, `frontend/`), tên package và tên class bên dưới chỉ là minh họa. Nhóm đổi cho khớp với source thật.
+Giữ và sử dụng lại test hiện có; thêm các tình huống còn thiếu, không viết trùng. Các đoạn code dưới đây là ví dụ đề xuất theo API/class hiện tại, không phải các file test đã được tạo hoặc kết quả đã chạy thành công.
 
----
+## 1. Chuẩn bị database test và kiểm tra transaction
 
-## 1. Công nghệ
+### 1.1. Chuẩn bị database riêng
 
-| Phía | Công nghệ | Ghi chú |
+Các test SpringBootTest hiện nạp datasource; Hibernate ddl-auto=none nên schema phải có trước. Đề xuất database warehouse_db_test, dùng schema/migration phù hợp với code.
+
+Quan trọng: docs/warehouse_db.sql có CREATE DATABASE/USE warehouse_db và DROP TABLE. Chọn schema test trong Workbench rồi chạy nguyên file vẫn có thể chuyển về warehouse_db và xóa bảng dev. Muốn khởi tạo test, dùng bản sao dành cho test và đổi cả CREATE DATABASE/USE sang warehouse_db_test trước khi chạy. Không đổi schema gốc của nhóm chỉ để chạy test local. Khi đã có schema test, dùng migration cần thiết để nâng cấp; không nạp lại script DROP nếu muốn giữ dữ liệu.
+
+Trong PowerShell từ thư mục project, cấu hình cho đúng phiên terminal:
+
+```powershell
+$env:DB_URL = 'jdbc:mysql://localhost:3306/warehouse_db_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8'
+$env:DB_USERNAME = 'root'
+# Đặt DB_PASSWORD bằng mật khẩu MySQL local trong Environment variables.
+# Đặt JWT_SECRET bằng khóa test riêng, tối thiểu 32 byte UTF-8.
+```
+
+Nếu chạy bằng nút Run test trong IntelliJ, đặt cùng biến môi trường trong cấu hình JUnit/Maven test đó; biến ở cấu hình Run BE không tự áp dụng sang mọi cấu hình test/terminal.
+
+Có thể dùng application-test.properties trong src/test/resources và @ActiveProfiles("test") khi nhóm bổ sung file này. Hiện không giả định file đó đã tồn tại. Không nhầm profile test với dev và không commit secret thật.
+
+### 1.2. Cách kiểm tra rollback
+
+- Chuẩn bị dữ liệu có chủ đích trong schema test, ví dụ đơn xuất có SKU đầu đủ tồn và SKU sau thiếu tồn.
+- Gọi API bằng MockMvc hoặc service bean được Spring inject, giữ repository/DB thật.
+- Xác nhận request thất bại và đọc lại dữ liệu bằng transaction mới: không có đơn dở dang, allocated của SKU đầu không tăng.
+- Dọn fixture để test chạy lại được; dùng dữ liệu riêng và @Sql/setup/cleanup phù hợp.
+- Không chỉ dùng @Transactional trên test rồi kết luận service rollback đúng: transaction bao ngoài của test có thể che hành vi của transaction nghiệp vụ.
+- Test email AFTER_COMMIT cần transaction thật sự commit; test luôn rollback ở cuối sẽ không thể hiện được luồng gửi sau commit.
+- Với native SQL MySQL, dùng MySQL test. Nếu dùng DataJpaTest, cấu hình không tự thay datasource bằng embedded DB; không giả định H2 chạy được mọi truy vấn MySQL.
+
+Hai test InboundCapacityMysqlConcurrencyTest hiện kiểm tra khóa/isolation bằng bảng test riêng. Chúng bị skip nếu không có system property mysql.integration.url; không tính skip là pass kiểm thử đồng thời nghiệp vụ.
+
+## 2. Công nghệ đang có
+
+| Phần | Cấu hình hiện tại | Công cụ test |
 | --- | --- | --- |
-| BE | JUnit 5 + Mockito + AssertJ | Có sẵn trong `spring-boot-starter-test` |
-| BE | MockMvc + `spring-security-test` | Chỉ để test phân quyền (401/403) |
-| BE (tùy chọn) | Testcontainers MySQL | Cần Docker; chỉ làm nếu còn thời gian |
-| FE | Vitest + React Testing Library + jsdom | Chạy cùng Vite |
-| FE | `@testing-library/user-event` | Giả lập thao tác người dùng |
+| BE | Java 21, Spring Boot 4.1.1, Maven Wrapper | JUnit Jupiter, Mockito, AssertJ, Spring Test, MockMvc, spring-security-test |
+| Database | MySQL, Hibernate ddl-auto=none | Schema riêng cho test; SpringBootTest hoặc DataJpaTest khi cần kiểm tra SQL |
+| FE | React + Vite, JavaScript/JSX, Ant Design | Vitest, React Testing Library, jsdom, user-event |
 
-Không dùng: JaCoCo, Playwright/E2E, Selenium, Cucumber.
+backend/pom.xml đã có các starter test: spring-boot-starter-data-jpa-test, spring-boot-starter-security-oauth2-client-test, spring-boot-starter-security-test, spring-boot-starter-validation-test và spring-boot-starter-webmvc-test. Không cần thêm lại các dependency từ ví dụ Spring Boot phiên bản cũ.
 
----
+frontend/package.json, vite.config.js và src/test/setup.js đã cấu hình test. Không cần chuyển sang TypeScript hoặc cài lại thư viện nếu đã cài dependency theo lockfile.
 
-## 2. Viết test ở đâu
+Coverage 85% không phải yêu cầu mặc định của Spring Test. Hiện kế hoạch không yêu cầu thêm JaCoCo, Testcontainers hoặc E2E; bổ sung khi tiêu chí môn học cần.
 
-### Backend (Maven)
+## 3. Chọn loại test
 
-Test nằm trong `src/test/java`, **cùng package** với class được test, tên class thêm hậu tố `Test`.
+| Điều muốn kiểm tra | Nên dùng | Có cần MySQL? |
+| --- | --- | --- |
+| Logic service, tính tiền, thay đổi số lượng/trạng thái và nhánh lỗi | JUnit + Mockito; tạo service thực, mock repository | Không |
+| Request/response, validation và xử lý lỗi qua HTTP | MockMvc với WebMvcTest hoặc SpringBootTest | Tùy cách nạp context |
+| Role, chủ sở hữu, interceptor hồ sơ khách | MockMvc có cấu hình security và principal đúng của project | Có thể mock các dependency hoặc dùng DB test |
+| Transaction, rollback và native SQL MySQL | SpringBootTest + MySQL test riêng; không mock repository cần kiểm tra | Có |
+| Repository JPA | DataJpaTest và datasource MySQL test phù hợp | Có nếu cần hành vi MySQL |
+
+- @Mock tạo mock cho unit test; @InjectMocks chỉ khởi tạo class cụ thể, không khởi tạo interface. Ví dụ dùng OutboundOrderServiceImpl, không dùng interface OutboundOrderService làm đối tượng được inject.
+- @MockitoBean thay bean trong Spring context. Spring Boot 4 dùng annotation này; không dùng @MockBean trong ví dụ mới.
+- Không dùng SpringBootTest cho mọi unit test: nạp toàn bộ context làm test chậm và kéo theo datasource.
+- Gọi trực tiếp một service mới tạo bằng constructor không kiểm tra được transaction proxy hoặc quyền @PreAuthorize.
+- MockMvc không chỉ dùng cho 401/403; còn kiểm tra mapping, DTO validation, JSON và error.code.
+
+## 4. Đặt file ở đâu
+
+Backend dùng package gốc com.warehouse, không dùng com.example.warehouse. File test mới đặt trong backend/src/test/java theo package của module.
+
+Các file hiện có để tham khảo:
 
 ```text
-backend/
-├── src/
-│   ├── main/java/com/example/warehouse/
-│   │   ├── service/OutboundOrderService.java
-│   │   ├── service/InboundReceiptService.java
-│   │   ├── service/CodService.java
-│   │   ├── config/FeeProperties.java
-│   │   └── domain/OutboundStatus.java
-│   └── test/java/com/example/warehouse/
-│       ├── domain/OutboundStatusTest.java          ← hàm thuần
-│       ├── config/FeePropertiesTest.java
-│       ├── service/OutboundOrderServiceTest.java   ← Mockito
-│       ├── service/InboundReceiptServiceTest.java
-│       ├── service/CodServiceTest.java
-│       └── security/AuthorizationTest.java         ← MockMvc
-└── pom.xml
+backend/src/test/java/com/warehouse/
+├── WarehouseApplicationTests.java
+├── auth/controller/AuthControllerEmailVerificationTest.java
+├── auth/service/AuthServiceEmailVerificationTest.java
+├── auth/service/EmailVerificationServiceTest.java
+└── inbound/InboundCapacityMysqlConcurrencyTest.java
 ```
 
-Quy tắc: `OutboundOrderService` → test ở `OutboundOrderServiceTest`, cùng đường dẫn package trong `src/test/java`.
-
-### Frontend (Vitest)
-
-Đặt file test **cạnh file được test** (dễ tìm, dễ xóa cùng nhau), đuôi `.test.ts` hoặc `.test.tsx`. File cấu hình chung để trong `src/test/`.
+Tên file đề xuất khi bổ sung:
 
 ```text
-frontend/
-├── src/
-│   ├── test/
-│   │   └── setup.ts                       ← cấu hình chung (matchMedia...)
-│   ├── utils/
-│   │   ├── errorMessage.ts
-│   │   └── errorMessage.test.ts           ← hàm thuần
-│   ├── routes/
-│   │   ├── ProtectedRoute.tsx
-│   │   └── ProtectedRoute.test.tsx        ← guard theo role
-│   └── pages/outbound/
-│       ├── CreateOutboundForm.tsx
-│       └── CreateOutboundForm.test.tsx    ← validate COD
-├── vite.config.ts
-└── package.json
+backend/src/test/java/com/warehouse/
+├── inbound/service/InboundReceiptServiceImplTest.java
+├── outbound/service/OutboundOrderServiceImplTest.java
+├── invoice/service/InvoiceServiceImplTest.java
+├── payment/service/PaymentServiceImplTest.java
+└── auth/controller/AuthApiValidationTest.java
 ```
 
----
+Đây là vị trí đề xuất, không phải tất cả các file đều đã tồn tại. Logic COD nằm trong PaymentServiceImpl; không có CodService riêng để sao chép ví dụ cũ. Không giả định enum OutboundStatus có hàm canMoveTo hoặc project có FeeProperties; hiện quy tắc chuyển trạng thái và tính tiền được kiểm tra qua service thực.
 
-## 3. Backend
+Frontend dùng .test.js cho hàm thuần, .test.jsx cho component. Có thể đặt cạnh file được test hoặc trong src/test theo cách test hiện có. Không đổi đuôi sang .ts/.tsx khi project chưa dùng TypeScript.
 
-### 3.1. Cài đặt
+## 5. Viết unit test BE bằng Mockito
 
-`pom.xml` (không cần khai báo version, Spring Boot quản lý):
+Mỗi test chuẩn bị dữ liệu, gọi hàm và kiểm tra hành vi/kết quả. Ví dụ dưới đây dùng đúng confirm(Long id, String email), enum InboundStatus và repository findByIdForUpdate đang có.
 
-```xml
-<dependency>
-  <groupId>org.springframework.boot</groupId>
-  <artifactId>spring-boot-starter-test</artifactId>
-  <scope>test</scope>
-</dependency>
-<dependency>
-  <groupId>org.springframework.security</groupId>
-  <artifactId>spring-security-test</artifactId>
-  <scope>test</scope>
-</dependency>
-```
-
-Lệnh chạy:
-
-```bash
-mvn test                                  # chạy tất cả
-mvn -Dtest=OutboundOrderServiceTest test  # chạy một class
-```
-
-### 3.2. Loại 1: test hàm thuần (làm trước, nhanh nhất)
-
-Không mock, không Spring. Phù hợp cho: chuỗi trạng thái, VAT/tổng hóa đơn, thể tích, `stockStatus`, `remainingAmount`.
-
-Gợi ý: tách chuỗi chuyển trạng thái ra enum hoặc class riêng thay vì viết `if` rải rác trong service.
+File đề xuất: backend/src/test/java/com/warehouse/inbound/service/InboundReceiptServiceImplTest.java.
 
 ```java
-class OutboundStatusTest {
+package com.warehouse.inbound.service;
 
-  @ParameterizedTest
-  @CsvSource({
-    "PENDING,PREPARING", "PREPARING,PACKED", "PACKED,IN_DELIVERY",
-    "IN_DELIVERY,DELIVERED", "IN_DELIVERY,RETURNED", "PENDING,CANCELLED"
-  })
-  void chuyen_hop_le(OutboundStatus from, OutboundStatus to) {
-    assertThat(from.canMoveTo(to)).isTrue();
-  }
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-  @ParameterizedTest
-  @CsvSource({ "PREPARING,CANCELLED", "PACKED,CANCELLED", "DELIVERED,RETURNED", "PENDING,PACKED" })
-  void chuyen_sai(OutboundStatus from, OutboundStatus to) {
-    assertThat(from.canMoveTo(to)).isFalse();
-  }
+import com.warehouse.common.enums.InboundStatus;
+import com.warehouse.common.exception.BusinessException;
+import com.warehouse.customer.repository.CustomerRepository;
+import com.warehouse.inbound.model.InboundReceipt;
+import com.warehouse.inbound.repository.InboundReceiptItemRepository;
+import com.warehouse.inbound.repository.InboundReceiptRepository;
+import com.warehouse.inventory.repository.InventoryRepository;
+import com.warehouse.invoice.repository.InvoiceRepository;
+import com.warehouse.product.repository.ProductRepository;
+import com.warehouse.user.repository.UserRepository;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+
+class InboundReceiptServiceImplTest {
+    @Test
+    void confirmedReceiptCannotIncreaseInventoryAgain() {
+        var receipts = mock(InboundReceiptRepository.class);
+        var inventory = mock(InventoryRepository.class);
+        var receipt = new InboundReceipt();
+        receipt.setStatus(InboundStatus.CONFIRMED);
+        when(receipts.findByIdForUpdate(1L)).thenReturn(Optional.of(receipt));
+
+        var service = new InboundReceiptServiceImpl(
+                receipts,
+                mock(InboundReceiptItemRepository.class),
+                mock(CustomerRepository.class),
+                mock(ProductRepository.class),
+                mock(UserRepository.class),
+                inventory,
+                mock(InvoiceRepository.class));
+
+        BusinessException error = assertThrows(
+                BusinessException.class,
+                () -> service.confirm(1L, "staff@example.com"));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatus());
+        assertEquals("INVALID_RECEIPT_STATUS", error.getCode());
+        verifyNoInteractions(inventory);
+    }
 }
 ```
 
+Test này chứng minh phiếu đã CONFIRMED bị chặn trước khi gọi inventory; chưa chứng minh hai request đồng thời chỉ cộng một lần hoặc rollback SQL. Hai việc đó cần test tích hợp.
+
+Quy tắc viết assertion:
+
+- BusinessException có getCode() và getStatus(); không tìm mã lỗi bằng hasMessageContaining nếu message chỉ là câu tiếng Việt.
+- So sánh giá trị BigDecimal bằng AssertJ isEqualByComparingTo hoặc compareTo, tránh nhầm khác scale với equals.
+- Khi test thành công, kiểm tra số lượng/trạng thái thực sự; chỉ verify(repository.save(...)) chưa đủ chứng minh tính đúng.
+- Khi test thất bại, kiểm tra dữ liệu không đổi hoặc thao tác ghi liên quan không được gọi.
+- Chỉ stub các dependency bài test cần; không mock tràn lan hoặc kiểm tra mọi thứ tự gọi nội bộ.
+
+## 6. Test API bằng Spring và MockMvc
+
+Có hai lựa chọn:
+
+1. WebMvcTest giới hạn ở controller, dùng MockitoBean cho dependency. Phải nạp đủ cấu hình security, error handler và interceptor liên quan. Không giả định chỉ import SecurityConfig là đủ vì cấu hình hiện tại có dependency OAuth2/JWT riêng.
+2. SpringBootTest + AutoConfigureMockMvc nạp cấu hình ứng dụng thật, dễ bám cách WarehouseApplicationTests đang làm; cần MySQL test được cấu hình trước.
+
+Ví dụ sau dùng lựa chọn 2 để kiểm tra envelope lỗi/validation. File đề xuất: backend/src/test/java/com/warehouse/auth/controller/AuthApiValidationTest.java.
+
 ```java
-class FeePropertiesTest {
-  @Test
-  void loai_hang_khong_co_gia_rieng_thi_dung_gia_mac_dinh() {
-    FeeProperties fee = new FeeProperties();   // POJO, không cần Spring
-    assertThat(fee.outboundPriceFor("OTHER")).isEqualByComparingTo("5000");
-    assertThat(fee.outboundPriceFor(null)).isEqualByComparingTo("5000");
-  }
+package com.warehouse.auth.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.warehouse.auth.service.AuthService;
+import com.warehouse.common.exception.BusinessException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(properties = {
+    "app.jwt.secret=test-only-secret-with-at-least-32-bytes",
+    "app.google.oauth-enabled=false"
+})
+@AutoConfigureMockMvc
+class AuthApiValidationTest {
+    @Autowired MockMvc mvc;
+    @MockitoBean AuthService authService;
+
+    @Test
+    void missingLoginFieldsReturnValidationError() throws Exception {
+        mvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void invalidCredentialsUseTheApiErrorEnvelope() throws Exception {
+        when(authService.login(any())).thenThrow(new BusinessException(
+                HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Thông tin sai"));
+
+        mvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"customer@example.com\",\"password\":\"wrong\"}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    void protectedEndpointRequiresAuthentication() throws Exception {
+        mvc.perform(get("/api/v1/users"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+    }
 }
 ```
 
-### 3.3. Loại 2: test service bằng Mockito
+Ví dụ mock AuthService để cô lập hợp đồng HTTP, không chứng minh kiểm tra mật khẩu thật. Logic mật khẩu cần unit test với PasswordEncoder thật hoặc mock đúng mục đích; test xuyên suốt không thay AuthService/repository bằng mock.
 
-Mock repository, kiểm tra **con số** và **việc có/không gọi** một thao tác. Dùng `isEqualByComparingTo` khi so sánh `BigDecimal`.
-
-```java
-@ExtendWith(MockitoExtension.class)
-class OutboundOrderServiceTest {
-
-  @Mock OutboundOrderRepository orders;
-  @Mock InventoryRepository inventories;
-  @InjectMocks OutboundOrderService service;
-
-  @Test
-  void start_preparing_tru_ton_va_nha_tam_giu() {
-    Inventory inv = inventory(/*quantity*/ 100, /*allocated*/ 10);
-    OutboundOrder order = orderPending(item(inv.getProduct(), 10));
-    when(orders.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
-    when(inventories.findByCustomerAndProductForUpdate(any(), any())).thenReturn(Optional.of(inv));
-
-    service.startPreparing(1L);
-
-    assertThat(inv.getQuantity()).isEqualByComparingTo("90");
-    assertThat(inv.getAllocatedQuantity()).isEqualByComparingTo("0");
-    assertThat(order.getStatus()).isEqualTo(OutboundStatus.PREPARING);
-  }
-
-  @Test
-  void tao_don_vuot_ton_kha_dung_bi_409() {
-    Inventory inv = inventory(100, 95);        // khả dụng = 5
-    // ... mock repository trả về inv
-    assertThatThrownBy(() -> service.create(requestVoiSoLuong(10)))
-        .hasMessageContaining("INSUFFICIENT_STOCK");
-  }
-}
-```
-
-Nhập kho (xác nhận hai lần chỉ cộng tồn một lần):
+Import cần dùng nếu chọn slice controller:
 
 ```java
-@Test
-void confirm_lan_hai_bi_chan_va_khong_dung_toi_ton() {
-  when(receipts.findByIdForUpdate(1L)).thenReturn(Optional.of(receipt(ReceiptStatus.CONFIRMED)));
-
-  assertThatThrownBy(() -> service.confirm(1L, 2L))
-      .hasMessageContaining("INVALID_RECEIPT_STATUS");
-  verifyNoInteractions(inventories);
-}
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 ```
 
-### 3.4. Loại 3: test phân quyền bằng MockMvc (một vài test là đủ)
+Lưu ý security của project:
 
-```java
-@WebMvcTest(DashboardController.class)
-class AuthorizationTest {
+- Backend dùng role ADMIN, WAREHOUSE_STAFF, CUSTOMER; không dùng STAFF thay WAREHOUSE_STAFF trong JWT/authority.
+- Controller/interceptor đọc SessionPrincipal(String subject, UserRole role). subject của principal này đang là email; JWT sub do JwtService phát là userId và converter tra tài khoản để tạo principal. Không coi hai giá trị này là một.
+- @WithMockUser đủ cho một số kiểm tra role nhưng không tự tạo SessionPrincipal. Endpoint dùng @AuthenticationPrincipal SessionPrincipal hoặc kiểm tra hồ sơ cần fixture đúng principal và stub/dữ liệu User/Customer tương ứng.
+- Có thể dùng SecurityMockMvcRequestPostProcessors.authentication(...) với Authentication chứa SessionPrincipal và authority ROLE_<role> cho test role/chủ sở hữu. Cách này bỏ qua xác minh chữ ký JWT, nên cần test riêng decoder/converter khi kiểm tra token.
+- Không dùng addFilters=false để làm test security chạy xanh.
+- Customer A truy cập tài nguyên B có thể trả 403 hoặc 404 tùy endpoint; assertion theo hợp đồng thật, không ép tất cả về 403.
+- Nếu kỳ vọng đúng nghiệp vụ nhưng code trả sai, ghi nhận lỗi và sửa nguyên nhân; không sửa expectation chỉ để test qua.
 
-  @Autowired MockMvc mvc;
-  @MockBean DashboardService dashboardService;  // Spring Boot 3.4+: dùng @MockitoBean
+## 7. Các quy tắc nghiệp vụ dễ viết test sai
 
-  @Test
-  void chua_dang_nhap_bi_401() throws Exception {
-    mvc.perform(get("/api/v1/dashboard/admin")).andExpect(status().isUnauthorized());
-  }
+| Phần | Kỳ vọng đúng với project |
+| --- | --- |
+| Nhập kho | actualQuantity là hàng đạt; confirm cộng đúng actualQuantity, damagedQuantity lưu riêng, không trừ thêm lần nữa |
+| Biên bản nhập | Khai 200, đạt 196, hỏng 4: tồn tăng 196; totalShortage=0, totalDamaged=4 |
+| Xuất kho | Tạo đơn tăng allocated; bắt đầu soạn giảm quantity và allocated; giảm thực soạn hoàn chênh lệch; hoàn hàng cộng quantityActual |
+| Trạng thái xuất | PENDING → PREPARING → PACKED → IN_DELIVERY → DELIVERED/RETURNED; hủy chỉ từ PENDING |
+| COD | Chỉ Admin xác nhận; đúng trạng thái DELIVERED/COLLECTED; hóa đơn cùng Customer, chưa trả; cấn trừ không vượt COD |
+| VNPay IPN | Mã phản hồi giao thức như 97/04/01/02; không khẳng định mọi lỗi chữ ký/số tiền trả HTTP 400 |
+| Logout | Không có cơ chế thu hồi ngay JWT đã cấp; không kỳ vọng token cũ tự mất hiệu lực sau logout |
+| Tồn kho | Trạng thái SQL có ưu tiên OUT_OF_STOCK → NEAR_EXPIRY → LOW → SAFE; cần test cả biên số lượng và HSD |
 
-  @Test
-  @WithMockUser(roles = "CUSTOMER")
-  void customer_goi_api_admin_bi_403() throws Exception {
-    mvc.perform(get("/api/v1/dashboard/admin")).andExpect(status().isForbidden());
-  }
-}
-```
+Danh sách chi tiết và phân công BE1/BE2 nằm trong KE_HOACH_TEST_BE_SPRING.md, không sao chép checklist dài vào hai tài liệu.
 
-Nếu `@WebMvcTest` không nạp đúng cấu hình bảo mật của dự án, import thêm class `SecurityConfig` bằng `@Import`. Ngoài ra, test **ở tầng service** việc "khách A không đọc được dữ liệu khách B" (gọi service bằng customer A với id của B, mong đợi `*_ACCESS_DENIED`). Làm cho từng module: sản phẩm, phiếu nhập, đơn xuất, hóa đơn.
+## 8. Frontend: dùng cấu hình JavaScript hiện có
 
-### 3.5. Checklist test backend
+Phần FE là bổ sung cho nhóm, không bắt buộc để demo đề tài Spring Test BE.
 
-| Ưu tiên | Test | Loại |
-| --- | --- | --- |
-| 1 | Chuyển trạng thái đơn xuất/phiếu nhập hợp lệ và sai → 409 | Thuần |
-| 1 | Tính VAT, tổng hóa đơn, thể tích, `remainingAmount` | Thuần |
-| 2 | Xuất: tạo đơn → allocated; start-preparing; giảm `quantityActual` hoàn đúng chênh lệch; mark-returned cộng lại; cancel chỉ PENDING | Mockito |
-| 2 | Nhập: confirm hai lần; item chưa đếm → 409; hàng hỏng không cộng; chưa có dòng inventory thì tạo mới | Mockito |
-| 2 | COD: tổng cấn trừ vượt `codAmount` → 422; confirm hai lần → 409; Staff gọi → 403 | Mockito |
-| 3 | 401 chưa đăng nhập, 403 sai vai trò, khách A đọc dữ liệu khách B, `CUSTOMER_PROFILE_REQUIRED`, `OVERDUE_DEBT` | MockMvc + Mockito |
-| 4 | Sai chữ ký VNPay → 400; IPN lặp không xử lý hai lần; mã 24 → FAILED | Thuần/Mockito |
-| Tùy chọn | Hai request cùng đặt gần hết tồn, một cái thành công; CHECK trong DB | Testcontainers |
+Cấu hình thực tế trong frontend/vite.config.js:
 
----
+```js
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vitest/config'
 
-## 4. Frontend
-
-### 4.1. Cài đặt
-
-```bash
-npm i -D vitest jsdom @testing-library/react @testing-library/jest-dom @testing-library/user-event
-```
-
-`vite.config.ts`:
-
-```ts
-/// <reference types="vitest" />
 export default defineConfig({
-  // ...cấu hình hiện có
+  plugins: [react()],
   test: {
     environment: 'jsdom',
+    setupFiles: './src/test/setup.js',
     globals: true,
-    setupFiles: './src/test/setup.ts',
   },
-});
+})
 ```
 
-`package.json`:
+src/test/setup.js đã có jest-dom, ResizeObserver và matchMedia cho Ant Design. Dùng lại file này; không tạo setup.ts hoặc đổi vite.config.js thành .ts. Cảnh báo jsdom về getComputedStyle pseudo-element cần phân biệt với assertion thực sự thất bại.
 
-```json
-"scripts": {
-  "test": "vitest run",
-  "test:watch": "vitest"
-}
+### 8.1. Ví dụ test hàm tồn kho đang có
+
+File đề xuất: frontend/src/utils/stockStatus.test.js.
+
+```js
+import { describe, expect, it } from 'vitest'
+import { getAvailable } from './stockStatus'
+
+describe('getAvailable', () => {
+  it('trừ phần tạm giữ khỏi tồn thực tế', () => {
+    expect(getAvailable({ onHand: 100, allocated: 25 })).toBe(75)
+  })
+
+  it('không có số lượng thì trả 0', () => {
+    expect(getAvailable({})).toBe(0)
+  })
+})
 ```
 
-Nếu dùng TypeScript, thêm `"types": ["vitest/globals"]` vào `tsconfig.json`.
+Đây là kiểm tra tính toán FE; test SQL trạng thái tồn của BE vẫn cần riêng. Không giả định FE tự tính được hạn sử dụng nếu hàm không có chức năng đó.
 
-`src/test/setup.ts` (bắt buộc khi dùng Ant Design, thiếu thì nhiều component báo lỗi):
+### 8.2. Test route và component
 
-```ts
-import '@testing-library/jest-dom/vitest';
+- Tham khảo src/test/CustomerPortal.test.jsx đang render App và spy axiosClient.get để trả response theo envelope { data: { success: true, data, ... } }.
+- ProtectedRoute không nhận prop allow/user; nó đọc isAuthenticated/isLoading từ useAuth và trả Outlet hoặc Navigate. Khi test, mock module AuthContext hoặc bọc bằng provider/fixture phù hợp.
+- RoleRoute nhận allow, đọc user từ useAuth. Không gộp ProtectedRoute và RoleRoute thành API component không có thật.
+- Route thực tế: /login là cổng Admin/Staff; /customer/login là cổng Customer; /customer/overview là dashboard Customer. Test /login phải kỳ vọng cổng nội bộ, không mặc định điều hướng sang dashboard Customer.
+- Khi render component cần router, dùng MemoryRouter; App đã có BrowserRouter nên không bọc thêm router thứ hai.
+- Dùng userEvent.setup() và await thao tác; chờ phản hồi bất đồng bộ bằng findBy... hoặc waitFor. Sau test cleanup và vi.restoreAllMocks(); nếu thay storage thì khôi phục/dọn storage tương ứng.
+- Với test dữ liệu API, cấu hình chế độ API/mocks đúng mục đích và trả đủ các request mà component thật gọi; không trộn dữ liệu mẫu với expectation API.
+- Ưu tiên tìm phần tử bằng role/label; mock API thay vì gọi server thật trong unit/component test.
 
-Object.defineProperty(window, 'matchMedia', {
-  writable: true,
-  value: (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  }),
-});
+## 9. Lệnh chạy theo project
 
-// Một số component Ant Design cần thêm:
-globalThis.ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
+### BE trong PowerShell
+
+Từ thư mục project, chuyển vào backend; nếu terminal đã ở backend thì không cd thêm.
+
+```powershell
+cd S:\warehouse-management\backend
+
+# Chạy toàn bộ
+.\mvnw.cmd test
+
+# Chạy class đang có
+.\mvnw.cmd '-Dtest=AuthServiceEmailVerificationTest' test
+
+# Chạy một phương thức đang có
+.\mvnw.cmd '-Dtest=WarehouseApplicationTests#updatingInboundItemRejectsHiddenProduct' test
+
+# Kiểm tra trước push, cùng mục tiêu Maven verify của CI
+.\mvnw.cmd -B -ntp verify
 ```
 
-### 4.2. Loại 1: test hàm thuần (làm trước)
+JUnit test có thể chạy bằng biểu tượng Run cạnh class/phương thức trong IntelliJ. Chọn JDK 21 và biến môi trường datasource cho cấu hình test; Terminal cần JAVA_HOME/PATH riêng nếu chưa nhận Java. Không cần mở server BE ở cổng 8080 để chạy MockMvc.
 
-```ts
-// src/utils/errorMessage.test.ts
-import { getErrorMessage } from './errorMessage';
+Trên Linux/CI, dùng ./mvnw -B -ntp verify. Theo dõi báo cáo backend/target/surefire-reports, phân biệt tests/failures/errors/skipped. Maven verify hiện chạy các test có tên *Test và *Tests qua Surefire; tên *IT cần cấu hình riêng nếu muốn tự chạy bằng Failsafe, không tự giả định đã có.
 
-describe('getErrorMessage', () => {
-  it('OVERDUE_DEBT trả thông báo hóa đơn quá hạn', () => {
-    expect(getErrorMessage('OVERDUE_DEBT')).toMatch(/quá hạn/i);
-  });
-  it('mã lạ thì dùng thông báo mặc định', () => {
-    expect(getErrorMessage('SOMETHING_NEW')).toBeTruthy();
-  });
-});
+Chạy hai bài MySQL concurrency hiện có (dùng datasource test):
+
+```powershell
+# Đặt ba property vào biến MAVEN_OPTS tạm của phiên terminal.
+# Thay giá trị placeholder trước khi chạy; không commit mật khẩu.
+$env:MAVEN_OPTS = '-Dmysql.integration.url=jdbc:mysql://localhost:3306/warehouse_db_test -Dmysql.integration.username=root -Dmysql.integration.password=<mat-khau-local>'
+.\mvnw.cmd '-Dtest=InboundCapacityMysqlConcurrencyTest' test
 ```
 
-FE phải xử lý theo `error.code`, không dựa vào nội dung `message`.
+Ví dụ MAVEN_OPTS trên dành cho mật khẩu không chứa khoảng trắng; nếu mật khẩu có ký tự đặc biệt hoặc cần giữ MAVEN_OPTS cũ, đặt từng property trong VM options của cấu hình test IntelliJ. Sau chạy, khôi phục MAVEN_OPTS của phiên terminal nếu đã có giá trị trước đó. Các property này dành riêng bài concurrency, khác DB_URL/DB_PASSWORD của Spring datasource.
 
-### 4.3. Loại 2: test component bằng React Testing Library
+### FE trong Terminal VS Code
 
-Để nhanh, mock module gọi API bằng `vi.mock`, không cần dựng MSW.
+```powershell
+cd S:\warehouse-management\frontend
 
-```tsx
-// src/routes/ProtectedRoute.test.tsx
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import ProtectedRoute from './ProtectedRoute';
+# Chạy toàn bộ một lần (script đúng trong package.json)
+npm run test:run
 
-function renderAt(role: string | null) {
-  return render(
-    <MemoryRouter initialEntries={['/admin']}>
-      <Routes>
-        <Route path="/login" element={<div>Trang đăng nhập</div>} />
-        <Route path="/403" element={<div>Không có quyền</div>} />
-        <Route element={<ProtectedRoute allow={['ADMIN']} user={role ? { role } : null} />}>
-          <Route path="/admin" element={<div>Trang Admin</div>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>
-  );
-}
+# Chạy riêng file đang có
+npm run test:run -- src/test/CustomerPortal.test.jsx
 
-it('chưa đăng nhập thì về trang đăng nhập', () => {
-  renderAt(null);
-  expect(screen.getByText('Trang đăng nhập')).toBeInTheDocument();
-});
+# Chế độ theo dõi thay đổi
+npm test
 
-it('Customer vào trang Admin bị chặn', () => {
-  renderAt('CUSTOMER');
-  expect(screen.queryByText('Trang Admin')).not.toBeInTheDocument();
-});
+# Kiểm tra build; lint chạy riêng
+npm run build
+npm run lint
 ```
 
-Form COD (validate không gọi API khi thiếu trường):
+Không thay script test hiện có thành cấu hình khác chỉ để khớp ví dụ. Nếu môi trường mới chưa có dependency, dùng npm ci theo package-lock.json.
 
-```tsx
-it('chọn COD mà chưa nhập tiền thu hộ thì không gửi request', async () => {
-  const onSubmit = vi.fn();
-  render(<CreateOutboundForm onSubmit={onSubmit} />);
+## 10. Quy ước và hoàn thành công việc
 
-  await userEvent.click(screen.getByRole('radio', { name: /cod/i }));
-  await userEvent.click(screen.getByRole('button', { name: /tạo đơn/i }));
+- Tên test mô tả hành vi; mỗi test kiểm tra một tình huống với các assertion liên quan.
+- Mỗi module bắt đầu bằng một ca thành công và các lỗi có ảnh hưởng dữ liệu/phân quyền.
+- Giữ các test hiện có; chỉ sửa test khi kỳ vọng cũ đã sai so với nghiệp vụ được xác nhận.
+- Không cần test mọi getter/setter hoặc chi tiết nội bộ. DTO validation vẫn cần kiểm tra qua API; controller mỏng vẫn có thể cần test HTTP/security.
+- Test mới phải chạy độc lập, lặp lại được, không phụ thuộc dữ liệu dev, thứ tự chạy hay dịch vụ email/thanh toán thật.
+- Chuẩn bị fixture và cấu hình có thể tốn thời gian; không mặc định mỗi service chỉ cần 15–30 phút.
+- Trước commit: chạy test liên quan, rồi verify khi môi trường đủ điều kiện; ghi rõ phần nào pass/fail/skip/chưa chạy.
+- Chỉ stage các file test/tài liệu/code sửa đúng phạm vi; không đưa application.properties chứa thay đổi mật khẩu/secret local vào commit.
 
-  expect(onSubmit).not.toHaveBeenCalled();
-});
-```
-
-Với Ant Design, `getByRole` đôi khi không khớp. Khi đó dùng `getByLabelText` hoặc `getByText`. Component cần router/provider thì bọc trong `MemoryRouter` hoặc wrapper chung.
-
-### 4.4. Checklist test frontend
-
-| Ưu tiên | Test |
-| --- | --- |
-| 1 | Hàm ánh xạ `error.code` → thông báo (`OVERDUE_DEBT`, `INSUFFICIENT_STOCK`, `CAPACITY_EXCEEDED`...) |
-| 1 | Hàm quyết định menu/route theo role |
-| 2 | Guard: chưa đăng nhập → trang đăng nhập; Customer vào trang Admin bị chặn |
-| 2 | Khách chưa có hồ sơ (`hasCustomerProfile = false`) thấy màn chờ, không thấy menu kho |
-| 2 | Form đơn xuất: COD bắt buộc `codAmount > 0`, VNPAY khóa ô tiền, thiếu trường không gửi request |
-| 3 | Màn đối soát COD: tổng hóa đơn chọn lớn hơn `codAmount` thì nút xác nhận bị vô hiệu |
-| 3 | Axios gửi JWT trong header `Authorization: Bearer ...`; nhận 401 thì về trang đăng nhập |
-
----
-
-## 5. Quy ước chung
-
-- **Tên test** mô tả hành vi, ví dụ `confirm_lan_hai_bi_chan`, không đặt `test1`.
-- **Cấu trúc** mỗi test: chuẩn bị dữ liệu, gọi hàm, kiểm tra (given / when / then).
-- **Mỗi test kiểm tra một ý.** Test dài nhiều assert không liên quan khó đọc khi lỗi.
-- **Không dùng DB dev** để test. Nếu có test cần DB thật, dùng schema riêng như `warehouse_db_test` hoặc Testcontainers.
-- **Không test**: getter/setter, DTO, controller mỏng chỉ gọi service, giao diện thuần trình bày, component Ant Design có sẵn.
-- **Test phải tự chạy lại được**: không phụ thuộc thứ tự chạy, không phụ thuộc dữ liệu do test khác để lại.
-
----
-
-## 7. Thời điểm viết
-
-- **Ngay khi code xong từng service lõi** (xuất kho, nhập kho, COD): viết test, mất khoảng 15 đến 30 phút mỗi service vì logic còn mới.
-- **Khi API đã chốt**: test phân quyền bằng MockMvc, test FE, test VNPay.
+Tài liệu này đã được đối chiếu với class, cấu hình và chữ ký phương thức hiện tại; các ví dụ mới trong Markdown chưa tự trở thành test chạy trong repo. Khi áp dụng, chạy theo lệnh trên để xác nhận với môi trường của từng thành viên.

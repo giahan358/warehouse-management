@@ -17,7 +17,7 @@ function path(values, max) {
 }
 
 export default function FlowChart({ inbound, outbound, labels }) {
-  const max = Math.max(...inbound, ...outbound) * 1.1
+  const max = Math.max(1, ...inbound, ...outbound) * 1.1
   const a = path(inbound, max)
   const b = path(outbound, max)
   return (

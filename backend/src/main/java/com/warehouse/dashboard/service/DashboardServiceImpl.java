@@ -71,6 +71,16 @@ public class DashboardServiceImpl implements DashboardService {
         String granularity = granularityValue == null ? "day" : granularityValue.toLowerCase(Locale.ROOT);
         if (!granularity.equals("day") && !granularity.equals("week")) throw badRequest("granularity chỉ nhận day hoặc week");
         List<DashboardFlowPoint> daily = dashboardRepository.getFlow(from, to);
+        Map<LocalDate, BigDecimal[]> byDate = new java.util.TreeMap<>();
+        for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
+            byDate.put(date, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+        }
+        for (DashboardFlowPoint point : daily) {
+            byDate.put(point.date(), new BigDecimal[]{point.inboundQuantity(), point.outboundQuantity()});
+        }
+        daily = byDate.entrySet().stream()
+                .map(entry -> new DashboardFlowPoint(entry.getKey(), entry.getValue()[0], entry.getValue()[1]))
+                .toList();
         if (granularity.equals("day")) return daily;
         Map<LocalDate, BigDecimal[]> grouped = new java.util.TreeMap<>();
         for (DashboardFlowPoint point : daily) {

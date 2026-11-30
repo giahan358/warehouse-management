@@ -1,9 +1,11 @@
+import { useNavigate } from 'react-router-dom'
+import OutboundActions from '../../components/forms/OutboundActions'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Input, Select, Table, Tabs, Tag, message } from 'antd'
 import { SyncOutlined } from '@ant-design/icons'
 import outboundApi from '../../api/outboundApi'
 import paymentApi from '../../api/paymentApi'
-import { USE_MOCK } from '../../api/axiosClient'
+
 import PageHeader from '../../components/common/PageHeader'
 import StatusTag from '../../components/common/StatusTag'
 import ConfirmModal from '../../components/common/ConfirmModal'
@@ -11,6 +13,7 @@ import { OUTBOUND_STATUS } from '../../constants/statuses'
 import { formatCurrency } from '../../utils/formatCurrency'
 
 export default function OutboundListPage() {
+  const navigate = useNavigate()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('out')
@@ -56,15 +59,16 @@ export default function OutboundListPage() {
       if (confirmRow.codStatus !== 'COLLECTED') await paymentApi.updateCodStatus(orderId, 'COLLECTED')
       await paymentApi.confirmCod(orderId)
       message.success(`Đã xác nhận đối soát COD ${confirmRow.id}`)
-      if (USE_MOCK) setRows((current) => current.map((row) => row.id === confirmRow.id ? { ...row, codConfirmed: true, codStatus: 'CONFIRMED' } : row))
+      
       setConfirmRow(null)
-      if (!USE_MOCK) await load()
+      await load()
     } catch (error) {
       message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không xác nhận được COD')
     }
   }
 
   const columns = [
+ {title:'Thao tác đơn xuất',width:220,render:(_,r) => <OutboundActions order={r} onDone={load} />},
     { title: 'MÃ PHIẾU XUẤT', dataIndex: 'id', width: 130, render: (v) => <span className="mono-link">{v}</span> },
     {
       title: 'MÃ VẬN ĐƠN', width: 190,
@@ -89,8 +93,8 @@ export default function OutboundListPage() {
       title: 'SỐ TIỀN COD', align: 'right',
       render: (_, r) => (
         <div className="mono" style={{ fontSize: 12 }}>
-          <b style={{ color: r.status === 'DELIVERED' ? '#006767' : r.status === 'RETURNED' ? '#ba1a1a' : undefined }}>{formatCurrency(r.cod)}</b>
-          {r.originalCod && <div className="text-muted">Gốc: {formatCurrency(r.originalCod)}</div>}
+          <b style={{ color: r.status === 'DELIVERED' ? '#006767' : r.status === 'RETURNED' ? '#ba1a1a' : undefined }}>{r.cod > 0 ? formatCurrency(r.cod) : '—'}</b>
+          {r.originalCod > 0 && <div className="text-muted">Gốc: {formatCurrency(r.originalCod)}</div>}
         </div>
       ),
     },
@@ -113,6 +117,7 @@ export default function OutboundListPage() {
         subtitle="Hệ thống kiểm soát luồng hàng outbound, đồng bộ trạng thái giao vận và dòng tiền thu hộ đa sàn/3PL."
       />
 
+      <Button style={{marginBottom:16}} onClick={() => navigate('/staff/outbound')}>Mở màn hình xử lý xuất kho</Button>
       <Tabs activeKey={tab} onChange={setTab} items={[
         { key: 'out', label: <>Đơn Xuất Kho (Outbound) <span className="chip">{outboundCount}</span></> },
         { key: 'cod', label: <>Đối Soát & Xác Nhận COD <span className="chip">{codSummary?.pendingCount ?? codCount} Đơn Chờ</span></> },
@@ -132,7 +137,7 @@ export default function OutboundListPage() {
       <div className="card-flat" style={{ padding: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: 16 }}>
           <b style={{ fontSize: 16 }}>Danh Sách Bàn Giao & Dòng Tiền COD <span className="chip">{filteredRows.length} đơn ghi nhận</span></b>
-          <span className="mono text-muted"><SyncOutlined style={{ color: '#006767' }} /> Dữ liệu đồng bộ lúc 15:42 (Cổng API Webhook 3PL)</span>
+          <span className="mono text-muted"><SyncOutlined style={{ color: '#006767' }} /> Dữ liệu từ backend</span>
         </div>
         <Table rowKey="id" loading={loading} columns={columns} dataSource={filteredRows} scroll={{ x: 1100 }}
           pagination={{ total: filteredRows.length, pageSize: 5, showSizeChanger: false, style: { padding: '0 16px' } }} />

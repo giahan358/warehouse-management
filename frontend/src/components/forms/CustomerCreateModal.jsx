@@ -3,7 +3,7 @@ import { Button, Form, Input, InputNumber, Modal, Select, message } from 'antd'
 import { CheckOutlined, ApartmentOutlined } from '@ant-design/icons'
 import customerApi from '../../api/customerApi'
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
-import { hubOptions, planOptions } from '../../mocks/popupData'
+import { hubOptions, planOptions } from "../../constants/internalOptions"
 
 const required = (msg) => [{ required: true, message: msg }]
 

@@ -1,7 +1,9 @@
+import InternalSummary from '../../components/common/InternalSummary'
+import InternalRecordModal from '../../components/forms/InternalRecordModal'
 import { useEffect, useState } from 'react'
 import { Avatar, Button, Input, Select, Space, Table, Tag, message } from 'antd'
 import {
-  UserAddOutlined, SearchOutlined, ClearOutlined, DeleteOutlined, SafetyOutlined,
+  UserAddOutlined, SearchOutlined, ClearOutlined, SafetyOutlined, LockOutlined,
   ShopOutlined, TeamOutlined,
 } from '@ant-design/icons'
 import userApi from '../../api/userApi'
@@ -21,12 +23,13 @@ const ROLE_STYLE = {
 
 export default function UserListPage() {
   const [rows, setRows] = useState([])
+  const [recordTarget, setRecordTarget] = useState(null)
   const [loading, setLoading] = useState(true)
   const [keyword, setKeyword] = useState('')
   const [role, setRole] = useState('all')
   const [provider, setProvider] = useState('all')
   const [status, setStatus] = useState('all')
-  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [lockTarget, setLockTarget] = useState(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [permission, setPermission] = useState({ open: false, user: null })
 
@@ -46,14 +49,15 @@ export default function UserListPage() {
     }
   }
 
-  const deleteUser = async () => {
-    if (!deleteTarget) return
+  const lockUser = async () => {
+    if (!lockTarget) return
     try {
-      await userApi.remove(deleteTarget.id)
-      setRows((rs) => rs.filter((r) => r.id !== deleteTarget.id))
-      setDeleteTarget(null)
+      const row = await userApi.updateStatus(lockTarget.id, 'LOCKED', 'Khóa theo thao tác của Admin.')
+      setRows((rs) => rs.map((r) => (r.id === lockTarget.id ? { ...r, ...row } : r)))
+      setLockTarget(null)
+      message.success('Đã khóa tài khoản')
     } catch (error) {
-      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không xóa được tài khoản')
+      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không khóa được tài khoản')
     }
   }
 
@@ -72,7 +76,7 @@ export default function UserListPage() {
             {r.name.split(' ').slice(-2).map((w) => w[0]).join('')}
           </Avatar>
           <div style={{ lineHeight: 1.3 }}>
-            <b>{r.name}</b>
+            <Button type="link" style={{padding:0}} onClick={() => setRecordTarget({path:'/users/'+r.id,title:'Chi tiết tài khoản'})}>{r.name}</Button>
             <div className="text-muted">{r.email} <span className="chip" style={{ color: '#414755' }}>{r.provider}</span></div>
           </div>
         </Space>
@@ -94,8 +98,10 @@ export default function UserListPage() {
         <Space>
           {r.status === 'LOCKED'
             ? <Button size="small" type="primary" style={{ background: '#006767' }} onClick={() => unlock(r.id)}>Mở khóa</Button>
-            : <Button size="small" style={{ background: '#dce9ff', color: '#0057c2', border: 'none' }} onClick={() => setPermission({ open: true, user: r })}>Phân quyền</Button>}
-          <Button type="text" danger icon={<DeleteOutlined />} onClick={() => setDeleteTarget(r)} />
+            : <>
+              <Button size="small" icon={<LockOutlined />} danger onClick={() => setLockTarget(r)}>Khóa</Button>
+              <Button size="small" style={{ background: '#dce9ff', color: '#0057c2', border: 'none' }} onClick={() => setPermission({ open: true, user: r })}>Phân quyền</Button>
+            </>}
         </Space>
       ),
     },
@@ -103,6 +109,7 @@ export default function UserListPage() {
 
   return (
     <div className="page">
+ <InternalSummary loadSummary={userApi.getSummary} fields={[["totalUsers","Tổng tài khoản"],["customerCount","Khách hàng"],["staffCount","Nhân viên"],["lockedCount","Bị khóa"]]} />
       <PageHeader
         eyebrow="PORTAL QUẢN TRỊ / HỆ THỐNG & BẢO MẬT / QUẢN LÝ TÀI KHOẢN & PHÂN QUYỀN"
         title="Quản trị Tài khoản & Phân quyền Hệ thống"
@@ -130,15 +137,16 @@ export default function UserListPage() {
           pagination={{ total: data.length, pageSize: 10, showSizeChanger: true, showTotal: (t) => `Tổng cộng ${t} bản ghi`, style: { padding: '0 16px' } }} />
       </div>
 
-      <ConfirmModal open={!!deleteTarget} danger title="Xóa tài khoản"
-        content={`Bạn có chắc muốn xóa tài khoản ${deleteTarget?.name}?`}
-        onOk={deleteUser}
-        onCancel={() => setDeleteTarget(null)} />
+      <ConfirmModal open={!!lockTarget} danger title="Khóa tài khoản"
+        content={`Bạn có chắc muốn khóa tài khoản ${lockTarget?.name}? Tài khoản sẽ không thể đăng nhập.`}
+        onOk={lockUser}
+        onCancel={() => setLockTarget(null)} />
 
       <UserCreateModal open={createOpen}
         onClose={() => setCreateOpen(false)} onCreated={(row) => setRows((rs) => [row, ...rs])} />
       <UserPermissionModal open={permission.open} user={permission.user}
         onClose={() => setPermission((p) => ({ ...p, open: false }))} />
+      <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={undefined} />
     </div>
   )
 }

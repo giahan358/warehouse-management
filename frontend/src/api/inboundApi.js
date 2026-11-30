@@ -1,6 +1,6 @@
-import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
-import { inboundMock } from '../mocks/data'
-import { asnDetailMock, countingReceiptMock, inboundScheduleMock } from '../mocks/staffData'
+import axiosClient from './internalClient'
+
+
 import { unwrapApi, unwrapPage, toNumber } from './apiResponse'
 
 const fmtQty = (value) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(toNumber(value))
@@ -72,63 +72,41 @@ async function listReceipts(params) {
   return { items: items.map(normalizeReceipt), ...page }
 }
 
-export const getAll = async (params) => USE_MOCK
-  ? mockResolve(inboundMock)
-  : (await listReceipts(params)).items
+export const getAll = async (params) => (await listReceipts(params)).items
 
-export const getSchedule = async (params) => USE_MOCK
-  ? mockResolve(structuredClone(inboundScheduleMock))
-  : (await listReceipts(params)).items
+export const getSchedule = async (params) => (await listReceipts(params)).items
 
-export const getStatusCounts = async (params) => USE_MOCK
-  ? mockResolve(null)
-  : unwrapApi(await axiosClient.get('/inbound-receipts/status-counts', { params }))
+export const getStatusCounts = async (params) => unwrapApi(await axiosClient.get('/inbound-receipts/status-counts', { params }))
 
-export const createReceipt = async (payload) => USE_MOCK
-  ? mockResolve({ id: `ASN-${Date.now()}`, receiptCode: `ASN-${Date.now()}`, status: 'SCHEDULED', ...payload })
-  : unwrapApi(await axiosClient.post('/inbound-receipts', payload))
+export const createReceipt = async (payload) => unwrapApi(await axiosClient.post('/inbound-receipts', payload))
 
 export const getReceiptById = async (id) => {
-  if (USE_MOCK) return mockResolve({ ...structuredClone(countingReceiptMock), id })
+  
   return normalizeReceiptDetail(unwrapApi(await axiosClient.get(`/inbound-receipts/${id}`)))
 }
 
 export const getAsnDetail = async (id) => {
-  if (USE_MOCK) return mockResolve({ ...structuredClone(asnDetailMock), id })
+  
   return normalizeReceiptDetail(unwrapApi(await axiosClient.get(`/inbound-receipts/${id}`)))
 }
 
-export const startReceipt = async (id, dockCode) => USE_MOCK
-  ? mockResolve({ id, status: 'RECEIVING' })
-  : unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/start`, dockCode ? { dockCode } : {}))
+export const startReceipt = async (id, dockCode) => unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/start`, dockCode ? { dockCode } : {}))
 
-export const updateActualQuantity = async (id, itemId, payload) => USE_MOCK
-  ? mockResolve({ id, itemId, ...payload })
-  : unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/items/${itemId}/actual-quantity`, payload))
+export const updateActualQuantity = async (id, itemId, payload) => unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/items/${itemId}/actual-quantity`, payload))
 
-export const saveCounting = async (id, payload) => USE_MOCK
-  ? mockResolve({ id, saved: true })
-  : unwrapApi(await axiosClient.put(`/inbound-receipts/${id}/counting`, payload))
+export const saveCounting = async (id, payload) => unwrapApi(await axiosClient.put(`/inbound-receipts/${id}/counting`, payload))
 
-export const scanReceipt = async (id, barcode, quantity = 1) => USE_MOCK
-  ? mockResolve({ barcode, quantity })
-  : unwrapApi(await axiosClient.post(`/inbound-receipts/${id}/scan`, { barcode, quantity }))
+export const scanReceipt = async (id, barcode, quantity = 1) => unwrapApi(await axiosClient.post(`/inbound-receipts/${id}/scan`, { barcode, quantity }))
 
-export const confirmReceipt = async (id) => USE_MOCK
-  ? mockResolve({ id, status: 'CONFIRMED' })
-  : unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/confirm`))
+export const confirmReceipt = async (id) => unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/confirm`))
 
-export const cancelReceipt = async (id, payload = {}) => USE_MOCK
-  ? mockResolve({ id, status: 'CANCELLED' })
-  : unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/cancel`, payload))
+export const cancelReceipt = async (id, payload = {}) => unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/cancel`, payload))
 
-export const getDiscrepancyReport = async (id) => USE_MOCK
-  ? mockResolve(null)
-  : unwrapApi(await axiosClient.get(`/inbound-receipts/${id}/discrepancy-report`))
+export const getDiscrepancyReport = async (id) => unwrapApi(await axiosClient.get(`/inbound-receipts/${id}/discrepancy-report`))
 
 // Compatibility names for existing page imports. Counting uses the BE's itemId contract.
 export const saveDraft = async (id, payload) => {
-  if (USE_MOCK) return mockResolve({ id, saved: true })
+  
   const counted = (payload.items ?? []).filter((item) => item.actualQuantity != null)
   if (counted.length > 0 && counted.length === (payload.items ?? []).length) return saveCounting(id, payload)
   return Promise.all(counted.map((item) => updateActualQuantity(id, item.itemId, item)))

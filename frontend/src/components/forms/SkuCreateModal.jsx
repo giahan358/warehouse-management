@@ -7,10 +7,10 @@ import {
 import inventoryApi from '../../api/inventoryApi'
 import customerApi from '../../api/customerApi'
 import metaApi from '../../api/metaApi'
-import { USE_MOCK } from '../../api/axiosClient'
+
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
 import PopupSection from '../common/PopupSection'
-import { skuCategoryOptions, skuTenantOptions, storageZoneOptions, uomOptions } from '../../mocks/popupData'
+import { skuCategoryOptions, storageZoneOptions, uomOptions } from "../../constants/internalOptions"
 
 const required = (msg) => [{ required: true, message: msg }]
 const genSku = () => `SKU-NW-${Math.floor(1000 + Math.random() * 9000)}`
@@ -47,14 +47,14 @@ function ZoneCards({ value, onChange }) {
 export default function SkuCreateModal({ open, onClose, onCreated }) {
   const [form] = Form.useForm()
   const [submitting, setSubmitting] = useState(false)
-  const [tenantOptions, setTenantOptions] = useState(skuTenantOptions)
-  const [categoryOptions, setCategoryOptions] = useState(skuCategoryOptions)
-  const [unitOptions, setUnitOptions] = useState(uomOptions)
+  const [tenantOptions, setTenantOptions] = useState([])
+  const [categoryOptions, setCategoryOptions] = useState([])
+  const [unitOptions, setUnitOptions] = useState([])
 
   useEffect(() => {
     if (!open) return
     form.setFieldsValue({ sku: genSku() })
-    if (USE_MOCK) return
+    
     Promise.all([customerApi.getAll({ page: 0, size: 100 }), metaApi.getOptions()])
       .then(([customers, options]) => {
         setTenantOptions(customers.map((customer) => ({ value: customer.id, label: `${customer.name} (${customer.code})` })))

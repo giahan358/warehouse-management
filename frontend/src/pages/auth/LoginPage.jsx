@@ -5,9 +5,9 @@ import {
   StopOutlined, ClusterOutlined,
 } from '@ant-design/icons'
 import { Navigate, useNavigate } from 'react-router-dom'
-import authApi, { MAX_FAILED_ATTEMPTS } from '../../api/authApi'
-import { USE_MOCK } from '../../api/axiosClient'
-import { accountsMock } from '../../mocks/accounts'
+import authApi from '../../api/internalAuthApi'
+
+
 import axiosClient from '../../api/axiosClient'
 import { clearAccessToken } from '../../api/authToken'
 import { useAuth } from '../../contexts/AuthContext'
@@ -19,6 +19,8 @@ export default function LoginPage() {
   const [form] = Form.useForm()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [resending, setResending] = useState(false)
+  const [verificationEmail, setVerificationEmail] = useState('')
 
   // Đã đăng nhập thì vào thẳng trang chủ theo role
   if (authLoading) return <div style={{ display: 'grid', minHeight: '50vh', placeItems: 'center' }}>Đang kiểm tra phiên đăng nhập...</div>
@@ -27,6 +29,7 @@ export default function LoginPage() {
   const onFinish = async ({ email, password }) => {
     setLoading(true)
     setError(null)
+    setVerificationEmail('')
     try {
       const user = await authApi.login(email.trim(), password)
       // Cổng này dành cho nhân sự nội bộ; khách hàng dùng cổng riêng
@@ -40,8 +43,23 @@ export default function LoginPage() {
       navigate('/', { replace: true })
     } catch (e) {
       setError(e?.response?.data?.error?.message ?? e?.response?.data?.message ?? e?.message ?? 'Không thể đăng nhập, vui lòng thử lại.')
+      if ((e?.response?.data?.error?.code ?? e?.response?.data?.code) === 'EMAIL_NOT_VERIFIED') {
+        setVerificationEmail(email.trim())
+      }
     } finally {
       setLoading(false)
+    }
+  }
+
+  const resendVerification = async () => {
+    setResending(true)
+    try {
+      await authApi.resendVerification(verificationEmail)
+      message.success('Nếu tài khoản chưa xác minh, hướng dẫn xác minh sẽ được gửi đến email.')
+    } catch (e) {
+      message.error(e?.response?.data?.error?.message ?? e?.response?.data?.message ?? e?.message ?? 'Không gửi lại được email xác minh.')
+    } finally {
+      setResending(false)
     }
   }
 
@@ -60,19 +78,18 @@ export default function LoginPage() {
 
         <Button block size="large" icon={<GoogleOutlined />} style={{ background: '#eff4ff', border: 'none' }}
         onClick={() => {
-          if (USE_MOCK) {
-            message.info('Đăng nhập Google chỉ khả dụng khi kết nối backend.')
-            return
-          }
+          
           window.location.assign(new URL('/oauth2/authorization/google', axiosClient.defaults.baseURL).href)
         }}>
           Đăng nhập nhanh qua Google
         </Button>
         <Divider plain style={{ fontSize: 12, color: '#414755' }}>Hoặc đăng nhập bằng Email nội bộ & Mật khẩu</Divider>
 
-        {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" showIcon message={error}
+          action={verificationEmail && <Button size="small" loading={resending} onClick={resendVerification}>Gửi lại email xác minh</Button>}
+          style={{ marginBottom: 16 }} />}
 
-        <Form form={form} layout="vertical" requiredMark onFinish={onFinish} onValuesChange={() => error && setError(null)}>
+        <Form form={form} layout="vertical" requiredMark onFinish={onFinish} onValuesChange={() => { setError(null); setVerificationEmail('') }}>
           <Form.Item
             name="email" label="Email tài khoản nhân sự"
             normalize={(value) => value?.trim()}
@@ -96,22 +113,10 @@ export default function LoginPage() {
         </Form>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, background: '#eff4ff', borderRadius: 8, padding: '10px 14px', marginTop: 24, fontSize: 12 }}>
-          <span style={{ color: '#ba1a1a' }}><StopOutlined /> Khóa tự động sau {MAX_FAILED_ATTEMPTS} lần nhập sai</span>
+          <span style={{ color: '#ba1a1a' }}><StopOutlined /> Khóa tự động sau {5} lần nhập sai</span>
         </div>
 
-        {USE_MOCK && (
-          <div style={{ marginTop: 16, border: '1px dashed #c1c6d7', borderRadius: 8, padding: 12 }}>
-            <div className="eyebrow" style={{ marginBottom: 8 }}>Tài khoản demo (chỉ hiện khi dùng mock)</div>
-            {accountsMock.filter((a) => a.role !== ROLES.CUSTOMER).map((a) => (
-              <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 0', fontSize: 12 }}>
-                <span>
-                  <b>{ROLE_LABELS[a.role]}</b> — <span className="mono">{a.email}</span> / <span className="mono">{a.password}</span>
-                </span>
-                <a onClick={() => { form.setFieldsValue({ email: a.email, password: a.password }); setError(null) }}>Điền sẵn</a>
-              </div>
-            ))}
-          </div>
-        )}
+        {null}
       </div>
     </div>
   )

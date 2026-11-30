@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
-import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
-import { invoicesMock } from '../mocks/data'
-import { invoiceDetailMock, VAT_RATE } from '../mocks/popupData'
+import axiosClient from './internalClient'
+
+
 import { unwrapApi, unwrapPage, toNumber } from './apiResponse'
 
 const normalizeInvoice = (invoice) => ({
@@ -14,16 +14,12 @@ const normalizeInvoice = (invoice) => ({
   status: invoice.status === 'UNPAID' ? 'PENDING' : invoice.status,
 })
 
-export const getAll = async (params) => USE_MOCK
-  ? mockResolve([...invoicesMock])
-  : (await unwrapPage(await axiosClient.get('/invoices', { params }))).items.map(normalizeInvoice)
+export const getAll = async (params) => (await unwrapPage(await axiosClient.get('/invoices', { params }))).items.map(normalizeInvoice)
 
-export const getSummary = async (params) => USE_MOCK
-  ? mockResolve(null)
-  : unwrapApi(await axiosClient.get('/invoices/summary', { params }))
+export const getSummary = async (params) => unwrapApi(await axiosClient.get('/invoices/summary', { params }))
 
 export const getDetail = async (id) => {
-  if (USE_MOCK) return mockResolve(invoiceDetailMock[id] ?? null)
+  
   const invoice = unwrapApi(await axiosClient.get('/invoices/' + id))
   const items = (invoice.items ?? []).map((item) => ({
     ...item,
@@ -58,15 +54,7 @@ export const getDetail = async (id) => {
 }
 
 export const create = async (payload) => {
-  if (USE_MOCK) {
-    const subtotal = payload.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
-    const vat = Math.round(subtotal * VAT_RATE)
-    const id = `INV-${dayjs().format('YYYYMM')}-NW${String(invoicesMock.length + 1).padStart(2, '0')}`
-    const row = { id, customer: payload.customerName, tax: payload.tax, total: subtotal + vat, status: 'PENDING' }
-    invoicesMock.unshift(row)
-    invoiceDetailMock[id] = { id, customer: payload.customerName, tax: payload.tax, address: '—', location: '—', items: [], subtotal, vat, total: subtotal + vat, vnpay: null }
-    return mockResolve(row)
-  }
+  
   const response = unwrapApi(await axiosClient.post('/invoices', {
     customerId: Number(payload.customerId),
     description: payload.items.map((item) => item.description ?? item.name).join('; '),
@@ -84,12 +72,8 @@ export const create = async (payload) => {
   return normalizeInvoice(response)
 }
 
-export const cancel = async (id, reason) => USE_MOCK
-  ? mockResolve({ id, status: 'CANCELLED' })
-  : unwrapApi(await axiosClient.patch('/invoices/' + id + '/cancel', { reason }))
+export const cancel = async (id, reason) => unwrapApi(await axiosClient.patch('/invoices/' + id + '/cancel', { reason }))
 
-export const sendEmail = async (id) => USE_MOCK
-  ? mockResolve({ id, sent: true })
-  : unwrapApi(await axiosClient.post('/invoices/' + id + '/send-email'))
+export const sendEmail = async (id) => unwrapApi(await axiosClient.post('/invoices/' + id + '/send-email'))
 
 export default { getAll, getSummary, getDetail, create, cancel, sendEmail }

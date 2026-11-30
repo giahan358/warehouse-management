@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ROLES } from '../constants/roles'
 import dashboardApi from '../api/dashboardApi'
-import { USE_MOCK } from '../api/axiosClient'
+
 
 const ADMIN_CUSTOMER = [ROLES.ADMIN, ROLES.CUSTOMER]
 const ADMIN = [ROLES.ADMIN]
@@ -54,7 +54,7 @@ export default function Sidebar({ collapsed }) {
   const [zoneA, setZoneA] = useState(null)
 
   useEffect(() => {
-    if (user.role !== ROLES.ADMIN || USE_MOCK) return
+    if (user.role !== ROLES.ADMIN) return
     let active = true
     dashboardApi.getZoneUsage()
       .then((zones) => { if (active) setZoneA(zones.find((zone) => zone.zone === 'A') ?? null) })

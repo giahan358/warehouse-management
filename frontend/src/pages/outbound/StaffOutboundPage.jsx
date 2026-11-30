@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import OutboundActions from '../../components/forms/OutboundActions'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Modal, Select, Table, message } from 'antd'
 import {
-  CarOutlined, CheckSquareOutlined, ClockCircleOutlined, EyeOutlined, FilterOutlined,
+  CarOutlined, CheckSquareOutlined, ClockCircleOutlined, EyeOutlined,
   InboxOutlined, SearchOutlined, WarningOutlined, ShoppingOutlined, SendOutlined,
 } from '@ant-design/icons'
 import outboundApi from '../../api/outboundApi'
@@ -33,7 +34,6 @@ export default function StaffOutboundPage() {
   const [trackingForm, setTrackingForm] = useState({ carrier: undefined, trackingCode: '' })
   const [carrierOptions, setCarrierOptions] = useState([])
   const [reportOrder, setReportOrder] = useState(null)
-  const updateRef = useRef(null)
 
   const load = async () => {
     try {
@@ -47,7 +47,10 @@ export default function StaffOutboundPage() {
   useEffect(() => { load() }, [])
   useEffect(() => {
     metaApi.getOptions().then((options) => {
-      setCarrierOptions((options?.carriers ?? []).map((carrier) => ({ value: carrier, label: carrier.replaceAll('_', ' ') })))
+      setCarrierOptions((options?.carriers ?? []).map((carrier) => ({
+        value: carrier,
+        label: carrier === 'SELF_PICKUP' ? 'Nhận tại kho' : carrier.replaceAll('_', ' '),
+      })))
     }).catch((error) => message.error(error?.response?.data?.message ?? 'Không tải được danh sách đơn vị vận chuyển'))
   }, [])
 
@@ -159,6 +162,7 @@ export default function StaffOutboundPage() {
   }
 
   const columns = [
+ {title:'Thao tác đơn xuất',width:220,render:(_,r) => <OutboundActions order={r} onDone={load} />},
     {
       title: 'MÃ ĐƠN XUẤT / THỜI GIAN', width: 190,
       render: (_, r) => <div><span className="mono-link">{r.id}</span><div className="text-muted"><ClockCircleOutlined /> {r.createdAt}</div></div>,
@@ -201,13 +205,7 @@ export default function StaffOutboundPage() {
     <div className="page">
       <PageHeader
         eyebrow="XUẤT KHO / XỬ LÝ YÊU CẦU XUẤT HÀNG"
-        title="Chuẩn bị hàng & Xuất kho (Outbound Fulfillment)"
-        tag="HUB-TANBINH // DOCK-03"
-        extra={
-          <Button type="primary" size="large" icon={<CarOutlined />} onClick={() => updateRef.current?.scrollIntoView({ behavior: 'smooth' })}>
-            Cập nhật trạng thái giao hàng
-          </Button>
-        }
+        title="Chuẩn bị hàng & Xuất kho"
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 16 }}>
@@ -240,7 +238,6 @@ export default function StaffOutboundPage() {
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <Input allowClear style={{ width: 260 }} prefix={<SearchOutlined />} placeholder="Tìm theo mã OUT, SKU..." value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-            <Button icon={<FilterOutlined />}>Lọc nâng cao</Button>
           </div>
         </div>
         <Table
@@ -251,10 +248,10 @@ export default function StaffOutboundPage() {
         />
       </div>
 
-      <div className="card-flat" ref={updateRef}>
+      <div className="card-flat">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <b style={{ fontSize: 15 }}><CarOutlined /> Cập nhật trạng thái xuất hàng & Giao hàng</b>
+            <b style={{ fontSize: 15 }}><CarOutlined /> Theo dõi tiến độ giao hàng</b>
             <div className="text-muted">Cập nhật tiến độ giao hàng cho các đơn chuẩn bị xuất (theo quy định: chỉ cập nhật trạng thái đơn, không thay đổi tồn kho tùy ý hay tạo thanh toán).</div>
           </div>
           <span className="chip">Tổng: {String(deliveryRows.length).padStart(2, '0')} đơn xuất</span>

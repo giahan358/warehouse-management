@@ -1,20 +1,22 @@
+import InternalAccountModal from '../components/forms/InternalAccountModal'
 import { useEffect, useMemo, useState } from 'react'
-import { Layout, Input, Select, Badge, Avatar, Dropdown } from 'antd'
-import { BellOutlined, SearchOutlined, BankOutlined, DownOutlined } from '@ant-design/icons'
+import { Layout, Select, Badge, Avatar, Dropdown } from 'antd'
+import { BellOutlined, BankOutlined, DownOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ROLES } from '../constants/roles'
 import emailApi from '../api/emailApi'
-import { USE_MOCK } from '../api/axiosClient'
+
 
 export default function Header() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const [accountMode, setAccountMode] = useState(null)
   const [recentEmails, setRecentEmails] = useState([])
   const [emailFailureCount, setEmailFailureCount] = useState(0)
 
   useEffect(() => {
-    if (user.role !== ROLES.ADMIN || USE_MOCK) return
+    if (user.role !== ROLES.ADMIN) return
     let active = true
     Promise.all([
       emailApi.getHistory({ page: 0, size: 5 }),
@@ -32,10 +34,11 @@ export default function Header() {
 
   const menu = {
     items: [
-      { key: 'profile', label: 'Hồ sơ cá nhân' },
+      { key: 'password', label: 'Đổi mật khẩu' },
       { key: 'logout', label: 'Đăng xuất', danger: true },
     ],
     onClick: ({ key }) => {
+      if (key === 'password') setAccountMode('password')
       if (key === 'logout') { logout(); navigate('/login') }
     },
   }
@@ -58,16 +61,7 @@ export default function Header() {
         gap: 16, background: '#f3f4f6', color: '#263238', borderBottom: '1px solid #dedfe3', position: 'sticky', top: 0, zIndex: 10,
       }}
     >
-      <Input
-        prefix={<SearchOutlined />}
-        placeholder={
-          user.role === ROLES.STAFF
-            ? 'Tìm nhanh mã phiếu, SKU, vị trí Bin/Rack (F2)...'
-            : 'Tìm mã SKU, đơn nhập, vận đơn COD, đối tác (Ctrl+K)...'
-        }
-        style={{ maxWidth: 420, background: '#eff4ff' }}
-        variant="filled"
-      />
+      <InternalAccountModal mode={accountMode} onClose={() => setAccountMode(null)} />
       <div style={{ flex: 1 }} />
       <Select
         defaultValue="tb01"

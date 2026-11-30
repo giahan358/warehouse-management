@@ -7,6 +7,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import AuthLayout from './layouts/AuthLayout';
 import LoginPage from './pages/auth/LoginPage';
 import CustomerLoginPage from './pages/auth/CustomerLoginPage';
+import SetPasswordPage from './pages/auth/SetPasswordPage';
 import './assets/styles/customer.css';
 
 function App() {
@@ -28,6 +29,7 @@ function App() {
           <Routes>
             <Route element={<AuthLayout />}>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/set-password" element={<SetPasswordPage />} />
               <Route path="/customer/login" element={<CustomerLoginPage />} />
             </Route>
             <Route path="/customer/*" element={<CustomerRoutes />} />

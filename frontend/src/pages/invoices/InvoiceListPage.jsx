@@ -1,3 +1,5 @@
+import InternalSummary from '../../components/common/InternalSummary'
+import InternalRecordModal from '../../components/forms/InternalRecordModal'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import dayjs from 'dayjs'
@@ -8,11 +10,10 @@ import {
 } from '@ant-design/icons'
 import invoiceApi from '../../api/invoiceApi'
 import paymentApi from '../../api/paymentApi'
-import { USE_MOCK } from '../../api/axiosClient'
+
 import PageHeader from '../../components/common/PageHeader'
 import InvoiceCreateDrawer from '../../components/forms/InvoiceCreateDrawer'
 import InvoiceDetailDrawer from '../../components/forms/InvoiceDetailDrawer'
-import VnpayModal from '../../components/forms/VnpayModal'
 import ConfirmModal from '../../components/common/ConfirmModal'
 import StatusTag from '../../components/common/StatusTag'
 import { INVOICE_STATUS } from '../../constants/statuses'
@@ -23,6 +24,7 @@ export default function InvoiceListPage() {
   const createFor = location.state?.createFor
 
   const [rows, setRows] = useState([])
+  const [recordTarget, setRecordTarget] = useState(null)
   const [loading, setLoading] = useState(true)
   const [ipnLogs, setIpnLogs] = useState([])
   const [keyword, setKeyword] = useState('')
@@ -43,9 +45,10 @@ export default function InvoiceListPage() {
         paymentApi.getPayments({ page: 0, size: 100, method: 'VNPAY' }),
       ])
       setRows(d)
-      if (!USE_MOCK) {
+      {
         setPendingPayment(payments.items.find((payment) => payment.status === 'PENDING' && (payment.vnpTxnRef || payment.transactionRef)) ?? null)
         setIpnLogs(payments.items.map((payment) => ({
+        paymentId: payment.id,
         time: payment.paidAt ? dayjs(payment.paidAt).format('DD/MM HH:mm:ss') : '—',
         txn: payment.vnpTxnRef ?? payment.transactionRef ?? '—',
         code: payment.vnpResponseCode ?? payment.status,
@@ -74,7 +77,7 @@ export default function InvoiceListPage() {
 
   const openDetail = (invoice) => setDetail({ open: true, invoice })
   const openVnpay = (invoice) => {
-    if (!USE_MOCK) {
+    {
       message.info('Khách hàng khởi tạo giao dịch VNPay từ cổng khách hàng; Admin theo dõi giao dịch tại đây.')
       return
     }
@@ -107,7 +110,7 @@ export default function InvoiceListPage() {
   }
 
   const testIpn = async () => {
-    if (USE_MOCK) return message.info('Đang dùng dữ liệu mô phỏng.')
+    
     if (!pendingPayment) return message.warning('Chưa có giao dịch VNPay đang chờ để gửi IPN giả lập.')
     try {
       await paymentApi.simulateIpn(pendingPayment.vnpTxnRef ?? pendingPayment.transactionRef, '00', pendingPayment.amount)
@@ -156,10 +159,11 @@ export default function InvoiceListPage() {
 
   return (
     <div className="page">
+ <InternalSummary loadSummary={invoiceApi.getSummary} fields={[["totalInvoices","Tổng hóa đơn"],["totalUnpaid","Chưa thanh toán"],["totalOverdue","Quá hạn"],["totalPaidAmount","Đã thanh toán (₫)"],["totalUnpaidAmount","Chưa thanh toán (₫)"]]} />
       <PageHeader
         eyebrow="PORTAL QUẢN TRỊ / TÀI CHÍNH & CƯỚC PHÍ / HÓA ĐƠN & PHÍ DỊCH VỤ VNPAY"
         title="Quản lý Hóa đơn phí dịch vụ thuê kho"
-        extra={<Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Lập hóa đơn cước mới (POST /invoices)</Button>}
+        extra={<Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Lập hóa đơn cước mới</Button>}
       />
 
       <div className="card-flat" style={{ marginBottom: 16 }}>
@@ -176,55 +180,32 @@ export default function InvoiceListPage() {
       <div className="card-flat" style={{ padding: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: 16 }}>
           <b>Danh Sách Hóa Đơn Dịch Vụ Kho Vận <span className="chip">{filteredRows.length} bản ghi</span></b>
-          <span className="text-muted">Tự động đồng bộ IPN: 30s/lần</span>
+          <span className="text-muted">Dữ liệu giao dịch từ backend</span>
         </div>
         <Table rowKey="id" loading={loading} columns={columns} dataSource={filteredRows}
           pagination={{ total: filteredRows.length, pageSize: 10, showSizeChanger: true, showTotal: (t) => `Tổng cộng ${t} hóa đơn phát sinh`, style: { padding: '0 16px' } }} />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 16, marginTop: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, marginTop: 16 }}>
         <div className="card-flat">
           <b><ThunderboltOutlined style={{ color: '#006767' }} /> Giám sát Webhook VNPay IPN Realtime</b>
-          <div className="text-muted" style={{ marginBottom: 8 }}>Endpoint tiếp nhận Server-to-Server: <span className="chip">POST /api/v1/payments/vnpay-ipn</span></div>
+          <div className="text-muted" style={{ marginBottom: 8 }}>Endpoint tiếp nhận Server-to-Server: <span className="chip">GET /api/v1/payments/vnpay/ipn</span></div>
           <Table size="small" rowKey={(r) => `${r.time}-${r.txn}`} pagination={false} dataSource={ipnLogs} columns={[
             { title: 'THỜI GIAN', dataIndex: 'time', render: (v) => <span className="mono">{v}</span> },
-            { title: 'TXNREF', dataIndex: 'txn', render: (v) => <span className="mono-link">{v}</span> },
+            { title: 'TXNREF', dataIndex: 'txn', render: (v,r) => <Button type="link" onClick={() => setRecordTarget({path:'/payments/'+r.paymentId,title:'Chi tiết giao dịch'})}>{v}</Button> },
             { title: 'RSPCODE', dataIndex: 'label', render: (v, r) => <b className="mono" style={{ color: r.code === '00' ? '#389e0d' : '#ba1a1a' }}>{v}</b> },
             { title: 'SỐ TIỀN', dataIndex: 'amount', align: 'right', render: (v) => <span className="mono">{formatCurrency(v)}</span> },
           ]} />
         </div>
 
-        <div className="card-flat">
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <b>Thông Số Sandbox VNPay</b><span className="chip cyan">Active</span>
-          </div>
-          {[
-            ['vnp_TmnCode:', 'LOGIST01'],
-            ['vnp_HashSecret:', 'RAK829...91XA (HMAC-SHA512)'],
-            ['vnp_Url Sandbox Gateway:', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'],
-          ].map(([k, v]) => (
-            <div key={k} style={{ background: '#eff4ff', borderRadius: 6, padding: '6px 10px', marginTop: 8 }}>
-              <div className="mono text-muted">{k}</div>
-              <div className="mono" style={{ fontWeight: 600, wordBreak: 'break-all' }}>{v}</div>
-            </div>
-          ))}
-          <div className="text-muted" style={{ display: 'flex', justifyContent: 'space-between', margin: '12px 0 8px' }}>
-            <span>Tỷ lệ xác thực checksum</span><b className="mono" style={{ color: '#006767' }}>100% (An toàn)</b>
-          </div>
-          <Button block icon={<ThunderboltOutlined />} onClick={testIpn}>Gửi Test Ping Giả Lập IPN (Mock Post)</Button>
-        </div>
       </div>
 
+      <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} />
       <InvoiceCreateDrawer open={createOpen} defaultCustomerId={createFor}
         onClose={() => setCreateOpen(false)} onCreated={handleCreated} />
       <InvoiceDetailDrawer open={detail.open} invoice={detail.invoice}
         onClose={() => setDetail((d) => ({ ...d, open: false }))}
         onOpenVnpay={(inv) => { setDetail((d) => ({ ...d, open: false })); openVnpay(inv) }} />
-      <VnpayModal open={vnpay.open} invoice={vnpay.invoice}
-        onClose={() => setVnpay((v) => ({ ...v, open: false }))} onResult={handleIpnResult} />
-      <ConfirmModal open={!!cancelTarget} danger title="Hủy hóa đơn"
-        content={`Bạn có chắc muốn hủy hóa đơn ${cancelTarget?.id}? BE chỉ cho phép hủy hóa đơn chưa thanh toán.`}
-        onOk={cancelInvoice} onCancel={() => setCancelTarget(null)} />
     </div>
   )
 }

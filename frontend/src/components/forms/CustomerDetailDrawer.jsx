@@ -145,7 +145,7 @@ export default function CustomerDetailDrawer({ open, customer, onClose, onCreate
           <Button onClick={onClose}>Đóng bảng xem</Button>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button type="primary" style={{ background: '#006767' }} icon={<AccountBookOutlined />} onClick={() => onCreateInvoice?.(customer)}>Lập Hóa Đơn Cước</Button>
-            <Button type="primary" icon={<EditOutlined />} onClick={() => onRenew?.(customer)}>Gia Hạn Hợp Đồng</Button>
+            <Button type="primary" icon={<EditOutlined />} disabled title="Chưa có API gia hạn hợp đồng">Gia Hạn Hợp Đồng</Button>
           </div>
         </div>
       }>
