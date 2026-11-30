@@ -58,6 +58,12 @@ export default function InvoicesPage() {
     setBusy(true);
     try {
       const payment = await customerApi.invoices.createVnpayPayment(invoice.id);
+      if (payment?.mock) {
+        message.success('Đã mô phỏng thanh toán hóa đơn thành công.');
+        invoices.reload();
+        currentInvoice.reload();
+        return;
+      }
       if (!payment?.paymentUrl) {
         throw new Error('Backend không trả về liên kết thanh toán VNPay.');
       }

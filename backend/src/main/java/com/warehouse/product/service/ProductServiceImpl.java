@@ -6,6 +6,7 @@ import com.warehouse.common.enums.StockStatus;
 import com.warehouse.common.enums.UserRole;
 import com.warehouse.common.exception.BusinessException;
 import com.warehouse.common.response.PageResponse;
+import com.warehouse.common.util.DatabaseConstraintUtils;
 import com.warehouse.common.util.EnumParser;
 import com.warehouse.customer.model.Customer;
 import com.warehouse.customer.repository.CustomerRepository;
@@ -141,20 +142,32 @@ public class ProductServiceImpl implements ProductService {
             UpdateProductStatusRequest request) {
         Product product = productRepository.findById(id).orElseThrow(() -> productNotFound(id));
         ensureCanManage(product.getCustomerId(), email, role);
+        if (request.status() == ProductStatus.HIDDEN
+                && product.getStatus() != ProductStatus.HIDDEN
+                && productRepository.hasBusinessReferences(id)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "PRODUCT_HAS_TRANSACTIONS",
+                    "Không thể ẩn sản phẩm đã có giao dịch hoặc tồn kho");
+        }
         product.setStatus(request.status());
         return saveAndRead(product);
     }
 
     private ProductResponse saveAndRead(Product product) {
+        Product saved;
         try {
-            Product saved = productRepository.saveAndFlush(product);
-            return ProductResponse.from(findProductView(saved.getId()));
+            saved = productRepository.saveAndFlush(product);
         } catch (DataIntegrityViolationException exception) {
-            throw new BusinessException(
-                    HttpStatus.CONFLICT,
-                    "PRODUCT_SKU_ALREADY_EXISTS",
-                    "SKU đã tồn tại trong danh mục của khách hàng này");
+            if (DatabaseConstraintUtils.isUniqueConstraintViolation(exception, "products_index_0")) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "PRODUCT_SKU_ALREADY_EXISTS",
+                        "SKU đã tồn tại trong danh mục của khách hàng này");
+            }
+            throw exception;
         }
+        return ProductResponse.from(findProductView(saved.getId()));
     }
 
     private void applyProductFields(Product product, ProductRequest request) {

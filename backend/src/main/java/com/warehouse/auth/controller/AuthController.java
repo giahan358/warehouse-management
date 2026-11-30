@@ -121,6 +121,12 @@ public class AuthController {
         return ApiResponse.success(authService.getCurrentUser(user.getSubject()), "Lấy thông tin tài khoản thành công");
     }
 
+    @PostMapping("/logout")
+    @SecurityRequirement(name = "bearerAuth")
+    public ApiResponse<Void> logout() {
+        return ApiResponse.success(null, "Đăng xuất thành công");
+    }
+
     @PatchMapping("/change-password")
     @SecurityRequirement(name = "bearerAuth")
     public ApiResponse<Void> changePassword(

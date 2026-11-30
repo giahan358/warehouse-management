@@ -1,0 +1,133 @@
+package com.warehouse.inbound.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.warehouse.common.enums.InboundStatus;
+import com.warehouse.common.exception.BusinessException;
+import com.warehouse.customer.model.Customer;
+import com.warehouse.customer.repository.CustomerRepository;
+import com.warehouse.inbound.model.InboundReceipt;
+import com.warehouse.inbound.model.InboundReceiptItem;
+import com.warehouse.inbound.repository.InboundReceiptItemProjection;
+import com.warehouse.inbound.repository.InboundReceiptItemRepository;
+import com.warehouse.inbound.repository.InboundReceiptRepository;
+import com.warehouse.inventory.repository.InventoryRepository;
+import com.warehouse.invoice.repository.InvoiceRepository;
+import com.warehouse.product.repository.ProductRepository;
+import com.warehouse.user.model.User;
+import com.warehouse.user.repository.UserRepository;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class InboundReceiptServiceImplTest {
+    private final InboundReceiptRepository receiptRepository = mock(InboundReceiptRepository.class);
+    private final InboundReceiptItemRepository itemRepository = mock(InboundReceiptItemRepository.class);
+    private final CustomerRepository customerRepository = mock(CustomerRepository.class);
+    private final UserRepository userRepository = mock(UserRepository.class);
+    private final InventoryRepository inventoryRepository = mock(InventoryRepository.class);
+    private final InboundReceiptServiceImpl service = new InboundReceiptServiceImpl(
+            receiptRepository,
+            itemRepository,
+            customerRepository,
+            mock(ProductRepository.class),
+            userRepository,
+            inventoryRepository,
+            mock(InvoiceRepository.class));
+
+    @Test
+    void confirmAddsOnlyGoodReceivedQuantityToInventory() {
+        InboundReceipt receipt = receivingReceipt();
+        InboundReceiptItem item = new InboundReceiptItem();
+        item.setProductId(15L);
+        item.setExpectedQuantity(new BigDecimal("200"));
+        item.setActualQuantity(new BigDecimal("196"));
+        item.setDamagedQuantity(new BigDecimal("4"));
+        item.setLocationCode("ZA-R04-S02-B12");
+        when(receiptRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(receipt));
+        when(customerRepository.findLockedById(2L)).thenReturn(Optional.of(mock(Customer.class)));
+        when(itemRepository.findByReceiptIdOrderById(4L)).thenReturn(List.of(item));
+        User staff = new User();
+        staff.setId(21L);
+        when(userRepository.findByEmailIgnoreCase("staff@example.com")).thenReturn(Optional.of(staff));
+        InboundReceiptItemProjection itemView = countedItemView();
+        when(itemRepository.findItemViews(4L)).thenReturn(List.of(itemView));
+        Customer customer = new Customer();
+        customer.setBusinessName("Warehouse Customer");
+        when(customerRepository.findById(2L)).thenReturn(Optional.of(customer));
+
+        service.confirm(4L, "staff@example.com");
+
+        verify(inventoryRepository).addReceivedQuantity(
+                eq(2L),
+                eq(15L),
+                eq(new BigDecimal("196")),
+                eq("ZA-R04-S02-B12"),
+                any());
+        verify(receiptRepository).saveAndFlush(receipt);
+    }
+
+    @Test
+    void confirmRejectsReceiptUntilEveryItemHasBeenCounted() {
+        InboundReceipt receipt = receivingReceipt();
+        InboundReceiptItem uncounted = new InboundReceiptItem();
+        uncounted.setProductId(15L);
+        uncounted.setExpectedQuantity(new BigDecimal("200"));
+        when(receiptRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(receipt));
+        when(customerRepository.findLockedById(2L)).thenReturn(Optional.of(mock(Customer.class)));
+        when(itemRepository.findByReceiptIdOrderById(4L)).thenReturn(List.of(uncounted));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.confirm(4L, "staff@example.com"));
+
+        assertEquals("RECEIPT_NOT_FULLY_COUNTED", exception.getCode());
+        verify(inventoryRepository, never()).addReceivedQuantity(any(), any(), any(), any(), any());
+        verify(receiptRepository, never()).saveAndFlush(any(InboundReceipt.class));
+    }
+
+    @Test
+    void confirmedReceiptCannotBeConfirmedAgain() {
+        InboundReceipt receipt = receivingReceipt();
+        when(receipt.getStatus()).thenReturn(InboundStatus.CONFIRMED);
+        when(receiptRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(receipt));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.confirm(4L, "staff@example.com"));
+
+        assertEquals("INVALID_RECEIPT_STATUS", exception.getCode());
+        verify(inventoryRepository, never()).addReceivedQuantity(any(), any(), any(), any(), any());
+    }
+
+    private InboundReceipt receivingReceipt() {
+        InboundReceipt receipt = mock(InboundReceipt.class);
+        when(receipt.getId()).thenReturn(4L);
+        when(receipt.getCustomerId()).thenReturn(2L);
+        when(receipt.getReceiptCode()).thenReturn("NK-TEST-4");
+        when(receipt.getStatus()).thenReturn(InboundStatus.RECEIVING);
+        return receipt;
+    }
+
+    private InboundReceiptItemProjection countedItemView() {
+        InboundReceiptItemProjection item = mock(InboundReceiptItemProjection.class);
+        when(item.getItemId()).thenReturn(1L);
+        when(item.getProductId()).thenReturn(15L);
+        when(item.getSku()).thenReturn("SKU-15");
+        when(item.getProductName()).thenReturn("Test Product");
+        when(item.getUnit()).thenReturn("unit");
+        when(item.getExpectedQuantity()).thenReturn(new BigDecimal("200"));
+        when(item.getActualQuantity()).thenReturn(new BigDecimal("196"));
+        when(item.getDamagedQuantity()).thenReturn(new BigDecimal("4"));
+        when(item.getLocationCode()).thenReturn("ZA-R04-S02-B12");
+        return item;
+    }
+}

@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import axiosClient from '../api/axiosClient';
 import App from '../App';
 
+vi.mock('../api/axiosClient', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, USE_MOCK: false };
+});
+
 const profile = {
   businessName: 'Doanh nghiệp',
   customerCode: 'CUST-TEST',

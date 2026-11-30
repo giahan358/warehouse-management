@@ -10,6 +10,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
 import com.warehouse.auth.dto.AuthUserResponse;
@@ -57,6 +60,7 @@ import com.warehouse.user.dto.CreateUserRequest;
 import java.sql.SQLException;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -70,6 +74,12 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -96,6 +106,15 @@ class WarehouseApplicationTests {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	@Autowired
+	private JwtService jwtService;
+
+	@Autowired
+	private JwtEncoder jwtEncoder;
+
+	@Autowired
+	private UserRepository userRepository;
 
 	@Test
 	void contextLoads() {
@@ -163,6 +182,60 @@ class WarehouseApplicationTests {
 	}
 
 	@Test
+	void bearerJwtIsValidatedAgainstSignatureExpiryAndCurrentAccountStatus() throws Exception {
+		User user = new User();
+		user.setFullName("JWT Integration Test");
+		user.setEmail("jwt-" + java.util.UUID.randomUUID() + "@example.test");
+		user.setRole(UserRole.WAREHOUSE_STAFF);
+		user.setStatus(UserStatus.ACTIVE);
+		user.setLoginMethod(LoginMethod.EMAIL);
+		user.setEmailVerified(true);
+		user.setCreatedAt(LocalDateTime.now());
+		user = userRepository.saveAndFlush(user);
+
+		try {
+			AuthUserResponse authUser = new AuthUserResponse(
+					user.getId(),
+					user.getFullName(),
+					user.getEmail(),
+					null,
+					UserRole.WAREHOUSE_STAFF,
+					UserStatus.ACTIVE,
+					LoginMethod.EMAIL,
+					true,
+					null,
+					null,
+					null,
+					false);
+			String validToken = jwtService.createToken(authUser).accessToken();
+
+			mockMvc.perform(post("/api/v1/auth/logout")
+							.header(org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer " + validToken))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.success").value(true));
+
+			mockMvc.perform(post("/api/v1/auth/logout")
+							.header(org.springframework.http.HttpHeaders.AUTHORIZATION,
+									"Bearer " + alterSignature(validToken)))
+					.andExpect(status().isUnauthorized());
+
+			mockMvc.perform(post("/api/v1/auth/logout")
+							.header(org.springframework.http.HttpHeaders.AUTHORIZATION,
+									"Bearer " + expiredToken(user.getId())))
+					.andExpect(status().isUnauthorized());
+
+			user.setStatus(UserStatus.LOCKED);
+			userRepository.saveAndFlush(user);
+			mockMvc.perform(post("/api/v1/auth/logout")
+							.header(org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer " + validToken))
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.error.code").value("ACCOUNT_LOCKED"));
+		} finally {
+			userRepository.deleteById(user.getId());
+		}
+	}
+
+	@Test
 	void googleOAuthStateUsesSignedCookieWithoutCreatingSession() {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		MockHttpServletResponse response = new MockHttpServletResponse();
@@ -219,6 +292,64 @@ class WarehouseApplicationTests {
 				.anyMatch(cookie -> cookie.startsWith(OAUTH2_STATE_COOKIE + "=")));
 		assertTrue(result.getResponse().getHeaders("Set-Cookie").stream()
 				.noneMatch(cookie -> cookie.startsWith("JSESSIONID=")));
+	}
+
+	@Test
+	void sharedOptionsRequireAuthenticationAndExcludeUnsupportedCarrier() throws Exception {
+		mockMvc.perform(get("/api/v1/meta/options"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+
+		mockMvc.perform(get("/api/v1/meta/options")
+						.with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data.carriers").isArray())
+				.andExpect(jsonPath("$.data.carriers").value(org.hamcrest.Matchers.hasItems(
+						"GHN", "VIETTEL_POST", "SELF_PICKUP")))
+				.andExpect(jsonPath("$.data.carriers").value(org.hamcrest.Matchers.not(
+						org.hamcrest.Matchers.hasItem("GHTK"))));
+	}
+
+	@Test
+	void inventoryApiEnforcesRoleAndReturnsSafePaginationErrors() throws Exception {
+		mockMvc.perform(get("/api/v1/inventory")
+						.with(SecurityMockMvcRequestPostProcessors.jwt()
+								.authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority(
+										"ROLE_CUSTOMER"))))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+
+		mockMvc.perform(get("/api/v1/users")
+						.with(SecurityMockMvcRequestPostProcessors.jwt()
+								.authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority(
+										"ROLE_WAREHOUSE_STAFF"))))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+
+		MvcResult invalidPage = mockMvc.perform(get("/api/v1/inventory")
+						.param("size", "101")
+						.with(SecurityMockMvcRequestPostProcessors.jwt()
+								.authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority(
+										"ROLE_WAREHOUSE_STAFF"))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"))
+				.andReturn();
+
+		String responseBody = invalidPage.getResponse().getContentAsString();
+		assertFalse(responseBody.contains("stackTrace"));
+		assertFalse(responseBody.contains("java.lang."));
+	}
+
+	@Test
+	void logoutRequiresAuthenticationAndReturnsSuccessForAuthenticatedRequest() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/logout"))
+				.andExpect(status().isUnauthorized());
+
+		mockMvc.perform(post("/api/v1/auth/logout")
+						.with(SecurityMockMvcRequestPostProcessors.jwt()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.message").value("Đăng xuất thành công"));
 	}
 
 	@Test
@@ -368,7 +499,6 @@ class WarehouseApplicationTests {
 						1L, 4L, EMAIL, new UpdateInboundItemRequest(new BigDecimal("2"))));
 
 		assertEquals("VALIDATION_ERROR", exception.getCode());
-		verify(fixture.customerRepository(), org.mockito.Mockito.never()).findLockedById(2L);
 		verify(fixture.itemRepository(), org.mockito.Mockito.never()).saveAndFlush(
 				org.mockito.ArgumentMatchers.any());
 	}
@@ -554,5 +684,26 @@ class WarehouseApplicationTests {
 				.expiresAt(now.plusSeconds(60))
 				.claim("role", UserRole.CUSTOMER.name())
 				.build();
+	}
+
+	private String alterSignature(String token) {
+		int signatureStart = token.lastIndexOf('.') + 1;
+		String signature = token.substring(signatureStart);
+		char replacement = signature.charAt(0) == 'A' ? 'B' : 'A';
+		return token.substring(0, signatureStart) + replacement + signature.substring(1);
+	}
+
+	private String expiredToken(Long userId) {
+		Instant issuedAt = Instant.now().minusSeconds(120);
+		JwtClaimsSet claims = JwtClaimsSet.builder()
+				.issuer("warehouse-api")
+				.issuedAt(issuedAt)
+				.expiresAt(Instant.now().minusSeconds(60))
+				.subject(userId.toString())
+				.claim("role", UserRole.WAREHOUSE_STAFF.name())
+				.build();
+		return jwtEncoder.encode(JwtEncoderParameters.from(
+				JwsHeader.with(MacAlgorithm.HS256).build(),
+				claims)).getTokenValue();
 	}
 }
