@@ -50,7 +50,7 @@ Lưu ý khi viết:
 - Với test rollback, xác minh dữ liệu sau request/service thất bại trong một transaction mới để không che lỗi bằng transaction của chính bài test.
 - Mock JavaMailSender và dữ liệu Google/VNPay trong bộ test tự động. Không bắt buộc kết nối SMTP, Google hoặc thanh toán thật.
 - Dùng warehouse_db_test, nạp schema/migration tương ứng; không chạy test ghi dữ liệu vào DB dev đang sử dụng. Không commit mật khẩu thật.
-- Coverage/JaCoCo và Testcontainers không bắt buộc cho kế hoạch rút gọn này.
+- JaCoCo được dùng để tạo báo cáo coverage backend khi chạy `mvnw clean verify`; chưa đặt ngưỡng coverage bắt buộc. Testcontainers không bắt buộc cho kế hoạch rút gọn này.
 
 ## 4. Checklist 12 nhóm cần test
 

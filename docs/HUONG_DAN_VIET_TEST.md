@@ -49,7 +49,7 @@ backend/pom.xml đã có các starter test: spring-boot-starter-data-jpa-test, s
 
 frontend/package.json, vite.config.js và src/test/setup.js đã cấu hình test. Không cần chuyển sang TypeScript hoặc cài lại thư viện nếu đã cài dependency theo lockfile.
 
-Coverage 85% không phải yêu cầu mặc định của Spring Test. Hiện kế hoạch không yêu cầu thêm JaCoCo, Testcontainers hoặc E2E; bổ sung khi tiêu chí môn học cần.
+Coverage 85% không phải yêu cầu mặc định của Spring Test. Backend đã cấu hình JaCoCo để tạo báo cáo coverage; hiện chưa đặt ngưỡng pass/fail. FE tập trung test luồng nghiệp vụ bằng Vitest, chưa đo coverage FE. Testcontainers/E2E không nằm trong phạm vi mặc định.
 
 ## 3. Chọn loại test
 
@@ -361,6 +361,7 @@ Viết test theo thứ tự ưu tiên dưới đây. Đây là checklist cho lu�
 - Kiểm tra disabled/loading để bảo đảm thao tác không gửi API; dùng `waitFor`/`findBy...` cho cập nhật bất đồng bộ.
 - Test FE xác nhận giao diện gửi/hiển thị đúng hợp đồng API; quyền, transaction, tính tồn kho và trạng thái cuối cùng vẫn cần test BE tương ứng.
 - Không đặt ngưỡng coverage FE cứng ở giai đoạn đầu. Hoàn thành các luồng ưu tiên và bảo đảm toàn bộ test hiện có chạy pass trước; có thể đo coverage sau khi checklist chính đã ổn định.
+- Coverage BE được JaCoCo tạo khi chạy `verify`; ưu tiên đọc cột Line làm chỉ số chung và xem Branch riêng cho service nghiệp vụ. Đây là báo cáo, chưa phải ngưỡng làm CI fail.
 
 ## 9. Lệnh chạy theo project
 
@@ -381,12 +382,14 @@ cd S:\warehouse-management\backend
 .\mvnw.cmd '-Dtest=WarehouseApplicationTests#updatingInboundItemRejectsHiddenProduct' test
 
 # Kiểm tra trước push, cùng mục tiêu Maven verify của CI
-.\mvnw.cmd -B -ntp verify
+.\mvnw.cmd -B -ntp clean verify
 ```
+
+Lệnh `clean verify` chạy test và tạo báo cáo JaCoCo tại `backend/target/site/jacoco/index.html` (HTML) và `backend/target/site/jacoco/jacoco.xml` (XML). Trên GitHub Actions, tải artifact `backend-jacoco-report` trong trang run để xem báo cáo HTML. Chỉ số Line là coverage dòng lệnh; Branch là coverage nhánh điều kiện. Chưa đặt ngưỡng coverage bắt buộc.
 
 JUnit test có thể chạy bằng biểu tượng Run cạnh class/phương thức trong IntelliJ. Chọn JDK 21 và biến môi trường datasource cho cấu hình test; Terminal cần JAVA_HOME/PATH riêng nếu chưa nhận Java. Không cần mở server BE ở cổng 8080 để chạy MockMvc.
 
-Trên Linux/CI, dùng ./mvnw -B -ntp verify. Theo dõi báo cáo backend/target/surefire-reports, phân biệt tests/failures/errors/skipped. Maven verify hiện chạy các test có tên *Test và *Tests qua Surefire; tên *IT cần cấu hình riêng nếu muốn tự chạy bằng Failsafe, không tự giả định đã có.
+Trên Linux/CI, dùng `./mvnw -B -ntp clean verify`. Theo dõi báo cáo `backend/target/surefire-reports`, phân biệt tests/failures/errors/skipped. Maven verify hiện chạy các test có tên *Test và *Tests qua Surefire; tên *IT cần cấu hình riêng nếu muốn tự chạy bằng Failsafe, không tự giả định đã có.
 
 Chạy hai bài MySQL concurrency hiện có (dùng datasource test):
 
