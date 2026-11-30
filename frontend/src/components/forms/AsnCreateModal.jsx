@@ -5,12 +5,13 @@ import dayjs from 'dayjs'
 import customerApi from '../../api/customerApi'
 import productApi from '../../api/productApi'
 import inboundApi from '../../api/inboundApi'
+import inboundDraftApi from '../../api/inboundDraftApi'
+import vehicleApi from '../../api/vehicleApi'
 
 
 import { modalStyles } from '../common/PopupHeader'
 
 // ===== Cấu hình =====
-const DRAFT_KEY = 'asn-create-draft'
 
 const DOCK_OPTIONS = [
   { value: 'D-01', label: 'Dock D-01 (Khu Hàng nhẹ / Parcel)' },
@@ -45,15 +46,6 @@ const label = (text, required) => (
 
 const emptyItem = () => ({ productId: undefined, unit: undefined, expectedQuantity: 1, lineNote: '' })
 
-function loadDraft() {
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY)
-    if (!raw) return null
-    const d = JSON.parse(raw)
-    return { ...d, expectedAt: d.expectedAt ? dayjs(d.expectedAt) : undefined }
-  } catch { return null }
-}
-
 // ===== Component =====
 export default function AsnCreateModal({ open, onClose, onCreated }) {
   const [form] = Form.useForm()
@@ -66,6 +58,9 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
   // Kết quả tải sản phẩm gắn kèm customerId để biết nó có còn khớp với khách đang chọn không
   const [productRes, setProductRes] = useState({ customerId: null, rows: [] })
   const [submitting, setSubmitting] = useState(false)
+  const [draftId, setDraftId] = useState(null)
+  const [draftRows, setDraftRows] = useState([])
+  const [vehicles, setVehicles] = useState([])
 
   const customers = useMemo(() => customerRows ?? [], [customerRows])
   const products = useMemo(
@@ -76,15 +71,13 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
   const loadingProducts = Boolean(customerId) && productRes.customerId !== customerId
   const loadingOptions = loadingCustomers || loadingProducts
 
-  // Mở popup: nạp danh sách khách hàng + khôi phục bản nháp (nếu có)
+  // Mở popup: nạp danh sách khách hàng và bản nháp do backend lưu
   useEffect(() => {
     if (!open) return
     form.resetFields()
-    const draft = loadDraft()
-    if (draft) {
-      form.setFieldsValue(draft)
-      message.info('Đã khôi phục bản nháp gần nhất')
-    }
+    setDraftId(null)
+    inboundDraftApi.getAll().then(setDraftRows).catch((error) => message.error(errorText(error, 'Không tải được bản nháp phiếu nhập')))
+    vehicleApi.getVehicles().then(setVehicles).catch((error) => message.error(errorText(error, 'Không tải được danh sách phương tiện')))
     customerApi.getAll({ size: 100 })
       .then((response) => setCustomerRows(getRows(response)))
       .catch((error) => {
@@ -92,6 +85,17 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
         setCustomerRows((current) => current ?? [])
       })
   }, [open, form])
+
+  const loadSavedDraft = async (id) => {
+    if (!id) { setDraftId(null); form.resetFields(); return }
+    try {
+      const row = await inboundDraftApi.getDetail(id)
+      const payload = typeof row.payload_json === 'string' ? JSON.parse(row.payload_json) : row.payload_json
+      form.setFieldsValue({ ...payload, expectedAt: payload.expectedAt ? dayjs(payload.expectedAt) : undefined })
+      setDraftId(id)
+      message.success('Đã tải bản nháp từ máy chủ')
+    } catch (error) { message.error(errorText(error, 'Không tải được bản nháp')) }
+  }
 
   // Đổi khách hàng: nạp danh mục SKU của khách đó từ backend
   useEffect(() => {
@@ -131,14 +135,19 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
     form.setFieldValue(['items', index, 'unit'], p?.unit)
   }
 
-  // ----- Lưu nháp (localStorage, chưa gọi API) -----
-  const saveDraft = () => {
+  // ----- Lưu nháp trên backend -----
+  const saveDraft = async () => {
+    const values = form.getFieldsValue(true)
+    if (!values.customerId) return message.warning('Chọn khách hàng trước khi lưu bản nháp')
+    const payload = { ...values, customerId: Number(values.customerId), expectedAt: values.expectedAt?.format?.('YYYY-MM-DDTHH:mm:ss') ?? null,
+      items: (values.items ?? []).filter((item) => item?.productId).map((item) => ({ productId: Number(item.productId), expectedQuantity: Number(item.expectedQuantity || 0), note: item.lineNote ?? '' })) }
+    setSubmitting(true)
     try {
-      const values = form.getFieldsValue()
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...values, expectedAt: values.expectedAt?.toISOString?.() }))
-      message.success('Đã lưu bản nháp')
-      onClose()
-    } catch { message.error('Không thể lưu bản nháp') }
+      const saved = draftId ? await inboundDraftApi.update(draftId, payload) : await inboundDraftApi.create(payload)
+      setDraftId(saved.id); setDraftRows((rows) => [saved, ...rows.filter((row) => row.id !== saved.id)])
+      message.success('Đã lưu bản nháp trên máy chủ')
+    } catch (error) { message.error(errorText(error, 'Không thể lưu bản nháp')) }
+    finally { setSubmitting(false) }
   }
 
   // ----- Xác nhận & tạo ASN -----
@@ -146,32 +155,25 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
     let values
     try { values = await form.validateFields() } catch { return }
 
-    // BE (CreateInboundReceiptRequest) chưa có field dock / loại xe / ghi chú từng dòng
-    // => gộp vào `note` để kho vẫn thấy đầy đủ thông tin.
-    const noteLines = [
-      `[Dock đề xuất: ${values.dockCode}] [Phương tiện: ${values.vehicleType?.trim()}]`,
-      values.note?.trim(),
-      ...values.items
-        .filter((it) => it.lineNote?.trim())
-        .map((it) => `- ${productMap.get(it.productId)?.sku ?? it.productId}: ${it.lineNote.trim()}`),
-    ].filter(Boolean)
-
     setSubmitting(true)
     try {
-      const response = await inboundApi.createReceipt({
+      const payload = {
         customerId: Number(values.customerId),
         expectedAt: values.expectedAt.format('YYYY-MM-DDTHH:mm:ss'),
-        vehiclePlate: values.vehiclePlate?.trim() || undefined,
+        vehicleId: values.vehicleId || undefined,
         timeSlot: values.expectedAt.hour() < 12 ? 'MORNING' : 'AFTERNOON',
-        note: noteLines.join('\n'),
+        note: values.note?.trim() || undefined,
+        dockCode: values.dockCode || undefined,
+        vehicleType: values.vehicleType?.trim() || undefined,
         items: values.items.map((it) => ({
           productId: Number(it.productId),
           expectedQuantity: Math.round(Number(it.expectedQuantity) * 1000) / 1000,
+          note: it.lineNote?.trim() || undefined,
         })),
-      })
-      const created = getPayload(response)
+      }
+      const created = draftId ? await inboundDraftApi.submit(draftId) : getPayload(await inboundApi.createReceipt(payload))
       const customer = customers.find((c) => String(c.id) === String(values.customerId))
-      localStorage.removeItem(DRAFT_KEY)
+      setDraftId(null)
       message.success(`Đã tạo thành công phiếu hẹn ASN ${created?.receiptCode ?? created?.id ?? ''}`)
       onCreated?.({
         ...created,
@@ -206,7 +208,8 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
       </span>
       <div style={{ display: 'flex', gap: 8 }}>
         <Button onClick={onClose}>Hủy bỏ</Button>
-        <Button onClick={saveDraft} style={{ background: '#e5eeff', borderColor: '#e5eeff' }}>Lưu bản nháp</Button>
+        {draftRows.length > 0 && <Select allowClear placeholder="Mở bản nháp đã lưu" style={{ width: 210 }} value={draftId} onChange={loadSavedDraft} options={draftRows.map((row) => ({ value: row.id, label: `Nháp #${row.id} · ${row.customer_id}` }))} />}
+        <Button loading={submitting} onClick={saveDraft} style={{ background: '#e5eeff', borderColor: '#e5eeff' }}>Lưu bản nháp</Button>
         <Button type="primary" icon={<CheckCircleOutlined />} loading={submitting} onClick={submit}>
           Xác nhận &amp; Cấp mã ASN
         </Button>
@@ -251,17 +254,10 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
               disabledDate={(d) => d.isBefore(dayjs(), 'day')} />
           </Form.Item>
 
-          <div>
-            <div style={{ marginBottom: 8 }}>{label('Biển số xe & Tải trọng phương tiện', true)}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <Form.Item name="vehiclePlate" rules={[{ required: true, message: 'Nhập biển số xe' }, { max: 20, message: 'Tối đa 20 ký tự' }]}>
-                <Input placeholder="VD: 51D-892.44" maxLength={20} />
-              </Form.Item>
-              <Form.Item name="vehicleType" rules={[{ required: true, message: 'Nhập tải trọng xe' }]}>
-                <Input placeholder="VD: Xe tải 3.5 Tấn" />
-              </Form.Item>
-            </div>
-          </div>
+          <Form.Item name="vehicleId" label={label('Phương tiện (nếu đã được phân công)', false)} extra="Nếu chưa biết xe, để trống; nhân viên kho có thể chọn khi xe đến.">
+            <Select allowClear showSearch optionFilterProp="label" placeholder="Chưa xác định xe / chọn biển số"
+              options={vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.plateNumber} · ${vehicle.vehicleType} · ${vehicle.carrierName}` }))} />
+          </Form.Item>
         </div>
 
         {/* ===== Danh mục SKU ===== */}

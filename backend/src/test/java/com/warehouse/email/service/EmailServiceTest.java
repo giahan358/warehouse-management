@@ -132,7 +132,7 @@ class EmailServiceTest {
         var pageable = PageRequest.of(0, 10);
         when(users.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(account));
         when(customers.findByUserId(5L)).thenReturn(Optional.of(customer));
-        when(notifications.search(8L, null, null, pageable))
+        when(notifications.search(8L, null, null, null, pageable))
                 .thenReturn(new PageImpl<>(java.util.List.of(), pageable, 0));
         EmailService service = new EmailService(mailSender, notifications, customers, users,
                 orders, invoices, "sender@example.com");
@@ -140,7 +140,7 @@ class EmailServiceTest {
         var result = service.getHistory("owner@example.com", "CUSTOMER", null, 999L, null, pageable);
 
         assertEquals(0, result.totalElements());
-        verify(notifications).search(8L, null, null, pageable);
+        verify(notifications).search(8L, null, null, null, pageable);
     }
 
     @Test

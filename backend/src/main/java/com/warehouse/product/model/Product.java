@@ -54,6 +54,36 @@ public class Product {
     @Column(name = "volume_m3", precision = 12, scale = 6)
     private BigDecimal volumeM3;
 
+    @Column(name = "weight_kg", precision = 10, scale = 3)
+    private BigDecimal weightKg;
+
+    @Column(name = "units_per_pallet")
+    private Integer unitsPerPallet;
+
+    @Column(name = "pallet_tiers")
+    private Short palletTiers;
+
+    @Column(name = "master_carton_description", length = 255)
+    private String masterCartonDescription;
+
+    @Column(name = "preferred_zone_id")
+    private Long preferredZoneId;
+
+    @Column(name = "track_expiry", nullable = false)
+    private boolean trackExpiry;
+
+    @Column(name = "expiry_warning_days")
+    private Short expiryWarningDays;
+
+    @Column(name = "is_fragile", nullable = false)
+    private boolean fragile;
+
+    @Column(name = "min_stock_quantity", precision = 12, scale = 3)
+    private BigDecimal minStockQuantity;
+
+    @Column(name = "max_stock_quantity", precision = 12, scale = 3)
+    private BigDecimal maxStockQuantity;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ProductStatus status = ProductStatus.ACTIVE;
@@ -152,6 +182,27 @@ public class Product {
     public void setVolumeM3(BigDecimal volumeM3) {
         this.volumeM3 = volumeM3;
     }
+
+    public BigDecimal getWeightKg() { return weightKg; }
+    public void setWeightKg(BigDecimal weightKg) { this.weightKg = weightKg; }
+    public Integer getUnitsPerPallet() { return unitsPerPallet; }
+    public void setUnitsPerPallet(Integer unitsPerPallet) { this.unitsPerPallet = unitsPerPallet; }
+    public Short getPalletTiers() { return palletTiers; }
+    public void setPalletTiers(Short palletTiers) { this.palletTiers = palletTiers; }
+    public String getMasterCartonDescription() { return masterCartonDescription; }
+    public void setMasterCartonDescription(String masterCartonDescription) { this.masterCartonDescription = masterCartonDescription; }
+    public Long getPreferredZoneId() { return preferredZoneId; }
+    public void setPreferredZoneId(Long preferredZoneId) { this.preferredZoneId = preferredZoneId; }
+    public boolean isTrackExpiry() { return trackExpiry; }
+    public void setTrackExpiry(boolean trackExpiry) { this.trackExpiry = trackExpiry; }
+    public Short getExpiryWarningDays() { return expiryWarningDays; }
+    public void setExpiryWarningDays(Short expiryWarningDays) { this.expiryWarningDays = expiryWarningDays; }
+    public boolean isFragile() { return fragile; }
+    public void setFragile(boolean fragile) { this.fragile = fragile; }
+    public BigDecimal getMinStockQuantity() { return minStockQuantity; }
+    public void setMinStockQuantity(BigDecimal minStockQuantity) { this.minStockQuantity = minStockQuantity; }
+    public BigDecimal getMaxStockQuantity() { return maxStockQuantity; }
+    public void setMaxStockQuantity(BigDecimal maxStockQuantity) { this.maxStockQuantity = maxStockQuantity; }
 
     public ProductStatus getStatus() {
         return status;

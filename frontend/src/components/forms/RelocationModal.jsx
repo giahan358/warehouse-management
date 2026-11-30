@@ -1,27 +1,36 @@
 import { useEffect, useState } from 'react'
-import { Button, Form, Input, InputNumber, Modal, Select, message } from 'antd'
+import { Button, Form, Input, Modal, Select, message } from 'antd'
 import { VerticalAlignTopOutlined } from '@ant-design/icons'
 import inventoryApi from '../../api/inventoryApi'
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
-import { relocationZoneOptions } from "../../constants/internalOptions"
+import warehouseLocationApi from '../../api/warehouseLocationApi'
 
 const required = (msg) => [{ required: true, message: msg }]
-const upper = (v) => (typeof v === 'string' ? v.toUpperCase() : v)
 
 // Modal "Điều chuyển vị trí lưu kho" — 1 SKU (có số lượng) hoặc nhiều SKU (hàng loạt)
 export default function RelocationModal({ open, targets = [], onClose, onDone }) {
   const [form] = Form.useForm()
   const [submitting, setSubmitting] = useState(false)
+  const [locations, setLocations] = useState([])
   const single = targets.length === 1 ? targets[0] : null
 
-  useEffect(() => { if (open) form.setFieldsValue({ quantity: single?.onHand }) }, [open, single, form])
+  useEffect(() => {
+    if (!open) return
+    form.resetFields()
+    warehouseLocationApi.getLocations({ activeOnly: true }).then(setLocations).catch((error) => {
+      setLocations([])
+      message.error(error?.response?.data?.error?.message ?? 'Không tải được danh mục vị trí kho')
+    })
+  }, [open, single, form])
 
   const handleSubmit = async () => {
     const v = await form.validateFields()
+    const destination = locations.find((location) => location.locationCode === v.locationCode)
+    if (!destination) return message.error('Chọn một vị trí BIN/Rack đang hoạt động.')
     setSubmitting(true)
     try {
-      await inventoryApi.relocate({ targets, ...v })
-      message.success(`Đã cập nhật vị trí lưu kho cho ${targets.length} SKU tại Zone ${v.zone}.`)
+      await inventoryApi.relocate({ targets, locationCode: destination.locationCode, zoneId: destination.zoneId, reason: v.reason })
+      message.success(`Đã cập nhật vị trí lưu kho cho ${targets.length} SKU tại ${destination.locationCode}.`)
       onDone?.()
       onClose()
     } catch (e) {
@@ -46,33 +55,19 @@ export default function RelocationModal({ open, targets = [], onClose, onDone })
           <>
             <div>Mã SKU: <b className="mono-link">{single.sku}</b></div>
             <div>Vị trí hiện tại: <span className="chip mono">{single.bin}</span></div>
+            <div>Số lượng hiện tại: <b>{single.onHand} {single.unit ?? 'đơn vị'}</b></div>
           </>
         ) : (
           <div>Điều chuyển hàng loạt <b>{targets.length}</b> mã SKU: <span className="mono">{targets.map((t) => t.sku).join(', ')}</span></div>
         )}
       </div>
 
-      <Form form={form} layout="vertical" initialValues={{ zone: 'A' }}>
-        <Form.Item name="zone" label="Chọn Khu Vực Đích (Target Zone)" rules={required('Chọn khu vực đích')}>
-          <Select options={relocationZoneOptions} />
+      <Form form={form} layout="vertical">
+        <Form.Item name="locationCode" label="Vị trí BIN/Rack đích" rules={required('Chọn vị trí BIN/Rack')}>
+          <Select showSearch optionFilterProp="label" placeholder="Chọn vị trí đang hoạt động"
+            notFoundContent="Chưa có vị trí BIN/Rack hoạt động"
+            options={locations.map((location) => ({ value: location.locationCode, label: `${location.locationCode} · Zone ${location.zoneCode} · ${location.zoneName}` }))} />
         </Form.Item>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', columnGap: 12 }}>
-          <Form.Item name="rack" label="Rack (Dãy)" getValueFromEvent={(e) => upper(e.target.value)} rules={[...required('Nhập dãy'), { pattern: /^R\d{2}$/, message: 'VD: R06' }]}>
-            <Input className="mono" placeholder="R06" maxLength={3} />
-          </Form.Item>
-          <Form.Item name="shelf" label="Shelf (Tầng)" getValueFromEvent={(e) => upper(e.target.value)} rules={[...required('Nhập tầng'), { pattern: /^S\d{2}$/, message: 'VD: S03' }]}>
-            <Input className="mono" placeholder="S03" maxLength={3} />
-          </Form.Item>
-          <Form.Item name="bin" label="Bin (Ô vị trí)" getValueFromEvent={(e) => upper(e.target.value)} rules={[...required('Nhập ô'), { pattern: /^B\d{2}$/, message: 'VD: B08' }]}>
-            <Input className="mono" placeholder="B08" maxLength={3} />
-          </Form.Item>
-        </div>
-        {single && (
-          <Form.Item name="quantity" label="Số lượng điều chuyển (Units)"
-            rules={[...required('Nhập số lượng'), { type: 'number', min: 1, max: single.onHand, message: `Từ 1 đến ${single.onHand} (tồn thực tế)` }]}>
-            <InputNumber min={1} max={single.onHand || undefined} precision={0} style={{ width: '100%' }} />
-          </Form.Item>
-        )}
         <Form.Item name="reason" label="Lý do điều chuyển" style={{ marginBottom: 0 }}>
           <Input.TextArea rows={2} placeholder="Nhập ghi chú cho nhân sự xe nâng..." />
         </Form.Item>

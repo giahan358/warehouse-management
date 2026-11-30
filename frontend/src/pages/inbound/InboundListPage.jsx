@@ -6,6 +6,7 @@ import inboundApi from '../../api/inboundApi'
 import PageHeader from '../../components/common/PageHeader'
 import StatusTag from '../../components/common/StatusTag'
 import { INBOUND_STATUS } from '../../constants/statuses'
+import { enumLabel } from '../../utils/enumLabels'
 import { formatNumber } from '../../utils/formatCurrency'
 import AsnCreateModal from '../../components/forms/AsnCreateModal'
 import AsnDetailModal from '../../components/common/AsnDetailModal'
@@ -64,7 +65,7 @@ export default function InboundListPage() {
           ? await inboundApi.confirmReceipt(receiptId)
           : await inboundApi.cancelReceipt(receiptId)
       setRows((current) => current.map((item) => item.id === id ? { ...item, status, phase: status === 'SCHEDULED' ? 'WAITING' : status === 'RECEIVING' ? 'AT_DOCK' : 'DONE', actual: result?.actualTotal == null ? item.actual : Number(result.actualTotal) } : item))
-      message.success(`Đã cập nhật phiếu ${id} sang ${status}`)
+      message.success(`Đã cập nhật phiếu ${id} sang ${INBOUND_STATUS[status]?.label ?? enumLabel(status)}`)
     } catch (error) {
       message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không cập nhật được phiếu nhập')
     }
@@ -125,7 +126,7 @@ export default function InboundListPage() {
       <PageHeader
         eyebrow="PORTAL QUẢN TRỊ / VẬN HÀNH KHO / QUẢN LÝ PHIẾU NHẬP KHO (INBOUND)"
         title="Quản lý Nhập kho & Giám sát Tiếp nhận"
-        tag="Hub Tân Bình • Node HCM-01"
+        tag="Kho Tân Bình"
         extra={<Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Tạo phiếu hẹn ASN hỗ trợ đối tác</Button>}
       />
 

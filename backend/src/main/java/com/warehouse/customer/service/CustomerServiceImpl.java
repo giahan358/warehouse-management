@@ -9,6 +9,7 @@ import com.warehouse.common.response.PageResponse;
 import com.warehouse.common.util.DatabaseConstraintUtils;
 import com.warehouse.common.util.EnumParser;
 import com.warehouse.customer.dto.CreateCustomerRequest;
+import com.warehouse.customer.dto.CreateMyCustomerProfileRequest;
 import com.warehouse.customer.dto.CustomerListResponse;
 import com.warehouse.customer.dto.CustomerResponse;
 import com.warehouse.customer.dto.UpdateCustomerRequest;
@@ -149,6 +150,49 @@ public class CustomerServiceImpl implements CustomerService {
                 .map(CustomerResponse::from)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND, "CUSTOMER_PROFILE_NOT_FOUND", "Tài khoản chưa có hồ sơ khách hàng"));
+    }
+
+    @Override
+    @Transactional
+    public CustomerResponse createMe(String email, CreateMyCustomerProfileRequest request) {
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Tài khoản không còn tồn tại"));
+        if (user.getRole() != UserRole.CUSTOMER) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN, "CUSTOMER_ROLE_REQUIRED", "Chỉ tài khoản Customer mới được tạo hồ sơ doanh nghiệp");
+        }
+        if (customerRepository.existsByUserId(user.getId())) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT, "CUSTOMER_PROFILE_EXISTS", "Tài khoản đã có hồ sơ khách hàng");
+        }
+
+        Customer customer = new Customer();
+        customer.setUserId(user.getId());
+        customer.setCustomerCode(generateCustomerCode());
+        customer.setBusinessName(request.businessName().trim());
+        customer.setPhone(request.phone().trim());
+        customer.setAddress(request.address().trim());
+        customer.setTaxCode(blankToNull(request.taxCode()));
+        customer.setLegalRepresentative(blankToNull(request.legalRepresentative()));
+        customer.setBillingEmail(blankToNull(request.billingEmail()));
+        customer.setBankName(blankToNull(request.bankName()));
+        customer.setBankAccountNumber(blankToNull(request.bankAccountNumber()));
+        customer.setBankAccountHolder(blankToNull(request.bankAccountHolder()));
+        // New self-service customer profiles start on the smallest service package.
+        customer.setServicePackage(ServicePackage.STANDARD);
+        customer.setCapacityM3(BigDecimal.valueOf(100));
+        customer.setCreatedAt(LocalDateTime.now(BUSINESS_ZONE));
+        try {
+            Customer saved = customerRepository.saveAndFlush(customer);
+            return findDetails(saved.getId());
+        } catch (DataIntegrityViolationException exception) {
+            if (DatabaseConstraintUtils.isUniqueConstraintViolation(exception, "user_id")) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT, "CUSTOMER_PROFILE_EXISTS", "Tài khoản đã có hồ sơ khách hàng");
+            }
+            throw exception;
+        }
     }
 
     @Override

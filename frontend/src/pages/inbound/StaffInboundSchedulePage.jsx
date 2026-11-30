@@ -6,10 +6,12 @@ import {
 } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import inboundApi from '../../api/inboundApi'
+import vehicleApi from '../../api/vehicleApi'
 import PageHeader from '../../components/common/PageHeader'
 import StatusTag from '../../components/common/StatusTag'
 import ConfirmModal from '../../components/common/ConfirmModal'
 import { INBOUND_STATUS } from '../../constants/statuses'
+import { enumLabel } from '../../utils/enumLabels'
 import { formatNumber } from '../../utils/formatCurrency'
 
 const TABS = [
@@ -20,6 +22,12 @@ const TABS = [
 ]
 
 const DOCK_CLASS = { primary: 'code-chip', cyan: 'code-chip cyan', gray: 'code-chip gray' }
+const DOCK_OPTIONS = [
+  { value: 'D-01', label: 'Dock D-01 · Hàng nhẹ' },
+  { value: 'D-02', label: 'Dock D-02 · Điện tử' },
+  { value: 'D-03', label: 'Dock D-03 · Hàng cồng kềnh' },
+  { value: 'D-Cold', label: 'Dock lạnh C-01' },
+]
 
 export default function StaffInboundSchedulePage() {
   const navigate = useNavigate()
@@ -31,6 +39,9 @@ export default function StaffInboundSchedulePage() {
   const [dock, setDock] = useState('all')
   const [status, setStatus] = useState('all')
   const [checkin, setCheckin] = useState(null) 
+  const [vehicles, setVehicles] = useState([])
+  const [checkinVehicleId, setCheckinVehicleId] = useState(null)
+  const [checkinDockCode, setCheckinDockCode] = useState(null)
 
   // fetch async/await, setState nằm sau await → không bị lint
   const load = useCallback(async () => {
@@ -49,6 +60,9 @@ export default function StaffInboundSchedulePage() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    vehicleApi.getVehicles().then(setVehicles).catch((error) => message.error(error?.response?.data?.error?.message ?? error.message ?? 'Không tải được danh sách xe'))
+  }, [])
 
   const refresh = async () => {
     setLoading(true)
@@ -84,13 +98,16 @@ export default function StaffInboundSchedulePage() {
   // POST /inbound-receipts/{id}/start: SCHEDULED → RECEIVING (khóa quyền hủy của khách)
   const doCheckin = async () => {
     try {
-      await inboundApi.startReceipt(checkin.receiptId ?? checkin.id, checkin.dock)
-      setRows((rs) => rs.map((r) => (r.id === checkin.id ? { ...r, status: 'RECEIVING', phase: 'AT_DOCK', timeLabel: 'Bắt đầu lúc: vừa xong' } : r)))
+      const updated = await inboundApi.startReceipt(checkin.receiptId ?? checkin.id, checkin.dock || checkinDockCode, checkinVehicleId)
+      setRows((rs) => rs.map((r) => (r.id === checkin.id ? { ...r, dock: updated.dockCode ?? checkin.dock ?? checkinDockCode, vehicleId: updated.vehicleId, truck: updated.vehiclePlate ?? r.truck, status: 'RECEIVING', phase: 'AT_DOCK', timeLabel: 'Bắt đầu lúc: vừa xong' } : r)))
       message.success(`Đã chuyển ${checkin.id} sang RECEIVING`)
-    } catch {
-      message.error('409 INVALID_RECEIPT_STATUS: phiếu không còn ở trạng thái SCHEDULED')
+    } catch (error) {
+      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không thể check-in phiếu nhập.')
+      await load()
     } finally {
       setCheckin(null)
+      setCheckinVehicleId(null)
+      setCheckinDockCode(null)
     }
   }
 
@@ -102,7 +119,7 @@ export default function StaffInboundSchedulePage() {
           <span className="mono-link" style={r.phase === 'DONE' ? { textDecoration: 'line-through', color: '#727786' } : undefined}>{r.id}</span>
           <div className="text-muted"><ClockCircleOutlined /> {r.timeLabel}</div>
           <div style={{ marginTop: 4 }}>
-            {r.customer} <span className="chip" style={{ marginLeft: 4 }}>{r.plan}</span>
+            {r.customer} <span className="chip" style={{ marginLeft: 4 }}>{enumLabel(r.plan)}</span>
           </div>
         </div>
       ),
@@ -141,9 +158,13 @@ export default function StaffInboundSchedulePage() {
             <Button type="primary" size="small" onClick={() => navigate(`/staff/counting/${r.receiptId ?? r.id}`)}>Mở phiếu kiểm đếm</Button>
           )}
           {r.status === 'SCHEDULED' && (
-            <Button type="primary" size="small" onClick={() => setCheckin(r)}>Check-in vào Dock</Button>
+            <Button type="primary" size="small" onClick={() => { setCheckin(r); setCheckinVehicleId(r.vehicleId ?? null); setCheckinDockCode(r.dock ?? null) }}>Check-in vào Dock</Button>
           )}
-          <Button size="small" type="text" icon={<EyeOutlined />} aria-label="Xem chi tiết" onClick={() => navigate(`/staff/counting/${r.receiptId ?? r.id}`)} />
+          {r.phase === 'DONE' ? (
+            <Button size="small" icon={<EyeOutlined />} onClick={() => navigate(`/staff/counting/${r.receiptId ?? r.id}`)}>Xem phiếu kiểm đếm</Button>
+          ) : r.status !== 'RECEIVING' && r.status !== 'SCHEDULED' ? (
+            <Button size="small" type="text" icon={<EyeOutlined />} aria-label="Xem chi tiết" onClick={() => navigate(`/staff/counting/${r.receiptId ?? r.id}`)} />
+          ) : null}
         </span>
       ),
     },
@@ -197,13 +218,25 @@ export default function StaffInboundSchedulePage() {
         open={!!checkin}
         title="Check-in xe vào Dock?"
         content={checkin && (
-          <span>
-            Chuyển phiếu <b>{checkin.id}</b> ({checkin.customer}) từ <b>SCHEDULED</b> sang <b>RECEIVING</b>.
-            Khách hàng sẽ không thể hủy lịch nhập này nữa.
-          </span>
+          <div>
+            <span>Chuyển phiếu <b>{checkin.id}</b> ({checkin.customer}) từ <b>Đã lên lịch</b> sang <b>Đang tiếp nhận</b>. Khách hàng sẽ không thể hủy lịch nhập này nữa.</span>
+            {!checkin.dock && <div style={{ marginTop: 12 }}>
+              <div style={{ marginBottom: 6 }}>Chọn cửa Dock tiếp nhận <span style={{ color: '#ba1a1a' }}>*</span></div>
+              <Select showSearch optionFilterProp="label" style={{ width: '100%' }} placeholder="Chọn Dock"
+                value={checkinDockCode ?? undefined} onChange={setCheckinDockCode}
+                options={DOCK_OPTIONS} />
+            </div>}
+            {checkin.dock && <div style={{ marginTop: 12 }}>Dock tiếp nhận: <b>{checkin.dock}</b></div>}
+            <div style={{ marginTop: 12 }}>
+              <div style={{ marginBottom: 6 }}>Chọn xe đã đến (nếu chưa chọn khi đăng ký)</div>
+              <Select allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} placeholder="Chưa xác định xe"
+                value={checkinVehicleId ?? undefined} onChange={setCheckinVehicleId}
+                options={vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.plateNumber} · ${vehicle.vehicleType} · ${vehicle.carrierName}` }))} />
+            </div>
+          </div>
         )}
+        onCancel={() => { setCheckin(null); setCheckinVehicleId(null); setCheckinDockCode(null) }}
         onOk={doCheckin}
-        onCancel={() => setCheckin(null)}
       />
     </div>
   )

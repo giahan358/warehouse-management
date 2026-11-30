@@ -6,11 +6,12 @@ import customerApi from '../../api/customerApi'
 import invoiceApi from '../../api/invoiceApi'
 import PopupHeader, { drawerStyles } from '../common/PopupHeader'
 import { formatCurrency } from '../../utils/formatCurrency'
+import tariffApi from '../../api/tariffApi'
 
 const FEE_LINES = [
-  { name: 'qtyStorage', priceName: 'priceStorage', label: 'Thuê kho (m³/ngày):', itemName: 'Thuê dung tích lưu kho sàn', unit: 'm³', placeholder: 'Số m³' },
-  { name: 'qtyInbound', priceName: 'priceInbound', label: 'Nâng hạ xe cont Inbound:', itemName: 'Phí xe nâng & Dỡ hàng Cont Inbound', unit: 'xe', placeholder: 'Số lượt xe' },
-  { name: 'qtyPacking', priceName: 'pricePacking', label: 'Đóng gói dán tem Outbound:', itemName: 'Phí hoàn tất đóng gói & In tem Outbound', unit: 'kiện', placeholder: 'Số kiện' },
+  { name: 'qtyStorage', priceName: 'priceStorage', serviceType: 'STORAGE', label: 'Thuê kho (m³/ngày):', itemName: 'Thuê dung tích lưu kho sàn', unit: 'm³', placeholder: 'Số m³' },
+  { name: 'qtyInbound', priceName: 'priceInbound', serviceType: 'INBOUND', label: 'Nâng hạ xe cont Inbound:', itemName: 'Phí xe nâng & Dỡ hàng Cont Inbound', unit: 'xe', placeholder: 'Số lượt xe' },
+  { name: 'qtyPacking', priceName: 'pricePacking', serviceType: 'OUTBOUND', label: 'Đóng gói dán tem Outbound:', itemName: 'Phí hoàn tất đóng gói & In tem Outbound', unit: 'kiện', placeholder: 'Số kiện' },
 ]
 
 const VAT_RATE = 8
@@ -25,8 +26,9 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
   const [form] = Form.useForm()
   const [customers, setCustomers] = useState([])
   const [submitting, setSubmitting] = useState(false)
+  const [tariffs, setTariffs] = useState([])
 
-  useEffect(() => { customerApi.getAll({ page: 0, size: 100 }).then(setCustomers) }, [])
+  useEffect(() => { customerApi.getAll({ page: 0, size: 100 }).then(setCustomers); tariffApi.getAll({ status: 'ACTIVE', page: 0, size: 100 }).then(setTariffs).catch(() => setTariffs([])) }, [])
 
   useEffect(() => {
     if (open && defaultCustomerId) form.setFieldsValue({ customerId: defaultCustomerId })
@@ -60,7 +62,7 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
         fromDate: v.fromDate.format('YYYY-MM-DD'),
         toDate: v.toDate.format('YYYY-MM-DD'),
         vatRate: VAT_RATE,
-        items: FEE_LINES.map((l) => ({ name: l.itemName, unit: l.unit, quantity: v[l.name] || 0, unitPrice: v[l.priceName] ?? 0 }))
+        items: FEE_LINES.map((l) => ({ name: l.itemName, unit: l.unit, quantity: v[l.name] || 0, unitPrice: v[l.priceName] ?? 0, tariffId: v[`${l.name}TariffId`] }))
           .filter((i) => i.quantity > 0),
       })
       message.success(`Đã phát hành hóa đơn ${row.id}`)
@@ -81,7 +83,7 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
       afterOpenChange={(o) => { if (!o) form.resetFields() }}
       styles={drawerStyles}
       title={<PopupHeader icon={<FileAddOutlined />} title="Lập Hóa Đơn Cước Dịch Vụ Mới"
-        subtitle={<span className="mono">API: POST /api/v1/invoices (Kho Logistics)</span>} />}
+         />}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button onClick={onClose}>Hủy bỏ</Button>
@@ -113,17 +115,21 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
 
         <div style={{ background: '#eff4ff', borderRadius: 8, padding: 16, marginBottom: 16 }}>
           <div style={{ fontWeight: 600, marginBottom: 12 }}>Hạng Mục Biểu Phí Dịch Vụ Cấu Thành</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr .75fr 1fr 1fr', gap: 8, marginBottom: 8, fontSize: 11, color: '#727786' }}>
-            <span>HẠNG MỤC</span><span>SỐ LƯỢNG</span><span>ĐƠN GIÁ (₫)</span><span style={{ textAlign: 'right' }}>THÀNH TIỀN</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr .75fr 1fr 1fr 1fr', gap: 8, marginBottom: 8, fontSize: 11, color: '#727786' }}>
+            <span>HẠNG MỤC</span><span>SỐ LƯỢNG</span><span>BIỂU PHÍ</span><span>ĐƠN GIÁ (₫)</span><span style={{ textAlign: 'right' }}>THÀNH TIỀN</span>
           </div>
           {FEE_LINES.map((l) => (
-            <div key={l.name} style={{ display: 'grid', gridTemplateColumns: '1.2fr .75fr 1fr 1fr', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+            <div key={l.name} style={{ display: 'grid', gridTemplateColumns: '1.2fr .75fr 1fr 1fr 1fr', gap: 8, alignItems: 'center', marginBottom: 8 }}>
               <span style={{ fontWeight: 500 }}>{l.label}</span>
               <Form.Item name={l.name} noStyle>
                 <InputNumber min={0} precision={0} placeholder={l.placeholder} style={{ width: '100%' }} />
               </Form.Item>
+              <Form.Item name={`${l.name}TariffId`} noStyle>
+                <Select allowClear placeholder="Chọn biểu phí" options={tariffs.filter((tariff) => (tariff.service_type ?? tariff.serviceType) === l.serviceType).map((tariff) => ({ value: tariff.id, label: `${tariff.code} · ${tariff.unit_price ?? tariff.unitPrice}` }))}
+                  onChange={(id) => { const tariff = tariffs.find((row) => row.id === id); if (tariff) form.setFieldValue(l.priceName, Number(tariff.unit_price ?? tariff.unitPrice)) }} />
+              </Form.Item>
               <Form.Item name={l.priceName} noStyle>
-                <InputNumber min={0} precision={0} placeholder="Đơn giá" style={{ width: '100%' }} />
+                <InputNumber min={0} precision={0} placeholder="Đơn giá" disabled={Boolean(values[`${l.name}TariffId`])} style={{ width: '100%' }} />
               </Form.Item>
               <div className="mono" style={{ background: '#e5eeff', borderRadius: 6, padding: '4px 10px', textAlign: 'right', fontWeight: 600 }}>
                 {formatCurrency((values[l.name] || 0) * (values[l.priceName] || 0))}

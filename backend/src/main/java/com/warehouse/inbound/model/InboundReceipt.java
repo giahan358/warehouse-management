@@ -38,8 +38,14 @@ public class InboundReceipt {
     @Column(name = "vehicle_plate", length = 20)
     private String vehiclePlate;
 
+    @Column(name = "vehicle_id")
+    private Long vehicleId;
+
     @Column(name = "dock_code", length = 20)
     private String dockCode;
+
+    @Column(name = "vehicle_type", length = 40)
+    private String vehicleType;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "time_slot", length = 20)
@@ -70,8 +76,12 @@ public class InboundReceipt {
     public void setStatus(InboundStatus status) { this.status = status; }
     public String getVehiclePlate() { return vehiclePlate; }
     public void setVehiclePlate(String vehiclePlate) { this.vehiclePlate = vehiclePlate; }
+    public Long getVehicleId() { return vehicleId; }
+    public void setVehicleId(Long vehicleId) { this.vehicleId = vehicleId; }
     public String getDockCode() { return dockCode; }
     public void setDockCode(String dockCode) { this.dockCode = dockCode; }
+    public String getVehicleType() { return vehicleType; }
+    public void setVehicleType(String vehicleType) { this.vehicleType = vehicleType; }
     public InboundTimeSlot getTimeSlot() { return timeSlot; }
     public void setTimeSlot(InboundTimeSlot timeSlot) { this.timeSlot = timeSlot; }
     public LocalDateTime getExpectedAt() { return expectedAt; }

@@ -20,6 +20,7 @@ import ApiPanel from '../../components/common/ApiPanel';
 import CustomerPageHeader from '../../components/common/CustomerPageHeader';
 import useApiData from '../../utils/useApiData';
 import { formatNumber } from '../../utils/customerFormatters';
+import { enumLabel } from '../../utils/enumLabels';
 
 export default function ProfilePage() {
   const [form] = Form.useForm();
@@ -127,7 +128,7 @@ export default function ProfilePage() {
                   <Descriptions column={1} size="small">
                     <Descriptions.Item label="Người đại diện">{profile.data.legalRepresentative || '—'}</Descriptions.Item>
                     <Descriptions.Item label="Email đăng nhập">{profile.data.email || '—'}</Descriptions.Item>
-                    <Descriptions.Item label="Gói dịch vụ">{profile.data.servicePackage || '—'}</Descriptions.Item>
+                    <Descriptions.Item label="Gói dịch vụ">{enumLabel(profile.data.servicePackage)}</Descriptions.Item>
                   </Descriptions>
                 </Card>
               </Col>

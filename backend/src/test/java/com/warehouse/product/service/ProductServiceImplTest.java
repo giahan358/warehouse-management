@@ -177,7 +177,7 @@ class ProductServiceImplTest {
         when(product.getCustomerId()).thenReturn(2L);
         when(product.getStatus()).thenReturn(ProductStatus.ACTIVE);
         when(productRepository.findById(12L)).thenReturn(Optional.of(product));
-        when(productRepository.hasBusinessReferences(12L)).thenReturn(true);
+        when(productRepository.countActiveOperations(12L)).thenReturn(1L);
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
@@ -187,7 +187,7 @@ class ProductServiceImplTest {
                         UserRole.ADMIN.name(),
                         new UpdateProductStatusRequest(ProductStatus.HIDDEN)));
 
-        assertEquals("PRODUCT_HAS_TRANSACTIONS", exception.getCode());
+        assertEquals("PRODUCT_IN_ACTIVE_OPERATION", exception.getCode());
         verify(productRepository, never()).saveAndFlush(any(Product.class));
     }
 

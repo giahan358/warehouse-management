@@ -93,16 +93,19 @@ public class EmailService {
         return sendAndRecord(customer, null, actorEmail, subject, content);
     }
 
-    /** Returns paginated email history, scoped to the current customer unless the caller is admin. */
+    /** Returns paginated email history, scoped to customer ownership or staff sender. */
     @Transactional
     public PageResponse<EmailNotificationResponse> getHistory(String email, String roleValue,
             String statusValue, Long customerId, Long orderId, Pageable pageable) {
         validatePageable(pageable);
         UserRole role = parseRole(roleValue);
+        Long sentBy = null;
         if (role == UserRole.CUSTOMER) customerId = ownCustomer(email).getId();
-        else if (role != UserRole.ADMIN) throw forbidden();
+        else if (role == UserRole.WAREHOUSE_STAFF) {
+            sentBy = userRepository.findByEmailIgnoreCase(email).map(User::getId).orElseThrow(this::forbidden);
+        } else if (role != UserRole.ADMIN) throw forbidden();
         EmailNotificationStatus status = parseStatus(statusValue);
-        Page<EmailNotification> page = notificationRepository.search(customerId, status, orderId, pageable);
+        Page<EmailNotification> page = notificationRepository.search(customerId, sentBy, status, orderId, pageable);
         return new PageResponse<>(page.map(this::response).getContent(), page.getNumber(), page.getSize(),
                 page.getTotalElements(), page.getTotalPages());
     }
@@ -116,7 +119,10 @@ public class EmailService {
         if (role == UserRole.CUSTOMER && !ownCustomer(email).getId().equals(notification.getCustomerId())) {
             throw new ResourceNotFoundException("Email notification", id);
         }
-        if (role != UserRole.CUSTOMER && role != UserRole.ADMIN) throw forbidden();
+        if (role == UserRole.WAREHOUSE_STAFF) {
+            Long staffId = userRepository.findByEmailIgnoreCase(email).map(User::getId).orElseThrow(this::forbidden);
+            if (!staffId.equals(notification.getSentBy())) throw new ResourceNotFoundException("Email notification", id);
+        } else if (role != UserRole.CUSTOMER && role != UserRole.ADMIN) throw forbidden();
         return response(notification);
     }
 

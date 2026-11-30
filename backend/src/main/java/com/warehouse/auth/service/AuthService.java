@@ -23,6 +23,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AccountInvitationService accountInvitationService;
     private final EmailVerificationService emailVerificationService;
+    @Value("${app.auth.email-verification-required:true}")
+    private boolean emailVerificationRequired = true;
 
     public AuthService(
             UserRepository userRepository,
@@ -71,14 +74,23 @@ public class AuthService {
         user.setStatus(UserStatus.ACTIVE);
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         user.setCreatedAt(now);
-        user.setEmailVerified(false);
-        String verificationToken = emailVerificationService.createToken();
-        user.setEmailVerificationTokenHash(emailVerificationService.hashToken(verificationToken));
-        user.setEmailVerificationExpiresAt(now.plusHours(EMAIL_VERIFICATION_TTL_HOURS));
-        user.setEmailVerificationSentAt(now);
+        user.setEmailVerified(!emailVerificationRequired);
+        String verificationToken = null;
+        if (emailVerificationRequired) {
+            verificationToken = emailVerificationService.createToken();
+            user.setEmailVerificationTokenHash(emailVerificationService.hashToken(verificationToken));
+            user.setEmailVerificationExpiresAt(now.plusHours(EMAIL_VERIFICATION_TTL_HOURS));
+            user.setEmailVerificationSentAt(now);
+        } else {
+            user.setEmailVerificationTokenHash(null);
+            user.setEmailVerificationExpiresAt(null);
+            user.setEmailVerificationSentAt(null);
+        }
         try {
             User saved = userRepository.saveAndFlush(user);
-            emailVerificationService.sendVerificationEmail(saved, verificationToken);
+            if (emailVerificationRequired) {
+                emailVerificationService.sendVerificationEmail(saved, verificationToken);
+            }
             return response(saved, null);
         } catch (DataIntegrityViolationException exception) {
             if (DatabaseConstraintUtils.isUniqueConstraintViolation(exception, "email")) {
@@ -98,7 +110,7 @@ public class AuthService {
                 || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw invalidCredentials();
         }
-        if (!user.isEmailVerified()) {
+        if (emailVerificationRequired && !user.isEmailVerified()) {
             throw new BusinessException(
                     HttpStatus.FORBIDDEN,
                     "EMAIL_NOT_VERIFIED",
@@ -124,6 +136,9 @@ public class AuthService {
 
     @Transactional
     public void resendEmailVerification(ResendEmailVerificationRequest request) {
+        if (!emailVerificationRequired) {
+            return;
+        }
         User user = userRepository.lockByEmailForVerification(normalizeEmail(request.email())).orElse(null);
         if (user == null || user.isEmailVerified() || user.getStatus() == UserStatus.LOCKED) {
             return;

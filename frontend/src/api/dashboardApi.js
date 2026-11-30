@@ -43,15 +43,13 @@ export const getAdminDashboard = async (range = 'Ngày') => {
         labels: indexes.map((index) => dayjs(chartPoints[index].date).format('DD/MM')),
       }
     })(),
-    tenants: tenants.map((tenant, index) => ({
+    customers: tenants.map((tenant, index) => ({
       id: tenant.customerId,
       name: tenant.businessName,
-      zone: '—',
       volume: toNumber(tenant.usedM3),
       percent: toNumber(tenant.quotaPercent),
       fill: Math.min(100, Math.max(0, toNumber(tenant.quotaPercent))),
       quota: `${cash(tenant.capacityM3)} m³`,
-      fee: tenant.estimatedMonthlyFee == null ? 'Chưa cấu hình' : `${cash(tenant.estimatedMonthlyFee)} ₫`,
       color: ['#0057c2', '#006767', '#d48806', '#722ed1'][index % 4],
     })),
   }

@@ -8,7 +8,7 @@ export default function CustomerLayout() {
   const { user } = useOutletContext();
 
   return (
-    <Layout className="customer-app-layout">
+    <Layout hasSider className="customer-app-layout">
       <CustomerSidebar user={user} />
       <Layout className="customer-main-layout">
         <CustomerHeader user={user} />

@@ -3,15 +3,15 @@ import InternalRecordModal from '../../components/forms/InternalRecordModal'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Input, Space, Table, Tooltip, message } from 'antd'
 import {
-  PlusSquareOutlined, SearchOutlined, ReloadOutlined, HistoryOutlined, AuditOutlined, SwapOutlined,
+  PlusSquareOutlined, SearchOutlined, ReloadOutlined, HistoryOutlined, SwapOutlined,
 } from '@ant-design/icons'
 import inventoryApi from '../../api/inventoryApi'
-import dashboardApi from '../../api/dashboardApi'
 import PageHeader from '../../components/common/PageHeader'
 import SkuCreateModal from '../../components/forms/SkuCreateModal'
 import StockHistoryDrawer from '../../components/forms/StockHistoryDrawer'
 import RelocationModal from '../../components/forms/RelocationModal'
-import AuditModal from '../../components/forms/AuditModal'
+import ZoneManagementModal from '../../components/forms/ZoneManagementModal'
+import warehouseZoneApi from '../../api/warehouseZoneApi'
 import StatusTag from '../../components/common/StatusTag'
 import SegmentedBar from '../../components/common/SegmentedBar'
 import { STOCK_STATUS } from '../../constants/statuses'
@@ -34,9 +34,9 @@ export default function InventoryPage() {
   const [filter, setFilter] = useState('ALL')
   const [selectedKeys, setSelectedKeys] = useState([])
   const [createOpen, setCreateOpen] = useState(false)
-  const [auditOpen, setAuditOpen] = useState(false)
   const [history, setHistory] = useState({ open: false, item: null })
   const [relocation, setRelocation] = useState({ open: false, targets: [] })
+  const [zoneManageOpen, setZoneManageOpen] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -47,11 +47,7 @@ export default function InventoryPage() {
       ])
       setRows(items)
       setSummary(counts)
-      try {
-        setZones(await dashboardApi.getZoneUsage())
-      } catch {
-        setZones([])
-      }
+      try { setZones(await warehouseZoneApi.getZones({ activeOnly: false })) } catch { setZones([]) }
     } catch (error) {
       message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không tải được dữ liệu tồn kho')
     } finally { setLoading(false) }
@@ -108,7 +104,7 @@ export default function InventoryPage() {
  <Button size="small" onClick={() => setRecordTarget({path:'/products/'+r.productId, title:'Chi tiết sản phẩm'})}>Chi tiết</Button>
  <Button size="small" onClick={() => setRecordTarget({path:'/products/'+r.productId, kind:'product', edit:true, title:'Sửa sản phẩm'})}>Sửa</Button>
  <Button size="small" onClick={async () => { try { await setProductStatus(r.productId, r.productStatus === 'HIDDEN' ? 'ACTIVE' : 'HIDDEN'); message.success('Đã cập nhật trạng thái sản phẩm'); await load() } catch(e) { message.error(internalError(e)) } }}>{r.productStatus === 'HIDDEN' ? 'Hiện sản phẩm' : 'Ẩn sản phẩm'}</Button>
-          <Tooltip title="Lịch sử giao dịch"><Button type="text" icon={<HistoryOutlined />} disabled title="Chưa có API lịch sử tồn kho" /></Tooltip>
+          <Tooltip title="Lịch sử biến động tồn kho"><Button type="text" icon={<HistoryOutlined />} onClick={() => setHistory({ open: true, item: r })} /></Tooltip>
           <Tooltip title="Điều chuyển vị trí Rack">
             <Button type="text" icon={<SwapOutlined />} disabled={r.onHand === 0} onClick={() => setRelocation({ open: true, targets: [r] })} />
           </Tooltip>
@@ -120,13 +116,13 @@ export default function InventoryPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="KHO TRUNG TÂM TÂN BÌNH / QUẢN TRỊ TỒN KHO ĐA KHÁCH HÀNG"
+        eyebrow="KHO TÂN BÌNH / TỒN KHO THEO CHỦ HÀNG"
         title="Tồn kho toàn diện & Danh mục SKU"
         tag={`${summary?.total ?? '—'} SKU Hoạt động`}
         subtitle="Theo dõi thực tế, phân bổ vị trí Bin/Rack và kiểm soát hàng quá hạn cho các tài khoản đối tác lưu kho."
         extra={(
           <Space>
-            <Button size="large" icon={<AuditOutlined />} disabled title="Chưa có API kiểm kê">Tạo Phiếu Kiểm Kê</Button>
+            <Button size="large" onClick={() => setZoneManageOpen(true)}>Cấu hình zone</Button>
             <Button type="primary" size="large" icon={<PlusSquareOutlined />} onClick={() => setCreateOpen(true)}>Khai Báo SKU Mới</Button>
           </Space>
         )}
@@ -137,7 +133,7 @@ export default function InventoryPage() {
       <div className="card-flat" style={{ marginBottom: 16 }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }}>
           <Input style={{ width: 380 }} prefix={<SearchOutlined />} allowClear value={keyword}
-            onChange={(e) => setKeyword(e.target.value)} placeholder="Tìm kiếm theo Mã SKU, Tên sản phẩm, Barcode, Vị trí Bin..." />
+            onChange={(e) => setKeyword(e.target.value)} placeholder="Tìm kiếm theo Mã SKU, Tên sản phẩm hoặc Vị trí Bin..." />
           <Button type="text" icon={<ReloadOutlined />} onClick={() => { setKeyword(''); setFilter('ALL') }}>Đặt lại</Button>
         </Space>
         <Space wrap style={{ marginTop: 12 }}>
@@ -182,9 +178,9 @@ export default function InventoryPage() {
             const percent = z.usedPercent == null ? null : Math.min(100, Math.max(0, Number(z.usedPercent)))
             const used = Number(z.usedM3 ?? 0)
             const capacity = Number(z.capacityM3 ?? 0)
-            return <div key={z.zone} style={{ background: '#eff4ff', borderRadius: 8, padding: 12 }}>
+            return <div key={z.zoneCode} style={{ background: '#eff4ff', borderRadius: 8, padding: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
-                <span>Zone {z.zone}</span><span style={{ color: '#0057c2' }}>{percent == null ? 'Chưa cấu hình sức chứa' : `${percent}% Tải`}</span>
+                <span>Zone {z.zoneCode} · {z.name}</span><span style={{ color: '#0057c2' }}>{percent == null ? 'Chưa cấu hình sức chứa' : `${percent}% Tải`}</span>
               </div>
               <div style={{ margin: '8px 0' }}>
                 <SegmentedBar height={10} parts={[{ value: percent ?? 0, color: '#0057c2' }, { value: percent == null ? 0 : 100 - percent, color: '#e5eeff' }]} />
@@ -200,7 +196,7 @@ export default function InventoryPage() {
       </div>
 
       <SkuCreateModal open={createOpen} onClose={() => setCreateOpen(false)} onCreated={(row) => setRows((rs) => [row, ...rs])} />
-      <AuditModal open={auditOpen} onClose={() => setAuditOpen(false)} />
+      <ZoneManagementModal open={zoneManageOpen} onClose={() => setZoneManageOpen(false)} onChanged={load} />
       <StockHistoryDrawer open={history.open} item={history.item} onClose={() => setHistory((h) => ({ ...h, open: false }))} />
       <RelocationModal open={relocation.open} targets={relocation.targets}
         onClose={() => setRelocation((r) => ({ ...r, open: false }))} onDone={() => { setSelectedKeys([]); load() }} />

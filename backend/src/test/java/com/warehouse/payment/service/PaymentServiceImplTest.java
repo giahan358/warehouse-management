@@ -179,7 +179,7 @@ class PaymentServiceImplTest {
 
         String redirect = service.getVnpayReturnResult(signed(Map.of("vnp_TxnRef", TXN_REF)));
 
-        assertEquals("http://localhost:5173/payment-result?status=pending", redirect);
+        assertEquals("http://localhost:5173/customer/invoices?paymentResult=pending", redirect);
         assertEquals(PaymentStatus.PENDING, payment.getStatus());
         verify(payments, never()).save(payment);
     }

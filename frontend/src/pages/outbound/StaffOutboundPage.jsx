@@ -12,18 +12,12 @@ import SegmentedBar from '../../components/common/SegmentedBar'
 import StatusTag from '../../components/common/StatusTag'
 import OrderDetailModal from '../../components/common/OrderDetailModal'
 import { FULFILLMENT_NEXT, FULFILLMENT_STATUS, SHORTAGE_REASONS } from '../../constants/statuses'
-
-const TABS = [
-  { key: 'ALL', label: 'Tất cả đơn chờ' },
-  { key: 'EXPRESS', label: 'Đơn giao hỏa tốc' },
-  { key: 'STANDARD', label: 'Đơn giao thường' },
-]
+import { enumLabel } from '../../utils/enumLabels'
 
 export default function StaffOutboundPage() {
   const [rows, setRows] = useState([])
   const [summary, setSummary] = useState({ pending: 0, preparing: 0, ready: 0, delivering: 0 })
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState('ALL')
   const [keyword, setKeyword] = useState('')
   const [selected, setSelected] = useState([])
   const [shortageOrder, setShortageOrder] = useState(null)
@@ -49,7 +43,7 @@ export default function StaffOutboundPage() {
     metaApi.getOptions().then((options) => {
       setCarrierOptions((options?.carriers ?? []).map((carrier) => ({
         value: carrier,
-        label: carrier === 'SELF_PICKUP' ? 'Nhận tại kho' : carrier.replaceAll('_', ' '),
+        label: enumLabel(carrier),
       })))
     }).catch((error) => message.error(error?.response?.data?.message ?? 'Không tải được danh sách đơn vị vận chuyển'))
   }, [])
@@ -57,13 +51,9 @@ export default function StaffOutboundPage() {
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase()
     return rows.filter(
-      (r) =>
-        (tab === 'ALL' || r.speed === tab) &&
-        (!kw || [r.id, r.customer, r.receiver, r.tracking].some((v) => v?.toLowerCase().includes(kw))),
+      (r) => !kw || [r.id, r.customer, r.receiver, r.tracking].some((v) => v?.toLowerCase().includes(kw)),
     )
-  }, [rows, tab, keyword])
-
-  const tabCount = (k) => (k === 'ALL' ? rows.length : rows.filter((r) => r.speed === k).length)
+  }, [rows, keyword])
 
   // PATCH /outbound-orders/{id}/status — chỉ đi tới 1 bước kế tiếp
   const advance = async (order, to) => {
@@ -193,7 +183,7 @@ export default function StaffOutboundPage() {
   ]
 
   const stepCards = [
-    { eyebrow: 'BƯỚC 1 • PENDING', title: 'Chờ lấy hàng ca trực', value: summary.pending, unit: 'đơn hàng chờ soạn', color: '#ba1a1a', icon: <ClockCircleOutlined />, bg: '#ffdad6', pct: 40 },
+    { eyebrow: 'BƯỚC 1 • Chờ xử lý', title: 'Chờ lấy hàng ca trực', value: summary.pending, unit: 'đơn hàng chờ soạn', color: '#ba1a1a', icon: <ClockCircleOutlined />, bg: '#ffdad6', pct: 40 },
     { eyebrow: 'BƯỚC 2 • PREPARING', title: 'Soạn đồ & Đóng gói', value: summary.preparing, unit: 'đơn tại bàn phân loại', color: '#0057c2', icon: <CheckSquareOutlined />, bg: '#dce9ff', pct: 30 },
     { eyebrow: 'BƯỚC 3 • SẴN SÀNG XUẤT', title: 'Chờ bàn giao xe 3PL', value: summary.ready, unit: 'kiện đã dán tem hoàn chỉnh', color: '#006767', icon: <ShoppingOutlined />, bg: '#dce9ff', pct: 70 },
     { eyebrow: 'BƯỚC 4 • IN_DELIVERY', title: 'Đã nạp xe & Giao hàng', value: summary.delivering, unit: 'đơn giao xe thành công', color: '#0b1c30', icon: <SendOutlined />, bg: '#dce9ff', pct: 100 },
@@ -229,13 +219,7 @@ export default function StaffOutboundPage() {
 
       <div className="card-flat">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-          <div style={{ display: 'flex', gap: 4, background: '#eff4ff', padding: 4, borderRadius: 8 }}>
-            {TABS.map((t) => (
-              <Button key={t.key} size="small" type={tab === t.key ? 'primary' : 'text'} onClick={() => setTab(t.key)}>
-                {t.label} ({tabCount(t.key)})
-              </Button>
-            ))}
-          </div>
+          <b>Đơn xuất kho cần xử lý <span className="chip">{rows.length}</span></b>
           <div style={{ display: 'flex', gap: 8 }}>
             <Input allowClear style={{ width: 260 }} prefix={<SearchOutlined />} placeholder="Tìm theo mã OUT, SKU..." value={keyword} onChange={(e) => setKeyword(e.target.value)} />
           </div>

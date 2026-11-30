@@ -58,6 +58,11 @@ public class GoogleOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
             return userRepository.save(newUser);
         });
 
+        // Google OAuth is an external Customer sign-in method, never a way into an internal account.
+        if (user.getRole() != UserRole.CUSTOMER) {
+            throw oauthError("google_customer_only");
+        }
+
         if (user.getGoogleId() != null && !user.getGoogleId().equals(googleId)) {
             throw oauthError("google_account_link_conflict");
         }

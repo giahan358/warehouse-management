@@ -9,6 +9,8 @@ import com.warehouse.inventory.dto.InventoryDetailResponse;
 import com.warehouse.inventory.dto.InventoryResponse;
 import com.warehouse.inventory.dto.UpdateInventoryLocationRequest;
 import com.warehouse.inventory.service.InventoryService;
+import com.warehouse.inventory.service.InventoryMovementService;
+import com.warehouse.inventory.dto.InventoryMovementResponse;
 import com.warehouse.security.SessionPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/v1/inventory")
@@ -31,9 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_STAFF', 'CUSTOMER')")
 public class InventoryController {
     private final InventoryService inventoryService;
+    private final InventoryMovementService movementService;
 
-    public InventoryController(InventoryService inventoryService) {
+    public InventoryController(InventoryService inventoryService, InventoryMovementService movementService) {
         this.inventoryService = inventoryService;
+        this.movementService = movementService;
     }
 
     @GetMapping
@@ -92,14 +97,28 @@ public class InventoryController {
                 "Lấy chi tiết tồn kho thành công");
     }
 
+    @GetMapping("/{productId}/movements")
+    @Operation(summary = "Get immutable inventory movement history")
+    public ApiResponse<PageResponse<InventoryMovementResponse>> getMovements(
+            @PathVariable Long productId,
+            @AuthenticationPrincipal SessionPrincipal jwt,
+            @RequestParam(required=false) LocalDate from,
+            @RequestParam(required=false) LocalDate to,
+            @RequestParam(required=false) String type,
+            @RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="20") int size) {
+        return ApiResponse.success(movementService.get(productId,jwt.getSubject(),currentRole(jwt),from,to,type,page,size),"Lấy lịch sử biến động tồn kho thành công");
+    }
+
     @PatchMapping("/{id}/location")
     @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_STAFF')")
     @Operation(summary = "Update an inventory location without changing its quantities")
     public ApiResponse<InventoryResponse> updateLocation(
             @PathVariable Long id,
-            @Valid @RequestBody UpdateInventoryLocationRequest request) {
+            @Valid @RequestBody UpdateInventoryLocationRequest request,
+            @AuthenticationPrincipal SessionPrincipal actor) {
         return ApiResponse.success(
-                inventoryService.updateLocation(id, request),
+                inventoryService.updateLocation(id, request, actor.subject()),
                 "Cập nhật vị trí tồn kho thành công");
     }
 

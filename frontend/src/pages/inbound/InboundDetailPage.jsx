@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Col, Input, InputNumber, Modal, Row, Select, Steps, Table, Tag, Upload, message } from 'antd'
 import {
   CheckCircleOutlined, ExclamationCircleOutlined, FilterOutlined, InfoCircleOutlined,
@@ -7,12 +7,15 @@ import {
 } from '@ant-design/icons'
 import { useNavigate, useParams } from 'react-router-dom'
 import inboundApi from '../../api/inboundApi'
+import inboundAttachmentApi from '../../api/inboundAttachmentApi'
+import warehouseLocationApi from '../../api/warehouseLocationApi'
 
 import PageHeader from '../../components/common/PageHeader'
 import Loading from '../../components/common/Loading'
 import SegmentedBar from '../../components/common/SegmentedBar'
 import ConfirmModal from '../../components/common/ConfirmModal'
 import { APPEARANCE_OPTIONS } from '../../constants/statuses'
+import { enumLabel } from '../../utils/enumLabels'
 import { formatNumber } from '../../utils/formatCurrency'
 import { formatDateTime } from '../../utils/formatDate'
 
@@ -33,12 +36,11 @@ function DiffTag({ line }) {
 export default function InboundDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const scanRef = useRef(null)
 
   const [receipt, setReceipt] = useState(null)
   const [lines, setLines] = useState([])
+  const [warehouseLocations, setWarehouseLocations] = useState([])
   const [loading, setLoading] = useState(true)
-  const [scan, setScan] = useState('')
   const [activeSku, setActiveSku] = useState(null)
   const [onlyAbnormal, setOnlyAbnormal] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -62,6 +64,14 @@ export default function InboundDetailPage() {
 
   useEffect(() => { load() }, [load])
 
+  useEffect(() => {
+    let active = true
+    warehouseLocationApi.getLocations({ activeOnly: true })
+      .then((rows) => { if (active) setWarehouseLocations(rows) })
+      .catch((error) => message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? 'Không tải được danh mục vị trí BIN/Rack'))
+    return () => { active = false }
+  }, [])
+
   const patchLine = useCallback((sku, patch) => {
     setLines((ls) => ls.map((l) => (l.sku === sku ? { ...l, ...patch } : l)))
   }, [])
@@ -82,19 +92,10 @@ export default function InboundDetailPage() {
   }, [lines])
 
   const allCounted = lines.length > 0 && stats.countedLines === lines.length
-
-  const handleScan = () => {
-    const barcode = scan.trim()
-    if (!barcode) return
-    
-    inboundApi.scanReceipt(id, barcode, 1)
-      .then(() => load())
-      .catch((error) => message.error(error?.response?.data?.message ?? `Không tìm thấy SKU / barcode "${barcode}" trong phiếu này`))
-      .finally(() => { setScan(''); scanRef.current?.focus() })
-  }
+  const canCount = receipt?.status === 'RECEIVING'
 
   const quickAdd = (n) => {
-    if (!activeSku) return message.warning('Hãy quét SKU hoặc bấm chọn một dòng trước')
+    if (!activeSku) return message.warning('Hãy tìm và chọn SKU trong phiếu trước')
     addQty(activeSku, n)
   }
   const activeLine = lines.find((l) => l.sku === activeSku)
@@ -111,7 +112,15 @@ export default function InboundDetailPage() {
     })),
   })
 
+  const hasValidLocations = () => {
+    const invalidLine = lines.find((line) => line.bin && line.bin !== '—' && !/^Z[A-Z]-[A-Z0-9]+(?:-[A-Z0-9]+)*$/i.test(line.bin.trim()))
+    if (!invalidLine) return true
+    message.error(`Vị trí của ${invalidLine.sku} sai định dạng. Dùng dạng ZA-R04-S02-B12.`)
+    return false
+  }
+
   const saveDraft = async () => {
+    if (!hasValidLocations()) return
     try {
       await inboundApi.saveDraft(id, buildPayload())
       message.success('Đã lưu tạm phiếu kiểm đếm')
@@ -121,6 +130,10 @@ export default function InboundDetailPage() {
   }
 
   const requestConfirm = useCallback(() => {
+    const invalidLine = lines.find((line) => line.bin && line.bin !== '—' && !/^Z[A-Z]-[A-Z0-9]+(?:-[A-Z0-9]+)*$/i.test(line.bin.trim()))
+    if (invalidLine) return message.error(`Vị trí của ${invalidLine.sku} sai định dạng. Dùng dạng ZA-R04-S02-B12.`)
+    const missingLocation = lines.find((line) => !line.bin || line.bin === '—')
+    if (missingLocation) return message.error(`Chọn vị trí BIN/Rack cho ${missingLocation.sku} trước khi xác nhận nhập kho.`)
     if (!allCounted) {
       return message.error('409 RECEIPT_NOT_FULLY_COUNTED: còn dòng SKU chưa được kiểm đếm')
     }
@@ -135,12 +148,23 @@ export default function InboundDetailPage() {
   const doConfirm = async () => {
     setSubmitting(true)
     try {
+      // Số lượng trong bảng được giữ ở state cục bộ; lưu toàn bộ kết quả trước khi chốt tồn kho.
+      await inboundApi.saveCounting(id, buildPayload())
       await inboundApi.confirmReceipt(id)
       message.success(`Đã xác nhận nhập kho ${receipt?.id ?? id}: +${formatNumber(stats.counted)} vào tồn kho khả dụng`)
       navigate('/staff/inbound')
     } catch (e) {
-      const msg = e?.response?.data?.code ?? 'INVALID_RECEIPT_STATUS'
-      message.error(`409 ${msg}: phiếu đã được xác nhận hoặc không còn ở trạng thái RECEIVING`)
+      const code = e?.response?.data?.error?.code ?? e?.response?.data?.code
+      const apiMessage = e?.response?.data?.error?.message
+        ?? e?.response?.data?.message
+        ?? e?.message
+        ?? 'Không thể xác nhận phiếu nhập.'
+      if (code === 'INVALID_RECEIPT_STATUS') {
+        message.error(`Trạng thái phiếu đã thay đổi; hiện không còn ở trạng thái ${enumLabel('RECEIVING')}. Đang tải lại dữ liệu.`)
+      } else {
+        message.error(code ? `${code}: ${apiMessage}` : apiMessage)
+      }
+      await load()
     } finally {
       setSubmitting(false)
       setConfirmOpen(false)
@@ -195,6 +219,7 @@ export default function InboundDetailPage() {
             status={diffOf(l) !== 0 ? 'error' : undefined}
             onFocus={() => setActiveSku(l.sku)}
             onChange={(v) => patchLine(l.sku, { actual: v })}
+            disabled={!canCount}
             aria-label={`Số lượng thực đếm ${l.sku}`}
           />
           <span className="text-muted">{l.unit}</span>
@@ -202,7 +227,24 @@ export default function InboundDetailPage() {
       ),
     },
     { title: 'CHÊNH LỆCH', width: 170, align: 'center', render: (_, l) => <DiffTag line={l} /> },
-    { title: 'VỊ TRÍ BIN/RACK', width: 160, render: (_, l) => <span className="code-chip"><TableOutlined /> {l.bin}</span> },
+    {
+      title: 'VỊ TRÍ BIN/RACK', width: 210,
+      render: (_, l) => <Select
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        value={l.bin === '—' ? undefined : l.bin}
+        placeholder="Chọn BIN/Rack"
+        notFoundContent="Chưa có vị trí BIN/Rack hoạt động"
+        disabled={!canCount}
+        aria-label={`Vị trí BIN/Rack ${l.sku}`}
+        options={warehouseLocations.map((location) => ({
+          value: location.locationCode,
+          label: `${location.locationCode} · Zone ${location.zoneCode}`,
+        }))}
+        onChange={(locationCode) => patchLine(l.sku, { bin: locationCode ?? '—' })}
+      />,
+    },
     {
       title: 'THAO TÁC', width: 110, align: 'center',
       render: (_, l) => (
@@ -268,21 +310,20 @@ export default function InboundDetailPage() {
         />
       </div>
 
-      {/* Quét barcode + tiến độ */}
+      {/* Chọn SKU để kiểm đếm thủ công + tiến độ */}
       <Row gutter={16} style={{ marginBottom: 16 }}>
         <Col xs={24} lg={14}>
           <div className="card-flat" style={{ height: '100%' }}>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <Input
-                ref={scanRef} autoFocus size="large" value={scan}
-                onChange={(e) => setScan(e.target.value)} onPressEnter={handleScan}
-                placeholder="Gõ barcode SKU, VD: 8935002148102 và Enter..." className="mono"
-              />
-              <Button size="large" type="primary" onClick={handleScan}>Xác nhận</Button>
-            </div>
+            <Select
+              showSearch allowClear size="large" value={activeSku ?? undefined}
+              onChange={(sku) => setActiveSku(sku ?? null)}
+              optionFilterProp="label" style={{ width: '100%' }}
+              placeholder="Tìm và chọn SKU trong phiếu để kiểm đếm"
+              options={lines.map((line) => ({ value: line.sku, label: `${line.sku} · ${line.name}` }))}
+            />
             <div style={{ display: 'flex', gap: 8, marginTop: 16, alignItems: 'center' }}>
-              <Button icon={<PlusOutlined />} onClick={() => quickAdd(1)}>+1 Kiểm đếm nhanh</Button>
-              <Button icon={<PlusSquareOutlined />} onClick={() => quickAdd(boxQty)}>+{boxQty} (Nguyên thùng)</Button>
+              <Button icon={<PlusOutlined />} disabled={!canCount} onClick={() => quickAdd(1)}>+1 Kiểm đếm nhanh</Button>
+              <Button icon={<PlusSquareOutlined />} disabled={!canCount} onClick={() => quickAdd(boxQty)}>+{boxQty} (Nguyên thùng)</Button>
             </div>
           </div>
         </Col>
@@ -335,6 +376,8 @@ export default function InboundDetailPage() {
       <LineDetailModal
         key={editing?.sku ?? 'none'}
         line={editing}
+        receiptId={id}
+        readOnly={!canCount}
         onClose={() => setEditing(null)}
         onSave={(sku, patch) => { patchLine(sku, patch); setEditing(null) }}
       />
@@ -388,12 +431,18 @@ export default function InboundDetailPage() {
 }
 
 // Modal chi tiết dòng: tình trạng ngoại quan, hàng hỏng, ghi chú & biên bản
-function LineDetailModal({ line, onClose, onSave }) {
+function LineDetailModal({ line, receiptId, readOnly = false, onClose, onSave }) {
   // ✅ init trực tiếp từ prop — component được key bởi sku nên tự remount khi đổi dòng
   const [form, setForm] = useState(() =>
     line ? { appearance: line.appearance, damaged: line.damaged, note: line.note } : null,
   )
   const [files, setFiles] = useState([])
+  useEffect(() => {
+    if (!line?.itemId || !receiptId) return
+    inboundAttachmentApi.getAll(receiptId, line.itemId)
+      .then((rows) => setFiles(rows.map((row) => ({ uid: String(row.id), id: row.id, name: row.originalFileName, status: 'done' }))))
+      .catch(() => setFiles([]))
+  }, [line?.itemId, receiptId])
 
   if (!line || !form) return null
   const diff = diffOf(line)
@@ -404,9 +453,11 @@ function LineDetailModal({ line, onClose, onSave }) {
       open
       title={`Chi tiết dòng ${line.sku}`}
       onCancel={onClose}
-      okText="Lưu"
-      cancelText="Hủy"
+      okText={readOnly ? 'Đóng' : 'Lưu'}
+      cancelText={readOnly ? undefined : 'Hủy'}
+      footer={readOnly ? <Button onClick={onClose}>Đóng</Button> : undefined}
       onOk={() => {
+        if (readOnly) return onClose()
         if (mustReport && !form.note.trim()) return message.error('Dòng lệch/hư hỏng cần ghi chú biên bản')
         onSave(line.sku, form)
       }}
@@ -417,15 +468,27 @@ function LineDetailModal({ line, onClose, onSave }) {
       </div>
       <div className="text-muted" style={{ marginBottom: 4 }}>Tình trạng ngoại quan</div>
       <Select style={{ width: '100%', marginBottom: 12 }} value={form.appearance} options={APPEARANCE_OPTIONS}
+        disabled={readOnly}
         onChange={(appearance) => setForm((f) => ({ ...f, appearance }))} />
       <div className="text-muted" style={{ marginBottom: 4 }}>Số lượng hư hỏng / móp méo</div>
       <InputNumber min={0} max={line.actual ?? undefined} precision={0} style={{ width: '100%', marginBottom: 12 }} value={form.damaged}
+        disabled={readOnly}
         onChange={(damaged) => setForm((f) => ({ ...f, damaged: damaged ?? 0 }))} />
       <div className="text-muted" style={{ marginBottom: 4 }}>Ghi chú & biên bản {mustReport && <span style={{ color: '#ba1a1a' }}>(bắt buộc)</span>}</div>
       <Input.TextArea rows={3} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
+        disabled={readOnly}
         placeholder="VD: Móp 02 thùng, thiếu 15 cái so với ASN. Đã lập biên bản." style={{ marginBottom: 12 }} />
-      {mustReport && (
-        <Upload listType="picture" multiple fileList={files} beforeUpload={() => false} onChange={({ fileList }) => setFiles(fileList)}>
+      {mustReport && !readOnly && (
+        <Upload listType="picture" multiple fileList={files} customRequest={async ({ file, onSuccess, onError }) => {
+          try {
+            const row = await inboundAttachmentApi.upload(receiptId, line.itemId, file)
+            onSuccess(row)
+            setFiles((current) => current.map((entry) => entry.uid === file.uid ? { ...entry, id: row.id, name: row.originalFileName, status: 'done' } : entry))
+          } catch (error) { onError(error); message.error(error?.response?.data?.message ?? 'Không tải được file') }
+        }} onChange={({ fileList }) => setFiles(fileList)} onRemove={async (file) => {
+          if (file.id) await inboundAttachmentApi.remove(receiptId, line.itemId, file.id)
+          return true
+        }} onDownload={(file) => file.id && inboundAttachmentApi.download(receiptId, line.itemId, file.id, file.name)}>
           <Button icon={<UploadOutlined />}>Đính kèm ảnh hiện trường</Button>
         </Upload>
       )}

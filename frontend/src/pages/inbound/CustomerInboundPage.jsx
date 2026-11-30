@@ -1,11 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
   FileSearchOutlined,
-  InboxOutlined,
+  FileImageOutlined,
   PlusOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
@@ -25,16 +25,18 @@ import {
   Space,
   Table,
   Tabs,
-  Tag,
   Typography,
 } from 'antd';
 import { customerApi, getApiErrorMessage } from '../../api/customerPortalApi';
+import inboundDraftApi from '../../api/inboundDraftApi';
+import inboundAttachmentApi from '../../api/inboundAttachmentApi';
 import ApiPanel from '../../components/common/ApiPanel';
 import CustomerPageHeader from '../../components/common/CustomerPageHeader';
 import CustomerStatusTag from '../../components/common/CustomerStatusTag';
 import { toApiDateTime } from '../../utils/customerDateTime';
 import useApiData from '../../utils/useApiData';
 import { formatDate, formatNumber } from '../../utils/customerFormatters';
+import { enumLabel } from '../../utils/enumLabels';
 
 const pageSize = 10;
 
@@ -58,9 +60,56 @@ export default function InboundPage() {
   const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [draftId, setDraftId] = useState(null);
+  const [draftRows, setDraftRows] = useState([]);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [evidenceImages, setEvidenceImages] = useState([]);
+  const [previewImage, setPreviewImage] = useState(null);
+  const [discrepancyOpen, setDiscrepancyOpen] = useState(false);
+  const [discrepancyReport, setDiscrepancyReport] = useState(null);
+  const evidenceUrls = useRef([]);
   const [form] = Form.useForm();
   const [editForm] = Form.useForm();
   const [itemForm] = Form.useForm();
+
+  useEffect(() => () => evidenceUrls.current.forEach((url) => URL.revokeObjectURL(url)), []);
+
+  const openEvidence = async (item) => {
+    if (!item.itemId) {
+      message.info('Dòng sản phẩm này chưa có ảnh đính kèm.');
+      return;
+    }
+    setEvidenceLoading(true);
+    setEvidenceOpen(true);
+    evidenceUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    evidenceUrls.current = [];
+    setEvidenceImages([]);
+    try {
+      const attachments = await inboundAttachmentApi.getAll(selectedReceipt.id, item.itemId);
+      const photos = attachments.filter((file) => file.contentType?.startsWith('image/'));
+      const results = await Promise.allSettled(photos.map(async (file) => ({
+        ...file,
+        url: URL.createObjectURL(await inboundAttachmentApi.getFile(selectedReceipt.id, item.itemId, file.id)),
+      })));
+      const images = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+      evidenceUrls.current = images.map((image) => image.url);
+      setEvidenceImages(images);
+      if (results.some((result) => result.status === 'rejected')) message.warning('Một số ảnh không tải được. Bạn có thể thử mở lại sau.');
+    } catch (error) {
+      message.error(getApiErrorMessage(error));
+      setEvidenceOpen(false);
+    } finally {
+      setEvidenceLoading(false);
+    }
+  };
+
+  const closeEvidence = () => {
+    setEvidenceOpen(false);
+    evidenceUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    evidenceUrls.current = [];
+    setEvidenceImages([]);
+  };
 
   const loadReceipts = useCallback(
     () => customerApi.inbound.getList({ page, size: pageSize, status: status || undefined, keyword: keyword || undefined }),
@@ -98,18 +147,20 @@ export default function InboundPage() {
     }
     setBusy(true);
     try {
-      await customerApi.inbound.create({
+      const payload = {
         expectedAt: toApiDateTime(values.expectedAt),
-        vehiclePlate: values.vehiclePlate || undefined,
         timeSlot: values.timeSlot,
         note: values.note || undefined,
         items: values.items.map((item) => ({
           productId: item.productId,
           expectedQuantity: item.expectedQuantity,
         })),
-      });
+      };
+      if (draftId) { await inboundDraftApi.update(draftId, payload); await inboundDraftApi.submit(draftId); }
+      else await customerApi.inbound.create(payload);
       message.success('Đã gửi đăng ký lịch nhập kho.');
       setCreateOpen(false);
+      setDraftId(null);
       form.resetFields();
       refresh();
     } catch (error) {
@@ -119,11 +170,41 @@ export default function InboundPage() {
     }
   };
 
+  const openCreateModal = async () => {
+    form.resetFields(); setDraftId(null); setCreateOpen(true);
+    try { setDraftRows(await inboundDraftApi.getAll()); } catch (error) { message.error(getApiErrorMessage(error)); }
+  };
+
+  const saveInboundDraft = async () => {
+    const values = form.getFieldsValue(true);
+    const payload = {
+      expectedAt: values.expectedAt ? toApiDateTime(values.expectedAt) : null,
+      timeSlot: values.timeSlot || null,
+      note: values.note || null,
+      items: (values.items ?? []).filter((item) => item?.productId).map((item) => ({ productId: Number(item.productId), expectedQuantity: Number(item.expectedQuantity || 0) })),
+    };
+    setBusy(true);
+    try {
+      const row = draftId ? await inboundDraftApi.update(draftId, payload) : await inboundDraftApi.create(payload);
+      setDraftId(row.id); setDraftRows((current) => [row, ...current.filter((draft) => draft.id !== row.id)]);
+      message.success('Đã lưu bản nháp phiếu nhập trên máy chủ.');
+    } catch (error) { message.error(getApiErrorMessage(error)); }
+    finally { setBusy(false); }
+  };
+
+  const loadInboundDraft = async (id) => {
+    if (!id) { setDraftId(null); form.resetFields(); return; }
+    try {
+      const row = await inboundDraftApi.getDetail(id);
+      const payload = typeof row.payload_json === 'string' ? JSON.parse(row.payload_json) : row.payload_json;
+      form.setFieldsValue({ ...payload, expectedAt: localDateTimeValue(payload.expectedAt) }); setDraftId(id);
+    } catch (error) { message.error(getApiErrorMessage(error)); }
+  };
+
   const openEdit = (receipt) => {
     setSelectedReceipt(receipt);
     editForm.setFieldsValue({
       expectedAt: localDateTimeValue(receipt.expectedAt),
-      vehiclePlate: receipt.vehiclePlate,
       timeSlot: receipt.timeSlot,
       note: receipt.note,
     });
@@ -135,7 +216,6 @@ export default function InboundPage() {
     try {
       await customerApi.inbound.update(selectedReceipt.id, {
         expectedAt: toApiDateTime(values.expectedAt),
-        vehiclePlate: values.vehiclePlate || undefined,
         timeSlot: values.timeSlot,
         note: values.note || undefined,
       });
@@ -196,11 +276,8 @@ export default function InboundPage() {
     setBusy(true);
     try {
       const report = await customerApi.inbound.getDiscrepancyReport(selectedReceipt.id);
-      Modal.info({
-        title: 'Biên bản chênh lệch nhập kho',
-        width: 720,
-        content: <pre className="report-json">{JSON.stringify(report, null, 2)}</pre>,
-      });
+      setDiscrepancyReport(report);
+      setDiscrepancyOpen(true);
     } catch (error) {
       message.error(getApiErrorMessage(error));
     } finally {
@@ -210,7 +287,7 @@ export default function InboundPage() {
 
   const itemColumns = [
     { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName' },
-    { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value) => <Typography.Text code>{value}</Typography.Text> },
+    { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value) => <span className="customer-code-link">{value}</span> },
     { title: 'Đơn vị', dataIndex: 'unit', key: 'unit' },
     { title: 'Số lượng khai báo', dataIndex: 'expectedQuantity', key: 'expectedQuantity', render: (value) => formatNumber(value) },
     ...(selectedReceipt?.status === 'SCHEDULED' ? [{
@@ -226,7 +303,7 @@ export default function InboundPage() {
   ];
 
   const columns = [
-    { title: 'Mã phiếu ASN', dataIndex: 'receiptCode', key: 'receiptCode', render: (value) => <Typography.Text code>{value}</Typography.Text> },
+    { title: 'Mã phiếu ASN', dataIndex: 'receiptCode', key: 'receiptCode', render: (value) => <span className="customer-code-link">{value}</span> },
     { title: 'Ngày thực nhận', dataIndex: 'receivedAt', key: 'receivedAt', render: (value) => formatDate(value, true) },
     { title: 'Giờ dự kiến', dataIndex: 'expectedAt', key: 'expectedAt', render: (value) => <Space><CalendarOutlined />{formatDate(value, true)}</Space> },
     { title: 'Biển số xe', dataIndex: 'vehiclePlate', key: 'vehiclePlate', render: (value) => value || '—' },
@@ -264,12 +341,8 @@ export default function InboundPage() {
         subtitle="Khai báo lịch xe đến kho, danh sách sản phẩm và theo dõi trạng thái tiếp nhận."
         breadcrumb={['Trang chủ', 'Quản lý nhập kho', 'Đăng ký lịch nhập']}
         action={<><PlusOutlined /> Tạo phiếu nhập</>}
-        onAction={() => { form.resetFields(); setCreateOpen(true); }}
+        onAction={openCreateModal}
       />
-      <div className="business-rule">
-        <InboxOutlined />
-        <span>Quy định nghiệp vụ: Khách hàng chỉ được sửa hoặc hủy phiếu khi trạng thái <Tag color="blue">SCHEDULED</Tag>. Khi kho bắt đầu tiếp nhận, phiếu sẽ được khóa chỉnh sửa.</span>
-      </div>
       <Card className="customer-data-card" variant="borderless">
         <div className="list-toolbar">
           <Input.Search
@@ -316,12 +389,14 @@ export default function InboundPage() {
         </ApiPanel>
       </Card>
 
-      <Modal title="Tạo phiếu đăng ký nhập kho" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => form.submit()} confirmLoading={busy} okText="Gửi đăng ký" width={820}>
+      <Modal title="Tạo phiếu đăng ký nhập kho" open={createOpen} onCancel={() => setCreateOpen(false)} footer={<Space>
+        {draftRows.length > 0 && <Select allowClear placeholder="Mở bản nháp" style={{ width: 180 }} value={draftId} onChange={loadInboundDraft} options={draftRows.map((draft) => ({ value: draft.id, label: `Nháp #${draft.id}` }))} />}
+        <Button onClick={() => setCreateOpen(false)}>Đóng</Button><Button loading={busy} onClick={saveInboundDraft}>Lưu nháp</Button><Button type="primary" loading={busy} onClick={() => form.submit()}>{draftId ? 'Gửi phiếu' : 'Gửi đăng ký'}</Button>
+      </Space>} width={820}>
         <Form form={form} layout="vertical" onFinish={submitCreate} initialValues={{ timeSlot: 'MORNING', items: [{}] }}>
           <Row gutter={12}>
             <Col xs={24} md={12}><Form.Item name="expectedAt" label="Ngày giờ dự kiến" rules={[{ required: true, message: 'Chọn ngày giờ dự kiến xe đến.' }]}><Input type="datetime-local" /></Form.Item></Col>
             <Col xs={24} md={6}><Form.Item name="timeSlot" label="Ca giao xe" rules={[{ required: true }]}><Select options={[{ value: 'MORNING', label: 'Buổi sáng' }, { value: 'AFTERNOON', label: 'Buổi chiều' }]} /></Form.Item></Col>
-            <Col xs={24} md={6}><Form.Item name="vehiclePlate" label="Biển số xe"><Input maxLength={20} /></Form.Item></Col>
           </Row>
           <Form.Item name="note" label="Ghi chú"><Input.TextArea maxLength={5000} rows={2} /></Form.Item>
           <Typography.Title level={5}>Sản phẩm dự kiến nhập</Typography.Title>
@@ -345,10 +420,7 @@ export default function InboundPage() {
       <Modal title="Cập nhật lịch nhập kho" open={editOpen} onCancel={() => setEditOpen(false)} onOk={() => editForm.submit()} confirmLoading={busy} okText="Lưu thay đổi">
         <Form form={editForm} layout="vertical" onFinish={submitEdit}>
           <Form.Item name="expectedAt" label="Ngày giờ dự kiến" rules={[{ required: true }]}><Input type="datetime-local" /></Form.Item>
-          <Row gutter={12}>
-            <Col span={12}><Form.Item name="timeSlot" label="Ca giao xe" rules={[{ required: true }]}><Select options={[{ value: 'MORNING', label: 'Buổi sáng' }, { value: 'AFTERNOON', label: 'Buổi chiều' }]} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="vehiclePlate" label="Biển số xe"><Input maxLength={20} /></Form.Item></Col>
-          </Row>
+          <Form.Item name="timeSlot" label="Ca giao xe" rules={[{ required: true }]}><Select options={[{ value: 'MORNING', label: 'Buổi sáng' }, { value: 'AFTERNOON', label: 'Buổi chiều' }]} /></Form.Item>
           <Form.Item name="note" label="Ghi chú"><Input.TextArea maxLength={5000} rows={3} /></Form.Item>
         </Form>
       </Modal>
@@ -357,9 +429,9 @@ export default function InboundPage() {
         {busy && !selectedReceipt ? <div className="modal-loading">Đang tải chi tiết phiếu...</div> : selectedReceipt && (
           <>
             <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
-              <Descriptions.Item label="Mã phiếu">{selectedReceipt.receiptCode}</Descriptions.Item>
+              <Descriptions.Item label="Mã phiếu"><span className="customer-code-link">{selectedReceipt.receiptCode}</span></Descriptions.Item>
               <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedReceipt.status} /></Descriptions.Item>
-              <Descriptions.Item label="Ca giao xe">{selectedReceipt.timeSlot || '—'}</Descriptions.Item>
+              <Descriptions.Item label="Ca giao xe">{enumLabel(selectedReceipt.timeSlot)}</Descriptions.Item>
               <Descriptions.Item label="Ngày dự kiến">{formatDate(selectedReceipt.expectedAt, true)}</Descriptions.Item>
               <Descriptions.Item label="Biển số xe">{selectedReceipt.vehiclePlate || '—'}</Descriptions.Item>
               <Descriptions.Item label="Cửa dock">{selectedReceipt.dockCode || '—'}</Descriptions.Item>
@@ -374,11 +446,42 @@ export default function InboundPage() {
           </>
         )}
       </Modal>
+      <Modal title="Biên bản chênh lệch nhập kho" open={discrepancyOpen} zIndex={1100} onCancel={() => setDiscrepancyOpen(false)} footer={<Button onClick={() => setDiscrepancyOpen(false)}>Đóng</Button>} width={900}>
+        {discrepancyReport && <>
+          <Descriptions size="small" column={2} style={{ marginBottom: 16 }}>
+            <Descriptions.Item label="Mã phiếu"><span className="customer-code-link">{discrepancyReport.receiptCode || selectedReceipt?.receiptCode}</span></Descriptions.Item>
+            <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedReceipt?.status} /></Descriptions.Item>
+            <Descriptions.Item label="Tổng thiếu">{formatNumber(discrepancyReport.totalShortage)}</Descriptions.Item>
+            <Descriptions.Item label="Tổng hư hỏng">{formatNumber(discrepancyReport.totalDamaged)}</Descriptions.Item>
+          </Descriptions>
+          <Table size="small" rowKey={(item) => item.itemId ?? item.productId} dataSource={discrepancyReport.items || []} pagination={false} scroll={{ x: 760 }} columns={[
+            { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName' },
+            { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value) => <span className="customer-code-link">{value || '—'}</span> },
+            { title: 'Khai báo', dataIndex: 'expectedQuantity', key: 'expectedQuantity', render: (value) => formatNumber(value) },
+            { title: 'Thực nhận', dataIndex: 'actualQuantity', key: 'actualQuantity', render: (value) => formatNumber(value) },
+            { title: 'Hư hỏng', dataIndex: 'damagedQuantity', key: 'damagedQuantity', render: (value) => formatNumber(value) },
+            { title: 'Chênh lệch', dataIndex: 'variance', key: 'variance', render: (value) => formatNumber(value) },
+            { title: 'Vị trí', dataIndex: 'locationCode', key: 'locationCode', render: (value) => value || '—' },
+            { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (value) => value || '—' },
+            { title: 'Ảnh', key: 'evidence', render: (_, item) => <Button type="link" icon={<FileImageOutlined />} onClick={() => openEvidence(item)}>Xem ảnh</Button> },
+          ]} />
+        </>}
+      </Modal>
       <Modal title={selectedItem ? 'Cập nhật số lượng sản phẩm' : 'Thêm sản phẩm vào phiếu'} open={itemOpen} onCancel={() => { setItemOpen(false); setSelectedItem(null); }} onOk={() => itemForm.submit()} confirmLoading={busy} okText={selectedItem ? 'Cập nhật' : 'Thêm'}>
         <Form form={itemForm} layout="vertical" onFinish={addReceiptItem}>
           {!selectedItem && <Form.Item name="productId" label="Sản phẩm" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" loading={products.loading} options={(products.data?.items || []).map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` }))} /></Form.Item>}
           <Form.Item name="expectedQuantity" label="Số lượng khai báo" rules={[{ required: true }]}><InputNumber min={0.001} precision={3} className="full-width" /></Form.Item>
         </Form>
+      </Modal>
+      <Modal title="Ảnh biên bản chênh lệch" open={evidenceOpen} zIndex={2000} onCancel={closeEvidence} footer={<Button onClick={closeEvidence}>Đóng</Button>} width={720}>
+        {evidenceLoading ? <div className="modal-loading">Đang tải ảnh...</div> : evidenceImages.length ? (
+          <Space wrap size="middle">
+            {evidenceImages.map((image) => <button key={image.id} type="button" title="Phóng to ảnh" onClick={() => setPreviewImage(image.url)} style={{ border: 0, padding: 0, background: 'transparent', cursor: 'zoom-in' }}><img src={image.url} alt={image.caption || image.originalFileName || 'Ảnh tình trạng hàng hóa'} style={{ display: 'block', width: 200, height: 160, objectFit: 'cover', borderRadius: 8 }} /></button>)}
+          </Space>
+        ) : <Typography.Text type="secondary">Chưa có ảnh đính kèm cho sản phẩm này.</Typography.Text>}
+      </Modal>
+      <Modal title="Ảnh hiện trường" open={!!previewImage} zIndex={3000} footer={null} onCancel={() => setPreviewImage(null)} width="min(90vw, 1000px)">
+        {previewImage && <img src={previewImage} alt="Ảnh hiện trường" style={{ display: 'block', maxWidth: '100%', maxHeight: '75vh', margin: '0 auto', objectFit: 'contain' }} />}
       </Modal>
     </>
   );

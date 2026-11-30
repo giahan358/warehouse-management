@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CreditCardOutlined, EyeOutlined, SearchOutlined } from '@ant-design/icons';
 import {
-  Alert,
   Button,
   Card,
   Descriptions,
@@ -9,21 +9,24 @@ import {
   message,
   Modal,
   Space,
-  Statistic,
   Table,
   Tabs,
   Typography,
 } from 'antd';
 import { customerApi, getApiErrorMessage } from '../../api/customerPortalApi';
+import { getPayment } from '../../api/paymentApi';
 import ApiPanel from '../../components/common/ApiPanel';
 import CustomerPageHeader from '../../components/common/CustomerPageHeader';
 import CustomerStatusTag from '../../components/common/CustomerStatusTag';
 import useApiData from '../../utils/useApiData';
 import { formatCurrency, formatDate, formatNumber } from '../../utils/customerFormatters';
+import { enumLabel } from '../../utils/enumLabels';
 
 const pageSize = 10;
 
 export default function InvoicesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledPaymentResult = useRef(false);
   const [page, setPage] = useState(0);
   const [status, setStatus] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -31,14 +34,36 @@ export default function InvoicesPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [paymentDetail, setPaymentDetail] = useState(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
 
   const loadInvoices = useCallback(
     () => customerApi.invoices.getList({ page, size: pageSize, status: status || undefined, keyword: keyword || undefined }),
     [keyword, page, status],
   );
-  const loadCurrent = useCallback(() => customerApi.invoices.getCurrent(), []);
   const invoices = useApiData(loadInvoices);
-  const currentInvoice = useApiData(loadCurrent);
+
+  useEffect(() => {
+    const result = searchParams.get('paymentResult');
+    if (!result || handledPaymentResult.current) return;
+    const resultMessages = {
+      success: () => message.success('Thanh toán VNPay thành công.'),
+      pending: () => message.info('VNPay chưa xác nhận kết quả. Hóa đơn sẽ được cập nhật khi hệ thống nhận xác nhận thanh toán.'),
+      failed: () => message.error('Thanh toán không thành công. Hóa đơn vẫn chưa được thanh toán.'),
+      cancelled: () => message.warning('Bạn đã hủy thanh toán. Hóa đơn vẫn chưa được thanh toán.'),
+    };
+    const showResult = resultMessages[result];
+    if (!showResult) return;
+
+    handledPaymentResult.current = true;
+    showResult();
+    invoices.reload();
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('paymentResult');
+      return next;
+    }, { replace: true });
+  }, [searchParams, setSearchParams, invoices.reload]);
 
   const openDetails = async (invoice) => {
     setBusy(true);
@@ -61,7 +86,6 @@ export default function InvoicesPage() {
       if (payment?.mock) {
         message.success('Đã mô phỏng thanh toán hóa đơn thành công.');
         invoices.reload();
-        currentInvoice.reload();
         return;
       }
       if (!payment?.paymentUrl) {
@@ -75,9 +99,21 @@ export default function InvoicesPage() {
     }
   };
 
+  const openPaymentDetail = async (payment) => {
+    if (!payment?.id) return;
+    setPaymentLoading(true);
+    try {
+      setPaymentDetail(await getPayment(payment.id));
+    } catch (error) {
+      message.error(getApiErrorMessage(error));
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
   const columns = [
     { title: 'Kỳ cước', dataIndex: 'periodStart', key: 'periodStart', render: (value, record) => value && record.periodEnd ? `${formatDate(value)} – ${formatDate(record.periodEnd)}` : record.description || '—' },
-    { title: 'Mã hóa đơn', dataIndex: 'invoiceCode', key: 'invoiceCode', render: (value) => <Typography.Text code>{value}</Typography.Text> },
+    { title: 'Mã hóa đơn', dataIndex: 'invoiceCode', key: 'invoiceCode', render: (value) => <span className="customer-code-link">{value}</span> },
     { title: 'Mô tả dịch vụ', dataIndex: 'description', key: 'description' },
     { title: 'Hạn thanh toán', dataIndex: 'dueDate', key: 'dueDate', render: formatDate },
     { title: 'Tổng thanh toán', dataIndex: 'totalAmount', key: 'totalAmount', render: (value) => <Typography.Text strong>{formatCurrency(value)}</Typography.Text> },
@@ -102,11 +138,12 @@ export default function InvoicesPage() {
   ];
 
   const paymentColumns = [
-    { title: 'Phương thức', dataIndex: 'paymentMethod', key: 'paymentMethod' },
+    { title: 'Phương thức', dataIndex: 'paymentMethod', key: 'paymentMethod', render: (value) => enumLabel(value) },
     { title: 'Mã giao dịch', dataIndex: 'vnpTransactionNo', key: 'vnpTransactionNo', render: (value, record) => value || record.id || '—' },
     { title: 'Số tiền', dataIndex: 'amount', key: 'amount', render: formatCurrency },
     { title: 'Thời gian', dataIndex: 'paidAt', key: 'paidAt', render: (value) => formatDate(value, true) },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value) => <CustomerStatusTag status={value} /> },
+    { title: 'Chi tiết', key: 'detail', render: (_, payment) => payment.id ? <Button type="link" loading={paymentLoading} onClick={() => openPaymentDetail(payment)}>Xem giao dịch</Button> : '—' },
   ];
 
   const tabItems = [
@@ -123,27 +160,6 @@ export default function InvoicesPage() {
         subtitle="Theo dõi phí lưu kho, phí nâng hạ và lịch sử giao dịch của doanh nghiệp."
         breadcrumb={['Trang chủ', 'Tài chính & Phí kho', 'Hóa đơn & Thanh toán']}
       />
-      <ApiPanel loading={currentInvoice.loading} error={currentInvoice.error} onRetry={currentInvoice.reload}>
-        {currentInvoice.data !== null && (
-          <Card className="current-invoice-card" variant="borderless">
-            {currentInvoice.data?.invoice ? (
-              <>
-                <div>
-                  <Typography.Text type="secondary">CẦN THANH TOÁN KỲ NÀY</Typography.Text>
-                  <Statistic value={currentInvoice.data.amountDue ?? currentInvoice.data.invoice.totalAmount} suffix="đ" />
-                  <Typography.Text>Mã hóa đơn: <Typography.Text code>{currentInvoice.data.invoice.invoiceCode}</Typography.Text></Typography.Text>
-                </div>
-                <div className="invoice-current-meta">
-                  <CustomerStatusTag status={currentInvoice.data.invoice.status} />
-                  {currentInvoice.data.daysLeft != null && <span>Còn {formatNumber(currentInvoice.data.daysLeft)} ngày đến hạn</span>}
-                  <Button type="primary" icon={<CreditCardOutlined />} loading={busy} onClick={() => payInvoice(currentInvoice.data.invoice)}>Thanh toán qua VNPay</Button>
-                </div>
-              </>
-            ) : <Alert type="success" showIcon title="Không có hóa đơn cần thanh toán." />}
-          </Card>
-        )}
-      </ApiPanel>
-
       <Card className="customer-data-card" variant="borderless">
         <div className="list-toolbar">
           <Input.Search
@@ -182,7 +198,7 @@ export default function InvoicesPage() {
         {busy && !selectedInvoice ? <div className="modal-loading">Đang tải chi tiết hóa đơn...</div> : selectedInvoice && (
           <>
             <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
-              <Descriptions.Item label="Mã hóa đơn">{selectedInvoice.invoiceCode}</Descriptions.Item>
+              <Descriptions.Item label="Mã hóa đơn"><span className="customer-code-link">{selectedInvoice.invoiceCode}</span></Descriptions.Item>
               <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedInvoice.status} /></Descriptions.Item>
               <Descriptions.Item label="Hạn thanh toán">{formatDate(selectedInvoice.dueDate)}</Descriptions.Item>
               <Descriptions.Item label="Kỳ hóa đơn">{formatDate(selectedInvoice.periodStart)} – {formatDate(selectedInvoice.periodEnd)}</Descriptions.Item>
@@ -197,6 +213,18 @@ export default function InvoicesPage() {
             {['UNPAID', 'OVERDUE'].includes(selectedInvoice.status) && <div className="modal-footer-action"><Button type="primary" icon={<CreditCardOutlined />} loading={busy} onClick={() => payInvoice(selectedInvoice)}>Thanh toán qua VNPay</Button></div>}
           </>
         )}
+      </Modal>
+      <Modal title="Chi tiết giao dịch thanh toán" open={!!paymentDetail} onCancel={() => setPaymentDetail(null)} footer={null} confirmLoading={paymentLoading}>
+        {paymentDetail && <Descriptions bordered size="small" column={1}>
+          <Descriptions.Item label="Mã giao dịch">{paymentDetail.vnpTransactionNo || paymentDetail.transactionRef || paymentDetail.vnpTxnRef || paymentDetail.id}</Descriptions.Item>
+          <Descriptions.Item label="Mã hóa đơn"><span className="customer-code-link">{paymentDetail.invoiceCode || paymentDetail.invoiceId || '—'}</span></Descriptions.Item>
+          <Descriptions.Item label="Phương thức">{enumLabel(paymentDetail.paymentMethod)}</Descriptions.Item>
+          <Descriptions.Item label="Số tiền">{formatCurrency(paymentDetail.amount)}</Descriptions.Item>
+          <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={paymentDetail.status} /></Descriptions.Item>
+          <Descriptions.Item label="Ngân hàng">{paymentDetail.vnpBankCode || '—'}</Descriptions.Item>
+          <Descriptions.Item label="Mã phản hồi VNPay">{paymentDetail.vnpResponseCode || '—'}</Descriptions.Item>
+          <Descriptions.Item label="Thời gian thanh toán">{formatDate(paymentDetail.paidAt, true)}</Descriptions.Item>
+        </Descriptions>}
       </Modal>
     </>
   );

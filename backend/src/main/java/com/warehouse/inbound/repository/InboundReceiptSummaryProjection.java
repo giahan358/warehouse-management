@@ -10,6 +10,7 @@ public interface InboundReceiptSummaryProjection {
     String getCustomerName();
     String getStatus();
     String getVehiclePlate();
+    Long getVehicleId();
     String getDockCode();
     String getTimeSlot();
     LocalDateTime getExpectedAt();

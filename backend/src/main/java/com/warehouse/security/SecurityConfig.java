@@ -41,6 +41,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/refresh",
                                 "/api/v1/auth/dev-login",
                                 "/api/v1/auth/setup-password",
                                 "/api/v1/auth/verify-email",
@@ -72,10 +73,13 @@ public class SecurityConfig {
                     .successHandler(googleOAuth2SuccessHandler)
                     .failureHandler((request, response, exception) -> {
                         String code = exception instanceof org.springframework.security.oauth2.core.OAuth2AuthenticationException oauth
-                                && "account_locked".equals(oauth.getError().getErrorCode())
-                                        ? "ACCOUNT_LOCKED"
-                                        : "OAUTH2_LOGIN_FAILED";
-                        response.sendRedirect(frontendBaseUrl.replaceAll("/+$", "") + "/?error=" + code);
+                                ? switch (oauth.getError().getErrorCode()) {
+                                    case "account_locked" -> "ACCOUNT_LOCKED";
+                                    case "google_customer_only" -> "GOOGLE_CUSTOMER_ONLY";
+                                    default -> "OAUTH2_LOGIN_FAILED";
+                                }
+                                : "OAUTH2_LOGIN_FAILED";
+                        response.sendRedirect(frontendBaseUrl.replaceAll("/+$", "") + "/customer/login?error=" + code);
                     }));
         }
         return http.build();

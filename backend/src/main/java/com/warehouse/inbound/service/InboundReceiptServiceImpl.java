@@ -30,12 +30,16 @@ import com.warehouse.inbound.repository.InboundReceiptRepository;
 import com.warehouse.inbound.repository.InboundReceiptSummaryProjection;
 import com.warehouse.inbound.repository.InboundStatusCountsProjection;
 import com.warehouse.inventory.repository.InventoryRepository;
+import com.warehouse.inventory.service.InventoryMovementRecorder;
+import com.warehouse.zone.service.WarehouseZoneCapacityService;
 import com.warehouse.invoice.repository.InvoiceRepository;
 import com.warehouse.common.enums.InvoiceStatus;
 import com.warehouse.product.model.Product;
 import com.warehouse.product.repository.ProductRepository;
 import com.warehouse.user.model.User;
 import com.warehouse.user.repository.UserRepository;
+import com.warehouse.vehicle.dto.VehicleResponse;
+import com.warehouse.vehicle.service.VehicleService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,6 +53,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.data.domain.Page;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -69,8 +74,12 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
     private final InventoryRepository inventoryRepository;
+    private final InventoryMovementRecorder movementRecorder;
     private final InvoiceRepository invoiceRepository;
+    private final WarehouseZoneCapacityService zoneCapacityService;
+    private final VehicleService vehicleService;
 
+    @Autowired
     public InboundReceiptServiceImpl(
             InboundReceiptRepository receiptRepository,
             InboundReceiptItemRepository itemRepository,
@@ -78,14 +87,34 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             ProductRepository productRepository,
             UserRepository userRepository,
             InventoryRepository inventoryRepository,
-            InvoiceRepository invoiceRepository) {
+            InventoryMovementRecorder movementRecorder,
+            InvoiceRepository invoiceRepository,
+            WarehouseZoneCapacityService zoneCapacityService,
+            VehicleService vehicleService) {
         this.receiptRepository = receiptRepository;
         this.itemRepository = itemRepository;
         this.customerRepository = customerRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.inventoryRepository = inventoryRepository;
+        this.movementRecorder = movementRecorder;
         this.invoiceRepository = invoiceRepository;
+        this.zoneCapacityService = zoneCapacityService;
+        this.vehicleService = vehicleService;
+    }
+
+    public InboundReceiptServiceImpl(InboundReceiptRepository receiptRepository, InboundReceiptItemRepository itemRepository,
+            CustomerRepository customerRepository, ProductRepository productRepository, UserRepository userRepository,
+            InventoryRepository inventoryRepository, InventoryMovementRecorder movementRecorder, InvoiceRepository invoiceRepository,
+            WarehouseZoneCapacityService zoneCapacityService) {
+        this(receiptRepository, itemRepository, customerRepository, productRepository, userRepository, inventoryRepository,
+                movementRecorder, invoiceRepository, zoneCapacityService, null);
+    }
+
+    public InboundReceiptServiceImpl(InboundReceiptRepository receiptRepository, InboundReceiptItemRepository itemRepository,
+            CustomerRepository customerRepository, ProductRepository productRepository, UserRepository userRepository,
+            InventoryRepository inventoryRepository, InventoryMovementRecorder movementRecorder, InvoiceRepository invoiceRepository) {
+        this(receiptRepository,itemRepository,customerRepository,productRepository,userRepository,inventoryRepository,movementRecorder,invoiceRepository,null,null);
     }
 
     @Override
@@ -163,7 +192,8 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         receipt.setCreatedBy(user.getId());
         receipt.setStatus(InboundStatus.SCHEDULED);
         receipt.setExpectedAt(request.expectedAt());
-        receipt.setVehiclePlate(blankToNull(request.vehiclePlate()));
+        assignVehicle(receipt, request.vehicleId(), request.vehiclePlate(), request.vehicleType());
+        receipt.setDockCode(blankToNull(request.dockCode()));
         receipt.setTimeSlot(request.timeSlot());
         receipt.setNote(blankToNull(request.note()));
         receipt.setCreatedAt(now);
@@ -173,7 +203,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         for (int i = 0; i < request.items().size(); i++) {
             InboundItemRequest itemRequest = request.items().get(i);
             Product product = products.get(i);
-            items.add(newItem(receipt.getId(), product.getId(), itemRequest.expectedQuantity()));
+            items.add(newItem(receipt.getId(), product.getId(), itemRequest.expectedQuantity(), itemRequest.note()));
         }
         itemRepository.saveAllAndFlush(items);
         return toDetail(receipt);
@@ -193,7 +223,11 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         ensureOwner(receipt, email);
         ensureStatus(receipt, InboundStatus.SCHEDULED);
         receipt.setExpectedAt(request.expectedAt());
-        receipt.setVehiclePlate(blankToNull(request.vehiclePlate()));
+        if (request.vehicleId() != null) assignVehicle(receipt, request.vehicleId(), null, null);
+        else if (request.vehiclePlate() != null) {
+            receipt.setVehicleId(null);
+            receipt.setVehiclePlate(blankToNull(request.vehiclePlate()));
+        }
         receipt.setTimeSlot(request.timeSlot());
         receipt.setNote(blankToNull(request.note()));
         receiptRepository.saveAndFlush(receipt);
@@ -216,7 +250,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
                 customer,
                 product.getVolumeM3().multiply(request.expectedQuantity()));
         InboundReceiptItem item = itemRepository.saveAndFlush(
-                newItem(id, product.getId(), request.expectedQuantity()));
+                newItem(id, product.getId(), request.expectedQuantity(), request.note()));
         return findItemView(id, item.getId());
     }
 
@@ -235,6 +269,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
                 request.expectedQuantity().subtract(item.getExpectedQuantity()));
         ensureCapacity(customer, volumeChange);
         item.setExpectedQuantity(request.expectedQuantity());
+        item.setNote(blankToNull(request.note()));
         itemRepository.saveAndFlush(item);
         return findItemView(id, itemId);
     }
@@ -336,11 +371,26 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         InboundReceipt receipt = lockReceipt(id);
         ensureStatus(receipt, InboundStatus.SCHEDULED);
         receipt.setStatus(InboundStatus.RECEIVING);
+        if (request != null && request.vehicleId() != null) assignVehicle(receipt, request.vehicleId(), null, null);
         if (request != null && request.dockCode() != null) {
             receipt.setDockCode(blankToNull(request.dockCode()));
         }
         receiptRepository.saveAndFlush(receipt);
         return toDetail(receipt);
+    }
+
+    private void assignVehicle(InboundReceipt receipt, Long vehicleId, String legacyPlate, String legacyType) {
+        if (vehicleId == null) {
+            receipt.setVehicleId(null);
+            receipt.setVehiclePlate(blankToNull(legacyPlate));
+            receipt.setVehicleType(blankToNull(legacyType));
+            return;
+        }
+        VehicleResponse vehicle = vehicleService.getActive(vehicleId);
+        receipt.setVehicleId(vehicle.id());
+        // Keep a snapshot for legacy list/report consumers while vehicle_id is the relational source.
+        receipt.setVehiclePlate(vehicle.plateNumber());
+        receipt.setVehicleType(vehicle.vehicleType());
     }
 
     @Override
@@ -356,18 +406,41 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
                     "RECEIPT_NOT_FULLY_COUNTED",
                     "Cần lưu số lượng thực nhận cho tất cả sản phẩm trước khi xác nhận");
         }
+        if (items.stream().anyMatch(item -> item.getLocationCode() == null || item.getLocationCode().isBlank())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "RECEIPT_LOCATION_REQUIRED",
+                    "Cần chọn vị trí BIN/Rack cho tất cả sản phẩm trước khi xác nhận nhập kho");
+        }
         LocalDateTime receivedAt = now();
+        Long actorId = findUser(email).getId();
         for (InboundReceiptItem item : items) {
+            if (zoneCapacityService != null) {
+                zoneCapacityService.ensureLocationActive(item.getLocationCode());
+            }
+            var beforeRow = inventoryRepository.findByCustomerIdAndProductId(receipt.getCustomerId(), item.getProductId()).orElse(null);
+            BigDecimal before = beforeRow == null ? BigDecimal.ZERO : beforeRow.getQuantity();
+            Product product = productRepository.findById(item.getProductId()).orElseThrow();
+            Long targetZoneId = zoneCapacityService == null ? null : zoneCapacityService.resolveZoneId(item.getLocationCode(), product.getPreferredZoneId());
+            if (beforeRow != null && targetZoneId != null && beforeRow.getZoneId() != null && !targetZoneId.equals(beforeRow.getZoneId()))
+                throw new BusinessException(HttpStatus.CONFLICT,"SKU_ZONE_CHANGE_REQUIRES_RELOCATION","SKU đã nằm ở zone khác; điều chuyển vị trí trước khi nhập thêm");
+            BigDecimal volumeToAdd = product.getVolumeM3().multiply(item.getActualQuantity());
+            if (beforeRow != null && beforeRow.getZoneId() == null && targetZoneId != null)
+                volumeToAdd = volumeToAdd.add(product.getVolumeM3().multiply(before));
+            if (zoneCapacityService != null) zoneCapacityService.ensureCapacity(targetZoneId, volumeToAdd);
             inventoryRepository.addReceivedQuantity(
                     receipt.getCustomerId(),
                     item.getProductId(),
                     item.getActualQuantity(),
                     item.getLocationCode(),
                     receivedAt);
+            var afterRow = inventoryRepository.findByCustomerIdAndProductId(receipt.getCustomerId(), item.getProductId()).orElseThrow();
+            BigDecimal after = afterRow.getQuantity();
+            movementRecorder.record(receipt.getCustomerId(),item.getProductId(),afterRow.getId(),"INBOUND",
+                    after.subtract(before),before,after,beforeRow==null?null:beforeRow.getLocationCode(),item.getLocationCode(),
+                    "INBOUND_RECEIPT",id,actorId,"Xác nhận nhập " + receipt.getReceiptCode());
         }
         receipt.setStatus(InboundStatus.CONFIRMED);
         receipt.setReceivedAt(receivedAt);
-        receipt.setConfirmedBy(findUser(email).getId());
+        receipt.setConfirmedBy(actorId);
         receiptRepository.saveAndFlush(receipt);
         return toDetail(receipt);
     }
@@ -487,10 +560,15 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
     }
 
     private InboundReceiptItem newItem(Long receiptId, Long productId, BigDecimal expectedQuantity) {
+        return newItem(receiptId, productId, expectedQuantity, null);
+    }
+
+    private InboundReceiptItem newItem(Long receiptId, Long productId, BigDecimal expectedQuantity, String note) {
         InboundReceiptItem item = new InboundReceiptItem();
         item.setReceiptId(receiptId);
         item.setProductId(productId);
         item.setExpectedQuantity(expectedQuantity);
+        item.setNote(blankToNull(note));
         item.setDamagedQuantity(BigDecimal.ZERO);
         return item;
     }
@@ -582,6 +660,9 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         locationCode = locationCode.toUpperCase(Locale.ROOT);
         if (!LOCATION_CODE_PATTERN.matcher(locationCode).matches()) {
             throw badRequest("locationCode phải theo dạng ZA-R04-S02-B12");
+        }
+        if (zoneCapacityService != null) {
+            zoneCapacityService.ensureLocationActive(locationCode);
         }
         return locationCode;
     }

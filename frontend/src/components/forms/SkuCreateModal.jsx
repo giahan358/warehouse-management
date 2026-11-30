@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Checkbox, Form, Input, InputNumber, Modal, Select, message } from 'antd'
+import { Button, Checkbox, Form, Input, InputNumber, Modal, Select, message, notification } from 'antd'
 import {
   AppstoreAddOutlined, CheckCircleOutlined, ColumnHeightOutlined, ControlOutlined, LockOutlined,
   ReloadOutlined, ShopOutlined, ThunderboltOutlined,
@@ -10,7 +10,8 @@ import metaApi from '../../api/metaApi'
 
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
 import PopupSection from '../common/PopupSection'
-import { skuCategoryOptions, storageZoneOptions, uomOptions } from "../../constants/internalOptions"
+import { skuCategoryOptions, uomOptions } from "../../constants/internalOptions"
+import warehouseZoneApi from '../../api/warehouseZoneApi'
 
 const required = (msg) => [{ required: true, message: msg }]
 const genSku = () => `SKU-NW-${Math.floor(1000 + Math.random() * 9000)}`
@@ -23,19 +24,19 @@ const toCbm = (text) => {
 }
 
 // Chọn Zone dạng thẻ (dùng như control của Form.Item)
-function ZoneCards({ value, onChange }) {
+function ZoneCards({ value, onChange, zones }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
-      {storageZoneOptions.map((z) => {
-        const active = value === z.value
+      {zones.map((z) => {
+        const active = value === z.id
         return (
-          <button key={z.value} type="button" onClick={() => onChange?.(z.value)}
+          <button key={z.id} type="button" onClick={() => onChange?.(z.id)}
             style={{
               textAlign: 'left', cursor: 'pointer', padding: '8px 12px', borderRadius: 8,
               border: `2px solid ${active ? '#0057c2' : '#c1c6d7'}`, background: active ? '#eff4ff' : '#fff',
             }}>
-            <div style={{ fontWeight: 600, color: active ? '#0057c2' : '#0b1c30' }}>{z.title}</div>
-            <div className="mono text-muted">{z.desc}</div>
+            <div style={{ fontWeight: 600, color: active ? '#0057c2' : '#0b1c30' }}>{z.zoneCode} · {z.name}</div>
+            <div className="mono text-muted">{z.storageCondition || `${z.capacityM3} m³`}</div>
           </button>
         )
       })}
@@ -50,18 +51,20 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
   const [tenantOptions, setTenantOptions] = useState([])
   const [categoryOptions, setCategoryOptions] = useState([])
   const [unitOptions, setUnitOptions] = useState([])
+  const [zones, setZones] = useState([])
 
   useEffect(() => {
     if (!open) return
     form.setFieldsValue({ sku: genSku() })
     
-    Promise.all([customerApi.getAll({ page: 0, size: 100 }), metaApi.getOptions()])
-      .then(([customers, options]) => {
+    Promise.all([customerApi.getAll({ page: 0, size: 100 }), metaApi.getOptions(), warehouseZoneApi.getZones({ activeOnly: true })])
+      .then(([customers, options, zoneRows]) => {
         setTenantOptions(customers.map((customer) => ({ value: customer.id, label: `${customer.name} (${customer.code})` })))
         const categoryLabels = new Map(skuCategoryOptions.map((option) => [option.value, option.label]))
         setCategoryOptions((options?.categories ?? []).map((value) => ({ value, label: categoryLabels.get(value) ?? value })))
         const unitLabels = new Map(uomOptions.map((option) => [option.value, option.label]))
         setUnitOptions((options?.units ?? []).map((value) => ({ value, label: unitLabels.get(value) ?? value })))
+        setZones(zoneRows)
       })
       .catch((error) => message.error(error?.response?.data?.message ?? error.message ?? 'Không tải được danh mục chủ hàng và sản phẩm'))
   }, [open, form])
@@ -83,7 +86,17 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
       onCreated?.(row)
       onClose()
     } catch (e) {
-      message.error(e?.response?.data?.message ?? 'Không thể đăng ký SKU, vui lòng thử lại.')
+      const apiError = e?.response?.data?.error ?? e?.response?.data
+      const details = Array.isArray(apiError?.details)
+        ? apiError.details.map((detail) => [detail.field, detail.message].filter(Boolean).join(': ')).filter(Boolean).join(' · ')
+        : ''
+      const reason = details || apiError?.message || e?.message || 'Không có thông tin chi tiết từ máy chủ.'
+      const translatedReason = reason === 'An unexpected error occurred'
+        ? 'Máy chủ gặp lỗi nội bộ và không trả về nguyên nhân cụ thể. Hãy kiểm tra log Backend tại thời điểm đăng ký.'
+        : reason === 'Request validation failed'
+          ? 'Một hoặc nhiều giá trị không hợp lệ. Hãy kiểm tra lại các trường đã nhập.'
+          : reason
+      notification.error({ message: 'Không thể đăng ký SKU', description: translatedReason })
     } finally {
       setSubmitting(false)
     }
@@ -93,10 +106,9 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
     <Modal open={open} onCancel={onClose} width={860} centered afterClose={() => form.resetFields()}
       styles={{ ...modalStyles, body: { ...modalStyles.body, maxHeight: '68vh', overflowY: 'auto', background: '#f8f9ff' } }}
       title={<PopupHeader icon={<AppstoreAddOutlined />} title="Khai Báo Mặt Hàng SKU Mới (Product Master Data)" tag="Admin Master • UC06"
-        subtitle="Thiết lập danh mục sản phẩm, quy cách đóng gói, điều kiện bảo quản nhiệt độ và gán quyền sở hữu Tenant B2B." />}
+        subtitle="Thiết lập danh mục sản phẩm, quy cách đóng gói và điều kiện bảo quản cho đúng chủ hàng." />}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span className="mono text-muted"><LockOutlined /> Áp dụng quy tắc UC07: Dữ liệu Master SKU gán cứng phân vùng Tenant Isolation.</span>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button onClick={onClose}>Hủy Bỏ</Button>
             <Button type="primary" icon={<CheckCircleOutlined />} loading={submitting} onClick={handleSubmit}>Lưu & Đăng Ký SKU</Button>
@@ -104,8 +116,8 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
         </div>
       }>
       <Form form={form} layout="vertical"
-        initialValues={{ uom: 'Chai', zone: 'A', trackExpiry: true, warnDays: 60, fragile: false }}>
-        <PopupSection icon={<ShopOutlined />} title="1. THÔNG TIN CƠ BẢN & CHỦ HÀNG (TENANT OWNER)">
+        initialValues={{ uom: 'Chai', trackExpiry: false, expiryWarningDays: 60, fragile: false, unitsPerPallet: 48 }}>
+        <PopupSection icon={<ShopOutlined />} title="1. THÔNG TIN CƠ BẢN & CHỦ HÀNG">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>
             <Form.Item name="tenantId" label="Chủ Hàng / Doanh Nghiệp B2B" rules={required('Chọn chủ hàng')}>
               <Select placeholder="Chọn doanh nghiệp B2B" options={tenantOptions} />
@@ -120,9 +132,6 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
                 </Form.Item>
                 <Button icon={<ReloadOutlined />} onClick={() => form.setFieldsValue({ sku: genSku() })}>Tự sinh</Button>
               </div>
-            </Form.Item>
-            <Form.Item name="barcode" label="Mã Vạch Barcode / GTIN (EAN-13)" rules={[...required('Nhập barcode'), { pattern: /^\d{13}$/, message: 'EAN-13 gồm 13 chữ số' }]}>
-              <Input className="mono" placeholder="8935029104825" maxLength={13} />
             </Form.Item>
           </div>
           <Form.Item name="name" label="Tên Sản Phẩm / Danh Pháp Hàng Hóa" rules={required('Nhập tên sản phẩm')} style={{ marginBottom: 0 }}>
@@ -147,8 +156,11 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>
-            <Form.Item name="palletFactor" label="Tiêu Chuẩn Xếp Pallet (Ti/Hi Pallet Factor)" style={{ marginBottom: 0 }}>
-              <Input className="mono" placeholder="48 kiện / Pallet tiêu chuẩn 1.2m" />
+            <Form.Item name="unitsPerPallet" label="Số đơn vị / pallet" rules={[{ type: 'number', min: 1, message: 'Phải lớn hơn 0' }]}>
+              <InputNumber min={1} precision={0} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="palletTiers" label="Số tầng pallet" rules={[{ type: 'number', min: 1, message: 'Phải lớn hơn 0' }]}>
+              <InputNumber min={1} precision={0} style={{ width: '100%' }} />
             </Form.Item>
             <Form.Item name="masterCarton" label="Hình Thức Đóng Gói Ngoài (Master Carton)" style={{ marginBottom: 0 }}>
               <Input placeholder="Thùng carton 5 lớp dán keo niêm phong QR" />
@@ -157,8 +169,8 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
         </PopupSection>
 
         <PopupSection icon={<ThunderboltOutlined />} title="3. ĐIỀU KIỆN BẢO QUẢN & PHÂN VÙNG LƯU TRỮ (ZONE ALLOCATION)">
-          <Form.Item name="zone" label="Phân vùng kho tương thích (Target Storage Zone)" rules={required('Chọn phân vùng')}>
-            <ZoneCards />
+          <Form.Item name="preferredZoneId" label="Zone lưu kho phù hợp">
+            <ZoneCards zones={zones} />
           </Form.Item>
           <div style={{ background: '#eff4ff', borderRadius: 8, padding: 12 }}>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>Kiểm soát hạn sử dụng (FEFO/FIFO Batch)</div>
@@ -168,7 +180,7 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
               </Form.Item>
               <span>
                 Cảnh báo Cận Date trước{' '}
-                <Form.Item name="warnDays" noStyle>
+                <Form.Item name="expiryWarningDays" noStyle>
                   <InputNumber min={1} max={365} precision={0} disabled={!trackExpiry} style={{ width: 80 }} />
                 </Form.Item>{' '}ngày
               </span>

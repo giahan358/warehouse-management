@@ -23,8 +23,16 @@ const normalizeCustomer = (customer) => ({
 export const getAll = async (params) => (await unwrapPage(await axiosClient.get('/customers', { params }))).items.map(normalizeCustomer)
 
 export const getDetail = async (id) => {
-  
   const customer = normalizeCustomer(unwrapApi(await axiosClient.get(`/customers/${id}`)))
+  const [contracts, contacts, invoicePage, stockPage] = await Promise.all([
+    axiosClient.get(`/customers/${id}/contracts`).then((r) => unwrapApi(r) ?? []).catch(() => []),
+    axiosClient.get(`/customers/${id}/authorized-contacts`).then((r) => unwrapApi(r) ?? []).catch(() => []),
+    axiosClient.get('/invoices', { params: { customerId: id, page: 0, size: 50 } }).then(unwrapPage).catch(() => ({ items: [] })),
+    axiosClient.get('/inventory', { params: { customerId: id, page: 0, size: 100 } }).then(unwrapPage).catch(() => ({ items: [] })),
+  ])
+  const current = contracts.find((row) => (row.status ?? row.STATUS) === 'ACTIVE') ?? contracts[0]
+  const invoiceRows = invoicePage.items ?? []
+  const stockRows = stockPage.items ?? []
   return {
     ...customer,
     capacity: {
@@ -33,8 +41,13 @@ export const getDetail = async (id) => {
       reserved: toNumber(customer.reservedInboundM3),
       free: toNumber(customer.remainingM3),
     },
-    contract: { code: '—', type: customer.plan, signedAt: null, expiresAt: null, unitPrice: null, cycle: '—' },
-    authorized: [], invoices: [], shelves: [],
+    contract: current ? { code: current.contract_code ?? current.contractCode, type: current.service_package ?? current.servicePackage ?? customer.plan,
+      signedAt: current.signed_at ?? current.signedAt, expiresAt: current.end_date ?? current.endDate,
+      unitPrice: current.unitPrice ?? null, cycle: 'Theo tháng' } : { code: '—', type: customer.plan, signedAt: null, expiresAt: null, unitPrice: null, cycle: '—' },
+    contracts,
+    authorized: contacts.filter((row) => (row.status ?? row.STATUS) === 'ACTIVE').map((row) => ({ id: row.id, name: row.full_name ?? row.fullName, title: row.title ?? 'Liên hệ được ủy quyền', phone: row.phone, right: row.permission_type ?? row.permissionType, primary: false })),
+    invoices: invoiceRows.map((row) => ({ id: row.invoiceCode ?? row.invoice_code ?? row.id, label: row.description ?? 'Phí dịch vụ kho', amount: toNumber(row.totalAmount ?? row.total_amount), paidAt: row.status === 'PAID' ? row.createdAt ?? row.created_at : null, method: row.status === 'PAID' ? 'Đã thanh toán' : null })),
+    shelves: stockRows.map((row) => ({ range: row.locationCode ?? row.location_code ?? 'Chưa xếp vị trí', zone: row.zone ?? '—', floors: '—', desc: row.productName ?? row.product_name ?? row.sku ?? '', m3: 0, pallets: 0 })),
   }
 }
 
@@ -47,7 +60,7 @@ export const create = async (payload) => {
     userId: linkedAccount.id,
     businessName: payload.name,
     phone: payload.phone,
-    address: payload.address ?? payload.hub ?? '—',
+    address: payload.address,
     taxCode: payload.taxCode,
     legalRepresentative: payload.representative,
     billingEmail: payload.email,
@@ -66,6 +79,25 @@ export const setAccountStatus = async (customer, status) => {
   }))
 }
 
-export const renewContract = (id, months) => Promise.reject(new Error('Backend hiện chưa có API gia hạn hợp đồng.'))
+export const renewContract = async (id, months = 12) => {
+  const contracts = unwrapApi(await axiosClient.get(`/customers/${id}/contracts`)) ?? []
+  let current = contracts.find((row) => (row.status ?? row.STATUS) === 'ACTIVE') ?? contracts[0]
+  if (!current) {
+    const customer = normalizeCustomer(unwrapApi(await axiosClient.get(`/customers/${id}`)))
+    const start = new Date()
+    const end = new Date(start)
+    end.setMonth(end.getMonth() + months)
+    return unwrapApi(await axiosClient.post(`/customers/${id}/contracts`, {
+      servicePackage: customer.plan, capacityM3: customer.capacity,
+      startDate: start.toISOString().slice(0, 10),
+      endDate: end.toISOString().slice(0, 10),
+    }))
+  }
+  return unwrapApi(await axiosClient.post(`/customers/${id}/contracts/${current.id}/renew`, { months }))
+}
 
-export default { getAll, getDetail, create, update, setAccountStatus, renewContract }
+export const createAuthorizedContact = async (customerId, payload) => unwrapApi(await axiosClient.post(`/customers/${customerId}/authorized-contacts`, payload))
+export const updateAuthorizedContact = async (customerId, contactId, payload) => unwrapApi(await axiosClient.put(`/customers/${customerId}/authorized-contacts/${contactId}`, payload))
+export const setAuthorizedContactStatus = async (customerId, contactId, status) => unwrapApi(await axiosClient.patch(`/customers/${customerId}/authorized-contacts/${contactId}/status`, { status }))
+
+export default { getAll, getDetail, create, update, setAccountStatus, renewContract, createAuthorizedContact, updateAuthorizedContact, setAuthorizedContactStatus }

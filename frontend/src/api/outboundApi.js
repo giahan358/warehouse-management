@@ -2,11 +2,10 @@ import axiosClient from './internalClient'
 
 
 import { unwrapApi, unwrapPage, toNumber } from './apiResponse'
+import { enumLabel } from '../utils/enumLabels'
 
 const normalizeStatus = (status) => status === 'PREPARING' ? 'PICKING' : status
-const displayCarrier = (carrier) => carrier === 'VIETTEL_POST' ? 'Viettel Post'
-  : carrier === 'SELF_PICKUP' ? 'Nhận tại kho'
-    : carrier === 'GHN' ? 'GHN' : '—'
+const displayCarrier = (carrier) => enumLabel(carrier)
 const normalizeOrder = (order) => ({
   ...order,
   id: order.orderCode ?? String(order.id ?? ''),
@@ -25,7 +24,6 @@ const normalizeOrder = (order) => ({
   codConfirmed: order.codStatus === 'CONFIRMED',
   createdAt: order.createdAt ? new Date(order.createdAt).toLocaleString('vi-VN') : '—',
   itemsLabel: `${order.itemCount ?? 0} mặt hàng (${toNumber(order.totalQuantity)} món)`,
-  speed: 'STANDARD',
   carrierTone: order.carrier === 'SELF_PICKUP' ? 'gray' : 'primary',
 })
 

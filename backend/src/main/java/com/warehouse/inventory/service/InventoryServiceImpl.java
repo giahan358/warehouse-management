@@ -23,6 +23,7 @@ import com.warehouse.user.model.User;
 import com.warehouse.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import org.springframework.data.domain.Page;
@@ -31,27 +32,41 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class InventoryServiceImpl implements InventoryService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final int MAX_PAGE_SIZE = 100;
-    private static final Pattern LOCATION_CODE_PATTERN = Pattern.compile("^Z[A-Z]-[A-Z0-9]+(?:-[A-Z0-9]+)*$");
+    private static final Pattern LOCATION_CODE_PATTERN = Pattern.compile("^Z[A-Z0-9]+(?:-[A-Z0-9]+)*$");
 
     private final InventoryRepository inventoryRepository;
     private final CustomerRepository customerRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+    private final InventoryMovementRecorder movementRecorder;
+    private final JdbcTemplate jdbc;
 
+    @Autowired
     public InventoryServiceImpl(
             InventoryRepository inventoryRepository,
             CustomerRepository customerRepository,
             ProductRepository productRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            InventoryMovementRecorder movementRecorder,
+            JdbcTemplate jdbc) {
         this.inventoryRepository = inventoryRepository;
         this.customerRepository = customerRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
+        this.movementRecorder = movementRecorder;
+        this.jdbc = jdbc;
+    }
+
+    public InventoryServiceImpl(InventoryRepository inventoryRepository, CustomerRepository customerRepository,
+            ProductRepository productRepository, UserRepository userRepository) {
+        this(inventoryRepository, customerRepository, productRepository, userRepository, null, null);
     }
 
     @Override
@@ -135,6 +150,12 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional
     public InventoryResponse updateLocation(Long inventoryId, UpdateInventoryLocationRequest request) {
+        return updateLocation(inventoryId, request, null);
+    }
+
+    @Override
+    @Transactional
+    public InventoryResponse updateLocation(Long inventoryId, UpdateInventoryLocationRequest request, String actorEmail) {
         Inventory inventory = inventoryRepository.findById(inventoryId)
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND, "INVENTORY_NOT_FOUND", "Không tìm thấy bản ghi tồn kho " + inventoryId));
@@ -145,9 +166,45 @@ public class InventoryServiceImpl implements InventoryService {
                     "VALIDATION_ERROR",
                     "locationCode phải theo dạng ZA-R04-S02-B12");
         }
+        Long oldZoneId = inventory.getZoneId();
+        String oldLocation = inventory.getLocationCode();
+        Long newZoneId = request.zoneId();
+        if (newZoneId == null) {
+            String zoneCode = locationCode.substring(1).split("-", 2)[0];
+            var matchingZones = jdbc.queryForList("SELECT id FROM warehouse_zones WHERE zone_code=?", zoneCode);
+            if (matchingZones.isEmpty()) throw new BusinessException(HttpStatus.CONFLICT, "ZONE_NOT_FOUND", "Hãy chọn zone đã được cấu hình trước khi đổi vị trí");
+            newZoneId = ((Number) matchingZones.get(0).get("id")).longValue();
+        }
+        if (newZoneId != null) {
+            var zones = jdbc.queryForList("SELECT id,zone_code,status,capacity_m3 FROM warehouse_zones WHERE id=? FOR UPDATE", newZoneId);
+            if (zones.isEmpty()) throw new BusinessException(HttpStatus.NOT_FOUND, "ZONE_NOT_FOUND", "Không tìm thấy zone đích");
+            var zone = zones.get(0);
+            if (!locationCode.substring(1, 2).equals(zone.get("zone_code")))
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "ZONE_LOCATION_MISMATCH", "Mã zone trong vị trí phải trùng với zone đã chọn");
+            if (!"ACTIVE".equals(zone.get("status"))) throw new BusinessException(HttpStatus.CONFLICT, "ZONE_INACTIVE", "Zone đích không hoạt động");
+            Integer locationCount = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM warehouse_locations
+                    WHERE location_code=? AND zone_id=? AND status='ACTIVE'
+                    """, Integer.class, locationCode, newZoneId);
+            if (locationCount == null || locationCount == 0)
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "WAREHOUSE_LOCATION_UNAVAILABLE",
+                        "Vị trí BIN/Rack không tồn tại hoặc đã ngừng sử dụng");
+            BigDecimal addVolume = jdbc.queryForObject("SELECT quantity*COALESCE(volume_m3,0) FROM inventory JOIN products ON products.id=inventory.product_id WHERE inventory.id=?", BigDecimal.class, inventoryId);
+            BigDecimal used = jdbc.queryForObject("SELECT COALESCE(SUM(i.quantity*p.volume_m3),0) FROM inventory i JOIN products p ON p.id=i.product_id WHERE i.zone_id=?", BigDecimal.class, newZoneId);
+            if (!newZoneId.equals(oldZoneId) && used.add(addVolume == null ? BigDecimal.ZERO : addVolume).compareTo((BigDecimal) zone.get("capacity_m3")) > 0)
+                throw new BusinessException(HttpStatus.CONFLICT, "ZONE_CAPACITY_EXCEEDED", "Zone đích không đủ sức chứa");
+            inventory.setZoneId(newZoneId);
+        }
         inventory.setLocationCode(locationCode);
         inventory.setUpdatedAt(LocalDateTime.now(BUSINESS_ZONE));
         inventoryRepository.save(inventory);
+        if (!java.util.Objects.equals(oldZoneId, inventory.getZoneId()) || !java.util.Objects.equals(oldLocation, locationCode)) {
+            BigDecimal quantity = inventory.getQuantity();
+            Long actorId = actorEmail == null ? null : userRepository.findByEmailIgnoreCase(actorEmail).map(User::getId).orElse(null);
+            movementRecorder.record(inventory.getCustomerId(), inventory.getProductId(), inventory.getId(), "RELOCATE",
+                    BigDecimal.ZERO, quantity, quantity, oldLocation, locationCode, "INVENTORY", inventoryId, actorId,
+                    request.reason());
+        }
         return inventoryRepository.findInventoryViewById(inventoryId)
                 .map(InventoryResponse::from)
                 .orElseThrow(() -> new BusinessException(

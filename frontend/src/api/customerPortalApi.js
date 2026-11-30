@@ -301,7 +301,7 @@ export const customerApi = {
 
   products: {
     getList: async (params = {}) => USE_MOCK
-      ? mockResolve(makeCustomerMockPage(filterCustomerMockRows(customerPortalMock.products, params, ['sku', 'name', 'barcode']), params))
+      ? mockResolve(makeCustomerMockPage(filterCustomerMockRows(customerPortalMock.products, params, ['sku', 'name']), params))
       : getPage(await axiosClient.get('/products', { params })),
     getById: async (id) => USE_MOCK ? mockResolve(getMockProduct(id)) : unwrap(await axiosClient.get(`/products/${id}`)),
     create: async (payload) => {
@@ -353,7 +353,21 @@ export const customerApi = {
   },
 
   profile: {
-    get: async () => USE_MOCK ? mockResolve(customerPortalMock.profile) : unwrap(await axiosClient.get('/customers/me')),
+    get: async () => {
+      if (USE_MOCK) return mockResolve(customerPortalMock.profile)
+      try {
+        return unwrap(await axiosClient.get('/customers/me'))
+      } catch (error) {
+        const code = error?.response?.data?.error?.code ?? error?.response?.data?.code
+        if (error?.response?.status === 404 && code === 'CUSTOMER_PROFILE_NOT_FOUND') return null
+        throw error
+      }
+    },
+    create: async (payload) => {
+      if (!USE_MOCK) return unwrap(await axiosClient.post('/customers/me', payload))
+      Object.assign(customerPortalMock.profile, payload, { servicePackage: 'PRO', capacityM3: 250 })
+      return mockResolve(customerPortalMock.profile)
+    },
     update: async (payload) => {
       if (!USE_MOCK) return unwrap(await axiosClient.put('/customers/me', payload))
       Object.assign(customerPortalMock.profile, payload)

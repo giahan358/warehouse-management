@@ -8,6 +8,7 @@ import userApi from '../../api/userApi'
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
 import { ROLES } from '../../constants/roles'
 import metaApi from '../../api/metaApi'
+import { enumLabel } from '../../utils/enumLabels'
 
 const required = (msg) => [{ required: true, message: msg }]
 const passwordRules = [...required('Nhập mật khẩu'), { min: 8, max: 72, message: 'Mật khẩu phải từ 8 đến 72 ký tự' }]
@@ -15,8 +16,8 @@ const internalEmailRules = [...required('Nhập email công vụ'), { type: 'ema
   { pattern: /@logistorage\.vn$/i, message: 'Phải dùng email @logistorage.vn' }]
 
 const ROLE_CARDS = [
-  { value: ROLES.CUSTOMER, icon: <ShopOutlined />, title: 'Khách hàng', code: 'ROLE_CUSTOMER', desc: 'Doanh nghiệp gửi hàng B2B', color: '#0057c2' },
-  { value: ROLES.STAFF, icon: <TeamOutlined />, title: 'Nhân viên kho', code: 'ROLE_STAFF', desc: 'Vận hành kho, soạn hàng', color: '#466082' },
+  { value: ROLES.CUSTOMER, icon: <ShopOutlined />, title: 'Khách hàng', desc: 'Doanh nghiệp gửi hàng B2B', color: '#0057c2' },
+  { value: ROLES.STAFF, icon: <TeamOutlined />, title: 'Nhân viên kho', desc: 'Vận hành kho, soạn hàng', color: '#466082' },
 ]
 
 function RoleCards({ value, onChange }) {
@@ -33,7 +34,6 @@ function RoleCards({ value, onChange }) {
             <div style={{ color: r.color, fontSize: 18 }}>{r.icon}</div>
             {active && <span style={{ position: 'absolute', top: 12, right: 12, width: 8, height: 8, borderRadius: '50%', background: '#0057c2' }} />}
             <div style={{ fontWeight: 600 }}>{r.title}</div>
-            <div className="mono" style={{ fontSize: 11, color: r.color }}>{r.code}</div>
             <div className="text-muted">{r.desc}</div>
           </button>
         )
@@ -63,7 +63,7 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
     if (!open) return
     setLoadingServicePackages(true)
     metaApi.getOptions()
-      .then((options) => setServicePackageOptions((options?.servicePackages ?? []).map((value) => ({ value, label: value }))))
+      .then((options) => setServicePackageOptions((options?.servicePackages ?? []).map((value) => ({ value, label: enumLabel(value) }))))
       .catch(() => setServicePackageOptions([]))
       .finally(() => setLoadingServicePackages(false))
   }, [open])
@@ -115,7 +115,7 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
 
         {role === ROLES.CUSTOMER ? (
           <>
-          <Band icon={<BankOutlined />} title="Hồ sơ Khách hàng Doanh Nghiệp (B2B Tenant Profile)" badge="POST /api/v1/customers" />
+          <Band icon={<BankOutlined />} title="Hồ sơ khách hàng doanh nghiệp" badge="POST /api/v1/customers" />
             <div style={grid('1fr 1fr')}>
               <Form.Item name="email" label="Email đăng nhập" rules={[...required('Nhập email'), { type: 'email', message: 'Email không hợp lệ' }]}>
                 <Input placeholder="corp.lead@company.vn" />
@@ -157,7 +157,7 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
           </>
         ) : (
           <>
-            <Band icon={<IdcardOutlined />} title="Thông tin nhân sự nội bộ (Internal Staff Profile)" badge="ROLE_STAFF" />
+            <Band icon={<IdcardOutlined />} title="Thông tin nhân sự nội bộ" badge="Nhân viên kho" />
             <div style={grid('1fr 1fr')}>
               <Form.Item name="fullName" label="Họ và tên nhân sự" rules={required('Nhập họ tên')}>
                 <Input placeholder="Nguyễn Văn A" />

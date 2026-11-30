@@ -50,7 +50,6 @@ export const normalizeReceiptDetail = (receipt) => ({
     actual: item.actualQuantity == null ? null : toNumber(item.actualQuantity),
     damaged: toNumber(item.damagedQuantity),
     bin: item.locationCode ?? '—',
-    barcode: item.barcode,
     note: item.note ?? '',
     appearance: 'OK',
     thumb: '#e5eeff',
@@ -90,13 +89,15 @@ export const getAsnDetail = async (id) => {
   return normalizeReceiptDetail(unwrapApi(await axiosClient.get(`/inbound-receipts/${id}`)))
 }
 
-export const startReceipt = async (id, dockCode) => unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/start`, dockCode ? { dockCode } : {}))
+export const startReceipt = async (id, dockCode, vehicleId) => unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/start`, {
+  ...(dockCode ? { dockCode } : {}),
+  ...(vehicleId ? { vehicleId } : {}),
+}))
 
 export const updateActualQuantity = async (id, itemId, payload) => unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/items/${itemId}/actual-quantity`, payload))
 
 export const saveCounting = async (id, payload) => unwrapApi(await axiosClient.put(`/inbound-receipts/${id}/counting`, payload))
 
-export const scanReceipt = async (id, barcode, quantity = 1) => unwrapApi(await axiosClient.post(`/inbound-receipts/${id}/scan`, { barcode, quantity }))
 
 export const confirmReceipt = async (id) => unwrapApi(await axiosClient.patch(`/inbound-receipts/${id}/confirm`))
 
@@ -114,6 +115,6 @@ export const saveDraft = async (id, payload) => {
 
 export default {
   getAll, getSchedule, getStatusCounts, createReceipt, getReceiptById, getAsnDetail,
-  startReceipt, updateActualQuantity, saveCounting, scanReceipt, confirmReceipt,
+  startReceipt, updateActualQuantity, saveCounting, confirmReceipt,
   cancelReceipt, getDiscrepancyReport, saveDraft,
 }

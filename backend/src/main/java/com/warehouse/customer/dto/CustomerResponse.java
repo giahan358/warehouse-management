@@ -42,7 +42,7 @@ public record CustomerResponse(
         BigDecimal percent = capacity.signum() == 0
                 ? BigDecimal.ZERO
                 : used.multiply(BigDecimal.valueOf(100))
-                        .divide(capacity, 1, java.math.RoundingMode.HALF_UP);
+                        .divide(capacity, 2, java.math.RoundingMode.HALF_UP);
 
         return new CustomerResponse(
                 customer.getId(),

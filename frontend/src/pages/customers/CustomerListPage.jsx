@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Input, Select, Table, Tag, Tooltip, Space, message } from 'antd'
 import {
-   SearchOutlined, ReloadOutlined, EyeOutlined, LockOutlined, UnlockOutlined,
-   PhoneOutlined,
+   SearchOutlined, ReloadOutlined, EyeOutlined, LockOutlined,
+   PhoneOutlined, UserAddOutlined,
 } from '@ant-design/icons'
 import customerApi from '../../api/customerApi'
 import PageHeader from '../../components/common/PageHeader'
@@ -12,6 +12,7 @@ import ConfirmModal from '../../components/common/ConfirmModal'
 import CustomerDetailDrawer from '../../components/forms/CustomerDetailDrawer'
 import CustomerCreateModal from '../../components/forms/CustomerCreateModal'
 import { formatNumber } from '../../utils/formatCurrency'
+import { enumLabel } from '../../utils/enumLabels'
 
 const PLAN_STYLE = {
   ENTERPRISE: { background: '#dce9ff', color: '#0057c2' },
@@ -32,7 +33,6 @@ export default function CustomerListPage() {
   const [plan, setPlan] = useState('all')
   const [feeStatus, setFeeStatus] = useState('all')
   const [accountStatus, setAccountStatus] = useState('all')
-  const [lockTarget, setLockTarget] = useState(null)
   const [detail, setDetail] = useState({ open: false, customer: null })
   const [createOpen, setCreateOpen] = useState(false)
   const [renewTarget, setRenewTarget] = useState(null)
@@ -43,18 +43,6 @@ export default function CustomerListPage() {
       .catch((error) => message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không tải được danh sách khách hàng'))
       .finally(() => setLoading(false))
   }, [])
-
-  const toggleLock = async () => {
-    if (!lockTarget) return
-    const status = lockTarget.account === 'LOCKED' ? 'ACTIVE' : 'LOCKED'
-    try {
-      await customerApi.setAccountStatus(lockTarget, status)
-      setRows((rs) => rs.map((r) => r.id === lockTarget.id ? { ...r, account: status } : r))
-      message.success(`Đã ${status === 'LOCKED' ? 'khóa' : 'mở khóa'} tài khoản ${lockTarget.code}`)
-    } catch (error) {
-      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không cập nhật được trạng thái tài khoản')
-    } finally { setLockTarget(null) }
-  }
 
   const renewContract = async () => {
     try {
@@ -78,7 +66,7 @@ export default function CustomerListPage() {
       title: 'TÊN DOANH NGHIỆP / ĐỐI TÁC', dataIndex: 'name', width: 340,
       render: (v, r) => (
         <div>
-          <b>{v}</b> <span className="chip" style={PLAN_STYLE[r.plan]}>{r.plan}</span>
+          <b>{v}</b> <span className="chip" style={PLAN_STYLE[r.plan]}>{enumLabel(r.plan)}</span>
           <div className="text-muted">MST: {r.tax} • {r.location}</div>
         </div>
       ),
@@ -106,8 +94,8 @@ export default function CustomerListPage() {
     {
       title: 'TÀI KHOẢN', align: 'center', dataIndex: 'account',
       render: (v) => v === 'LOCKED'
-        ? <Tag color="#ba1a1a" icon={<LockOutlined />}>LOCKED</Tag>
-        : <Tag color="success">ACTIVE</Tag>,
+        ? <Tag color="#ba1a1a" icon={<LockOutlined />}>Đã khóa</Tag>
+        : <Tag color="success">Đang hoạt động</Tag>,
     },
     {
       title: 'THAO TÁC', align: 'center',
@@ -115,10 +103,6 @@ export default function CustomerListPage() {
         <Space>
           <Button size="small" onClick={() => setRecordTarget({path:'/customers/'+r.id,kind:'customer',edit:true,title:'Sửa hồ sơ khách hàng'})}>Sửa hồ sơ</Button>
           <Tooltip title="Xem chi tiết"><Button type="text" onClick={() => setDetail({ open: true, customer: r })} icon={<EyeOutlined style={{ color: '#0057c2' }} />} /></Tooltip>
-          <Tooltip title={r.account === 'LOCKED' ? 'Mở khóa' : 'Khóa tài khoản'}>
-            <Button type="text" onClick={() => setLockTarget(r)}
-              icon={r.account === 'LOCKED' ? <UnlockOutlined style={{ color: '#006767' }} /> : <LockOutlined style={{ color: '#ba1a1a' }} />} />
-          </Tooltip>
         </Space>
       ),
     },
@@ -131,15 +115,16 @@ export default function CustomerListPage() {
         eyebrow="PORTAL QUẢN TRỊ / B2B PARTNERS"
         title="Quản lý Khách hàng Doanh nghiệp"
         subtitle="Theo dõi hợp đồng kho, hạn mức dung lượng m³, công nợ lưu kho và trạng thái vận hành theo thời gian thực."
+        extra={<Button type="primary" icon={<UserAddOutlined />} onClick={() => setCreateOpen(true)}>Tạo hồ sơ khách hàng</Button>}
       />
 
       <div className="card-flat" style={{ marginBottom: 16 }}>
         <Space wrap style={{ width: '100%' }}>
           <Input style={{ width: 360 }} prefix={<SearchOutlined />} placeholder="Tìm theo Mã KH (CUST-...), tên công ty, số điện thoại..."
             value={keyword} onChange={(e) => setKeyword(e.target.value)} allowClear />
-          <Select style={{ width: 170 }} value={plan} onChange={setPlan} options={[{ value: 'all', label: 'Gói dịch vụ: Tất cả' }, { value: 'ENTERPRISE', label: 'Enterprise' }, { value: 'PRO', label: 'Pro' }, { value: 'STANDARD', label: 'Standard' }]} />
+          <Select style={{ width: 170 }} value={plan} onChange={setPlan} options={[{ value: 'all', label: 'Gói dịch vụ: Tất cả' }, { value: 'ENTERPRISE', label: enumLabel('ENTERPRISE') }, { value: 'PRO', label: enumLabel('PRO') }, { value: 'STANDARD', label: enumLabel('STANDARD') }]} />
           <Select style={{ width: 170 }} value={feeStatus} onChange={setFeeStatus} options={[{ value: 'all', label: 'Tình trạng phí: Tất cả' }, { value: 'PAID', label: 'Đã thanh toán' }, { value: 'DEBT', label: 'Nợ phí' }]} />
-          <Select style={{ width: 170 }} value={accountStatus} onChange={setAccountStatus} options={[{ value: 'all', label: 'Trạng thái: Tất cả' }, { value: 'ACTIVE', label: 'Active' }, { value: 'LOCKED', label: 'Locked' }]} />
+          <Select style={{ width: 170 }} value={accountStatus} onChange={setAccountStatus} options={[{ value: 'all', label: 'Trạng thái: Tất cả' }, { value: 'ACTIVE', label: enumLabel('ACTIVE') }, { value: 'LOCKED', label: enumLabel('LOCKED') }]} />
           <Button icon={<ReloadOutlined />} onClick={() => { setKeyword(''); setPlan('all'); setFeeStatus('all'); setAccountStatus('all') }}>Đặt lại</Button>
         </Space>
         <div className="text-muted" style={{ textAlign: 'right' }}>Hiển thị {filtered.length} trên {rows.length} đối tác</div>
@@ -149,11 +134,6 @@ export default function CustomerListPage() {
         rowClassName={(r) => (r.account === 'LOCKED' ? 'row-danger' : '')}
         scroll={{ x: 1100 }}
         pagination={{ total: filtered.length, pageSize: 20, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], showTotal: (t) => `Tổng cộng ${t} khách hàng` }} />
-
-      <ConfirmModal open={!!lockTarget} danger={lockTarget?.account !== 'LOCKED'}
-        title={lockTarget?.account === 'LOCKED' ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
-        content={`Bạn có chắc muốn ${lockTarget?.account === 'LOCKED' ? 'mở khóa' : 'khóa'} tài khoản ${lockTarget?.name}?`}
-        onOk={toggleLock} onCancel={() => setLockTarget(null)} />
 
       <CustomerDetailDrawer open={detail.open} customer={detail.customer}
         onClose={() => setDetail((d) => ({ ...d, open: false }))}

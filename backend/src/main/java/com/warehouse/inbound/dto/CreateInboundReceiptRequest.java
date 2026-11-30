@@ -14,5 +14,12 @@ public record CreateInboundReceiptRequest(
         @Size(max = 20) String vehiclePlate,
         InboundTimeSlot timeSlot,
         @Size(max = 5000) String note,
-        @NotEmpty List<@Valid InboundItemRequest> items) {
+        @NotEmpty List<@Valid InboundItemRequest> items,
+        @Size(max = 20) String dockCode,
+        @Size(max = 40) String vehicleType,
+        Long vehicleId) {
+    public CreateInboundReceiptRequest(Long customerId, LocalDateTime expectedAt, String vehiclePlate,
+            InboundTimeSlot timeSlot, String note, List<InboundItemRequest> items) {
+        this(customerId, expectedAt, vehiclePlate, timeSlot, note, items, null, null, null);
+    }
 }

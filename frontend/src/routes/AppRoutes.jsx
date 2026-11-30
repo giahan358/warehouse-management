@@ -20,6 +20,7 @@ import StaffOutboundPage from '../pages/outbound/StaffOutboundPage'
 import InvoiceListPage from '../pages/invoices/InvoiceListPage'
 import UserListPage from '../pages/users/UserListPage'
 import EmailHistoryPage from '../pages/emails/EmailHistoryPage'
+import VehicleListPage from '../pages/vehicles/VehicleListPage'
 
 // Trang chủ theo vai trò
 function Home() {
@@ -45,10 +46,11 @@ export default function AppRoutes() {
             <Route path="customers" element={<CustomerListPage />} />
             <Route path="invoices" element={<InvoiceListPage />} />
             <Route path="users" element={<UserListPage />} />
-            <Route path="emails" element={<EmailHistoryPage />} />
+            <Route path="vehicles" element={<VehicleListPage />} />
           </Route>
 
           <Route element={<RoleRoute allow={[ROLES.ADMIN, ROLES.STAFF]} />}>
+            <Route path="emails" element={<EmailHistoryPage />} />
             <Route path="staff/inbound" element={<StaffInboundSchedulePage />} />
             <Route path="staff/counting" element={<StaffCountingListPage />} />
             <Route path="staff/counting/:id" element={<InboundDetailPage />} />

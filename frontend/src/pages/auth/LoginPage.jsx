@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import { Alert, Button, Divider, Form, Input, message } from 'antd'
+import { Alert, Button, Form, Input, message } from 'antd'
 import {
-  GoogleOutlined, IdcardOutlined, LockOutlined, LoginOutlined, SafetyCertificateOutlined,
+  IdcardOutlined, LockOutlined, LoginOutlined, SafetyCertificateOutlined,
   StopOutlined, ClusterOutlined,
 } from '@ant-design/icons'
 import { Navigate, useNavigate } from 'react-router-dom'
 import authApi from '../../api/internalAuthApi'
 
 
-import axiosClient from '../../api/axiosClient'
 import { clearAccessToken } from '../../api/authToken'
 import { useAuth } from '../../contexts/AuthContext'
 import { ROLES, ROLE_LABELS } from '../../constants/roles'
@@ -75,15 +74,6 @@ export default function LoginPage() {
             <SafetyCertificateOutlined /> Quản trị viên / Nhân viên kho
           </div>
         </div>
-
-        <Button block size="large" icon={<GoogleOutlined />} style={{ background: '#eff4ff', border: 'none' }}
-        onClick={() => {
-          
-          window.location.assign(new URL('/oauth2/authorization/google', axiosClient.defaults.baseURL).href)
-        }}>
-          Đăng nhập nhanh qua Google
-        </Button>
-        <Divider plain style={{ fontSize: 12, color: '#414755' }}>Hoặc đăng nhập bằng Email nội bộ & Mật khẩu</Divider>
 
         {error && <Alert type="error" showIcon message={error}
           action={verificationEmail && <Button size="small" loading={resending} onClick={resendVerification}>Gửi lại email xác minh</Button>}

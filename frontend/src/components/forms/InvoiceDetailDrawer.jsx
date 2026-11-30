@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Drawer, Spin, Table, message } from 'antd'
-import { PrinterOutlined, QrcodeOutlined, FileTextOutlined } from '@ant-design/icons'
+import { PrinterOutlined, FileTextOutlined } from '@ant-design/icons'
 import invoiceApi from '../../api/invoiceApi'
 import PopupHeader, { drawerStyles } from '../common/PopupHeader'
 import PopupSection from '../common/PopupSection'
@@ -13,8 +13,8 @@ const Row = ({ k, v }) => (
   </div>
 )
 
-// Drawer "Chi tiết hóa đơn" — bảng kê phí + nhật ký giao dịch VNPay
-export default function InvoiceDetailDrawer({ open, invoice, onClose, onOpenVnpay }) {
+// Drawer "Chi tiết hóa đơn" — thông tin hóa đơn và bảng kê phí
+export default function InvoiceDetailDrawer({ open, invoice, onClose }) {
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -42,13 +42,12 @@ export default function InvoiceDetailDrawer({ open, invoice, onClose, onOpenVnpa
 
   return (
     <Drawer open={open} onClose={onClose} width={680} styles={drawerStyles}
-      title={<PopupHeader icon={<FileTextOutlined />} title={`Chi Tiết Hóa Đơn ${invoice?.id ?? ''}`} subtitle="Mã biểu phí cước kho vận & Giao dịch VNPay" />}
+      title={<PopupHeader icon={<FileTextOutlined />} title={`Chi Tiết Hóa Đơn ${invoice?.id ?? ''}`} subtitle="Bảng kê cước kho vận" />}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <Button onClick={onClose}>Đóng</Button>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button icon={<PrinterOutlined />} onClick={() => message.info('Đang chuẩn bị phiếu xuất cước...')}>In phiếu xuất cước</Button>
-            <Button type="primary" icon={<QrcodeOutlined />} onClick={() => onOpenVnpay?.(invoice)}>Mở VNPay Gateway URL</Button>
           </div>
         </div>
       }>
@@ -85,19 +84,6 @@ export default function InvoiceDetailDrawer({ open, invoice, onClose, onOpenVnpa
               </div>
             </PopupSection>
 
-            <PopupSection title="Nhật Ký Giao Dịch Cổng VNPay Sandbox" style={{ marginBottom: 0 }}>
-              {detail.vnpay ? (
-                <div className="mono" style={{ fontSize: 12 }}>
-                  <Row k="vnp_TxnRef:" v={detail.vnpay.txnRef} />
-                  <Row k="vnp_TransactionNo:" v={detail.vnpay.transactionNo} />
-                  <Row k="vnp_BankCode:" v={detail.vnpay.bankCode} />
-                  <Row k="vnp_PayDate:" v={detail.vnpay.payDate} />
-                  <Row k="vnp_SecureHash:" v={<span style={{ wordBreak: 'break-all' }}>{detail.vnpay.secureHash}</span>} />
-                </div>
-              ) : (
-                <div className="text-muted">Chưa có giao dịch VNPay cho hóa đơn này.</div>
-              )}
-            </PopupSection>
           </>
         )}
         {!loading && !detail && <div className="text-muted">Không tìm thấy dữ liệu chi tiết của hóa đơn.</div>}

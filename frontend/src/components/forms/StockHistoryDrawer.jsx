@@ -8,6 +8,10 @@ import { formatNumber } from '../../utils/formatCurrency'
 const TYPE_STYLE = {
   OUTBOUND: { icon: <ExportOutlined />, color: '#0057c2', bg: '#dce9ff' },
   INBOUND: { icon: <ImportOutlined />, color: '#006767', bg: '#bff6f6' },
+  RETURN: { icon: <ImportOutlined />, color: '#006767', bg: '#bff6f6' },
+  AUDIT_ADJUSTMENT: { icon: <WarningOutlined />, color: '#ad6800', bg: '#fff1b8' },
+  MANUAL_ADJUSTMENT: { icon: <WarningOutlined />, color: '#ad6800', bg: '#fff1b8' },
+  RELOCATE: { icon: <SwapOutlined />, color: '#414755', bg: '#e5eeff' },
   RELOCATE: { icon: <SwapOutlined />, color: '#414755', bg: '#e5eeff' },
   DAMAGE: { icon: <WarningOutlined />, color: '#ba1a1a', bg: '#ffdad6' },
 }
@@ -56,7 +60,7 @@ export default function StockHistoryDrawer({ open, item, onClose }) {
           <Spin spinning={loading}>
             {!loading && logs.length === 0 && <div className="text-muted">Chưa có giao dịch nào.</div>}
             {logs.map((l, i) => {
-              const s = TYPE_STYLE[l.type]
+              const s = TYPE_STYLE[l.type] ?? TYPE_STYLE.MANUAL_ADJUSTMENT
               return (
                 <div key={i} style={{ display: 'flex', gap: 12, padding: '12px 0', borderBottom: '1px solid #e5eeff' }}>
                   <div style={{ width: 32, height: 32, borderRadius: '50%', background: s.bg, color: s.color, display: 'grid', placeItems: 'center', flex: 'none' }}>{s.icon}</div>

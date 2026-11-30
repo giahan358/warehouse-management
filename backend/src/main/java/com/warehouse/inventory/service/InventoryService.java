@@ -30,4 +30,7 @@ public interface InventoryService {
     InventoryDetailResponse getProductInventory(Long productId, String email, String role);
 
     InventoryResponse updateLocation(Long inventoryId, UpdateInventoryLocationRequest request);
+    default InventoryResponse updateLocation(Long inventoryId, UpdateInventoryLocationRequest request, String actorEmail) {
+        return updateLocation(inventoryId, request);
+    }
 }

@@ -43,6 +43,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @Service
 public class InvoiceServiceImpl implements InvoiceService {
@@ -54,10 +56,13 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final UserRepository userRepository;
     private final OutboundOrderRepository orderRepository;
     private final EmailService emailService;
+    private final JdbcTemplate jdbc;
 
+    @Autowired
     public InvoiceServiceImpl(InvoiceRepository invoiceRepository, InvoiceItemRepository itemRepository,
             PaymentRepository paymentRepository, CustomerRepository customerRepository,
-            UserRepository userRepository, OutboundOrderRepository orderRepository, EmailService emailService) {
+            UserRepository userRepository, OutboundOrderRepository orderRepository, EmailService emailService,
+            JdbcTemplate jdbc) {
         this.invoiceRepository = invoiceRepository;
         this.itemRepository = itemRepository;
         this.paymentRepository = paymentRepository;
@@ -65,6 +70,13 @@ public class InvoiceServiceImpl implements InvoiceService {
         this.userRepository = userRepository;
         this.orderRepository = orderRepository;
         this.emailService = emailService;
+        this.jdbc = jdbc;
+    }
+
+    public InvoiceServiceImpl(InvoiceRepository invoiceRepository, InvoiceItemRepository itemRepository,
+            PaymentRepository paymentRepository, CustomerRepository customerRepository, UserRepository userRepository,
+            OutboundOrderRepository orderRepository, EmailService emailService) {
+        this(invoiceRepository,itemRepository,paymentRepository,customerRepository,userRepository,orderRepository,emailService,null);
     }
 
     /** Lists invoices with customer, status, keyword, and month filters. */
@@ -96,6 +108,12 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Override
     @Transactional
     public InvoiceDetailResponse create(CreateInvoiceRequest request) {
+        return create(request, null);
+    }
+
+    @Override
+    @Transactional
+    public InvoiceDetailResponse create(CreateInvoiceRequest request, String actorEmail) {
         Customer customer = customerRepository.findById(request.customerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Khách hàng", request.customerId()));
         if (request.periodStart() != null && request.periodEnd() != null
@@ -111,7 +129,8 @@ public class InvoiceServiceImpl implements InvoiceService {
                     .orElseThrow(() -> new ResourceNotFoundException("Đơn xuất", request.outboundOrderId()));
             if (!order.getCustomerId().equals(customer.getId())) throw badRequest("Đơn xuất không thuộc khách hàng đã chọn");
         }
-        List<InvoiceItem> items = request.items().stream().map(this::newItem).toList();
+        Long actorId = actorEmail == null || jdbc == null ? null : jdbc.queryForObject("SELECT id FROM users WHERE LOWER(email)=LOWER(?)",Long.class,actorEmail);
+        List<InvoiceItem> items = request.items().stream().map(line -> newItem(line, actorId)).toList();
         BigDecimal amount = items.stream().map(InvoiceItem::getLineAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
         BigDecimal vatAmount = amount.multiply(vatRate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
@@ -136,6 +155,11 @@ public class InvoiceServiceImpl implements InvoiceService {
         Invoice saved = invoice;
         items.forEach(item -> item.setInvoiceId(saved.getId()));
         itemRepository.saveAll(items);
+        if (jdbc != null && customer.getUserId() != null) {
+            jdbc.update("INSERT INTO user_notifications(recipient_user_id,notification_type,title,body,reference_type,reference_id) VALUES(?,?,?,?,?,?)",
+                    customer.getUserId(), "INVOICE_CREATED", "Hóa đơn mới đã phát hành",
+                    "Hóa đơn " + invoice.getInvoiceCode() + " đã sẵn sàng để xem và thanh toán.", "INVOICE", invoice.getId());
+        }
         return detail(invoice, customer, items, List.of());
     }
 
@@ -200,13 +224,28 @@ public class InvoiceServiceImpl implements InvoiceService {
         emailService.sendInvoiceEmail(id, actorEmail);
     }
 
-    private InvoiceItem newItem(InvoiceLineRequest request) {
+    private InvoiceItem newItem(InvoiceLineRequest request, Long actorId) {
         InvoiceItem item = new InvoiceItem();
-        item.setDescription(request.description().trim());
+        String description=request.description().trim(); String unit=request.unit().trim(); BigDecimal unitPrice=request.unitPrice();
+        if (request.tariffId()!=null) {
+            if (jdbc==null) throw badRequest("Không thể xác thực biểu phí trong ngữ cảnh hiện tại");
+            List<java.util.Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM service_tariffs WHERE id=? AND status='ACTIVE' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)",request.tariffId(),LocalDate.now(BUSINESS_ZONE),LocalDate.now(BUSINESS_ZONE));
+            if(rows.isEmpty()) throw badRequest("Biểu phí không tồn tại, đã ngừng hoặc ngoài thời gian hiệu lực");
+            var tariff=rows.get(0); BigDecimal tariffPrice=(BigDecimal)tariff.get("unit_price");
+            if(request.unitPrice().compareTo(tariffPrice)!=0 && (request.overrideReason()==null||request.overrideReason().isBlank()))
+                throw badRequest("Cần ghi lý do khi đơn giá khác biểu phí");
+            item.setTariffId(request.tariffId()); item.setTariffCodeSnapshot((String)tariff.get("code"));
+            item.setTariffNameSnapshot((String)tariff.get("name"));
+            item.setPriceOverrideReason(request.unitPrice().compareTo(tariffPrice)==0?null:request.overrideReason().trim());
+            item.setPriceOverrideBy(request.unitPrice().compareTo(tariffPrice)==0?null:actorId);
+            description=(String)tariff.get("name"); unit=(String)tariff.get("unit");
+            if(request.unitPrice().compareTo(tariffPrice)==0) unitPrice=tariffPrice;
+        }
+        item.setDescription(description);
         item.setQuantity(request.quantity());
-        item.setUnit(request.unit().trim());
-        item.setUnitPrice(request.unitPrice().setScale(2, RoundingMode.HALF_UP));
-        item.setLineAmount(request.quantity().multiply(request.unitPrice()).setScale(2, RoundingMode.HALF_UP));
+        item.setUnit(unit);
+        item.setUnitPrice(unitPrice.setScale(2, RoundingMode.HALF_UP));
+        item.setLineAmount(request.quantity().multiply(unitPrice).setScale(2, RoundingMode.HALF_UP));
         return item;
     }
 
@@ -220,7 +259,7 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     private InvoiceDetailResponse detail(Invoice invoice, Customer customer, List<InvoiceItem> items, List<Payment> payments) {
         List<InvoiceItemResponse> itemDtos = items.stream().map(i -> new InvoiceItemResponse(i.getId(), i.getDescription(),
-                i.getQuantity(), i.getUnit(), i.getUnitPrice(), i.getLineAmount())).toList();
+                i.getQuantity(), i.getUnit(), i.getUnitPrice(), i.getLineAmount(), i.getTariffId(), i.getTariffCodeSnapshot(), i.getTariffNameSnapshot())).toList();
         List<InvoicePaymentResponse> paymentDtos = payments.stream().map(p -> new InvoicePaymentResponse(p.getId(),
                 p.getPaymentMethod(), p.getStatus(), p.getAmount(), p.getVnpTransactionNo(), p.getVnpBankCode(), p.getPaidAt())).toList();
         return new InvoiceDetailResponse(invoice.getId(), invoice.getInvoiceCode(), invoice.getCustomerId(),

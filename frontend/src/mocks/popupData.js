@@ -42,15 +42,9 @@ export const invoiceDetailMock = {
 
 // ===== Khách hàng =====
 export const planOptions = [
-  { value: 'STANDARD', label: 'Standard (<200 m³ - Phí theo Pallet)' },
-  { value: 'PRO', label: 'Pro (200 - 1,000 m³ - Khu riêng biệt)' },
-  { value: 'ENTERPRISE', label: 'Enterprise (>1,000 m³ - Dedicated Hub)' },
-]
-
-export const hubOptions = [
-  { value: 'Kho Tân Bình - Hub 01 (Zone B)', label: 'Kho Tân Bình - Hub 01 (Zone B)' },
-  { value: 'Kho Long Hậu - Logistics Park (Zone C)', label: 'Kho Long Hậu - Logistics Park (Zone C)' },
-  { value: 'Kho VSIP 1 - Bình Dương (Zone A)', label: 'Kho VSIP 1 - Bình Dương (Zone A)' },
+  { value: 'STANDARD', label: 'Standard (<200 m³)' },
+  { value: 'PRO', label: 'Pro (200–1.000 m³)' },
+  { value: 'ENTERPRISE', label: 'Enterprise (>1.000 m³)' },
 ]
 
 const customerDetailOverrides = {
@@ -168,12 +162,6 @@ export const zoneAccessOptions = [
   { value: 'A', label: 'Zone A - Kho Mát (18°C - 22°C)' },
   { value: 'B', label: 'Zone B - Hàng Khô Tiêu Chuẩn' },
   { value: 'C', label: 'Zone C - Kho Lạnh Âm Sâu' },
-]
-
-export const branchOptions = [
-  { value: 'Kho Tân Bình - Hub Central HCM', label: 'Kho Tân Bình - Hub Central HCM' },
-  { value: 'Kho Long Hậu - Logistics Park', label: 'Kho Long Hậu - Logistics Park' },
-  { value: 'Kho VSIP 1 - Bình Dương Hub', label: 'Kho VSIP 1 - Bình Dương Hub' },
 ]
 
 export const shiftOptions = [

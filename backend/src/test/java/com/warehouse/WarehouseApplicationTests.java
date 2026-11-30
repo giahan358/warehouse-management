@@ -556,7 +556,7 @@ class WarehouseApplicationTests {
 		CustomerResponse response = CustomerResponse.from(projection);
 
 		assertEquals(new BigDecimal("-1.00"), response.remainingM3());
-		assertEquals(new BigDecimal("33.3"), response.usedPercent());
+		assertEquals(new BigDecimal("33.33"), response.usedPercent());
 	}
 
 	@Test
@@ -664,6 +664,7 @@ class WarehouseApplicationTests {
 				productRepository,
 				userRepository,
 				inventoryRepository,
+				org.mockito.Mockito.mock(com.warehouse.inventory.service.InventoryMovementRecorder.class),
 				invoiceRepository);
 		return new InboundFixture(service, customerRepository, itemRepository, productRepository);
 	}

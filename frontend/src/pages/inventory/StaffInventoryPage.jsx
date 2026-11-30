@@ -108,7 +108,7 @@ export default function StaffInventoryPage() {
           </div>
           <div>
             <div className="text-muted" style={{ marginBottom: 4 }}>Mã SKU hoặc Tên sản phẩm:</div>
-            <Input allowClear prefix={<SearchOutlined />} placeholder="Nhập mã SKU (SKU-AP-...), Barcode hoặc tên sản phẩm..." value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+            <Input allowClear prefix={<SearchOutlined />} placeholder="Nhập mã SKU hoặc tên sản phẩm..." value={keyword} onChange={(e) => setKeyword(e.target.value)} />
           </div>
           <div>
             <div className="text-muted" style={{ marginBottom: 4 }}>Tình trạng tồn khả dụng:</div>

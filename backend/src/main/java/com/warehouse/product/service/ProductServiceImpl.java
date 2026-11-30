@@ -31,6 +31,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @Service
 public class ProductServiceImpl implements ProductService {
@@ -41,15 +43,21 @@ public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
+    private final JdbcTemplate jdbc;
 
+    @Autowired
     public ProductServiceImpl(
             ProductRepository productRepository,
             CustomerRepository customerRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            JdbcTemplate jdbc) {
         this.productRepository = productRepository;
         this.customerRepository = customerRepository;
         this.userRepository = userRepository;
+        this.jdbc = jdbc;
     }
+
+    public ProductServiceImpl(ProductRepository productRepository,CustomerRepository customerRepository,UserRepository userRepository){this(productRepository,customerRepository,userRepository,null);}
 
     @Override
     @Transactional(readOnly = true)
@@ -144,11 +152,11 @@ public class ProductServiceImpl implements ProductService {
         ensureCanManage(product.getCustomerId(), email, role);
         if (request.status() == ProductStatus.HIDDEN
                 && product.getStatus() != ProductStatus.HIDDEN
-                && productRepository.hasBusinessReferences(id)) {
+                && productRepository.countActiveOperations(id) > 0) {
             throw new BusinessException(
                     HttpStatus.CONFLICT,
-                    "PRODUCT_HAS_TRANSACTIONS",
-                    "Không thể ẩn sản phẩm đã có giao dịch hoặc tồn kho");
+                    "PRODUCT_IN_ACTIVE_OPERATION",
+                    "Không thể ẩn sản phẩm đang có tồn/giữ chỗ hoặc nằm trong phiếu nhập, xuất đang xử lý");
         }
         product.setStatus(request.status());
         return saveAndRead(product);
@@ -181,6 +189,9 @@ public class ProductServiceImpl implements ProductService {
         product.setWidthCm(request.widthCm());
         product.setHeightCm(request.heightCm());
         product.setVolumeM3(calculateVolume(request.lengthCm(), request.widthCm(), request.heightCm()));
+        applyExtendedFields(product, request.weightKg(), request.unitsPerPallet(), request.palletTiers(),
+                request.masterCartonDescription(), request.preferredZoneId(), request.trackExpiry(),
+                request.expiryWarningDays(), request.fragile(), request.minStockQuantity(), request.maxStockQuantity());
     }
 
     private void applyProductFields(Product product, UpdateProductRequest request) {
@@ -194,7 +205,45 @@ public class ProductServiceImpl implements ProductService {
         product.setWidthCm(request.widthCm());
         product.setHeightCm(request.heightCm());
         product.setVolumeM3(calculateVolume(request.lengthCm(), request.widthCm(), request.heightCm()));
+        applyExtendedFields(product, request.weightKg(), request.unitsPerPallet(), request.palletTiers(),
+                request.masterCartonDescription(), request.preferredZoneId(), request.trackExpiry(),
+                request.expiryWarningDays(), request.fragile(), request.minStockQuantity(), request.maxStockQuantity());
     }
+
+    private void applyExtendedFields(Product product, BigDecimal weightKg, Integer unitsPerPallet, Short palletTiers,
+            String cartonDescription, Long preferredZoneId, Boolean trackExpiry, Short expiryWarningDays,
+            Boolean fragile, BigDecimal minStock, BigDecimal maxStock) {
+        if (minStock != null && maxStock != null && minStock.compareTo(maxStock) > 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_STOCK_THRESHOLDS",
+                    "minStockQuantity không được lớn hơn maxStockQuantity");
+        }
+        boolean tracksExpiry = Boolean.TRUE.equals(trackExpiry);
+        if (tracksExpiry && expiryWarningDays == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_EXPIRY_WARNING",
+                    "Cần khai báo expiryWarningDays khi SKU theo dõi hạn dùng");
+        }
+        if (preferredZoneId != null && jdbc != null) {
+            Integer active = jdbc.queryForObject("SELECT COUNT(*) FROM warehouse_zones WHERE id=? AND status='ACTIVE'", Integer.class, preferredZoneId);
+            if (active == null || active == 0) throw new BusinessException(HttpStatus.BAD_REQUEST,"INVALID_PREFERRED_ZONE","Zone phù hợp không tồn tại hoặc đang ngừng hoạt động");
+            Integer categoryAllowed = jdbc.queryForObject("SELECT COUNT(*) FROM warehouse_zone_categories WHERE zone_id=?",Integer.class,preferredZoneId);
+            if (categoryAllowed != null && categoryAllowed > 0) {
+                Integer match = jdbc.queryForObject("SELECT COUNT(*) FROM warehouse_zone_categories WHERE zone_id=? AND category=?",Integer.class,preferredZoneId,productCategoryValue(product));
+                if (match == null || match == 0) throw new BusinessException(HttpStatus.BAD_REQUEST,"ZONE_CATEGORY_NOT_ALLOWED","Zone không hỗ trợ danh mục sản phẩm này");
+            }
+        }
+        product.setWeightKg(weightKg);
+        product.setUnitsPerPallet(unitsPerPallet);
+        product.setPalletTiers(palletTiers);
+        product.setMasterCartonDescription(blankToNull(cartonDescription));
+        product.setPreferredZoneId(preferredZoneId);
+        product.setTrackExpiry(tracksExpiry);
+        product.setExpiryWarningDays(tracksExpiry ? expiryWarningDays : null);
+        product.setFragile(Boolean.TRUE.equals(fragile));
+        product.setMinStockQuantity(minStock);
+        product.setMaxStockQuantity(maxStock);
+    }
+
+    private String productCategoryValue(Product product){return product.getCategory()==null?null:product.getCategory().name();}
 
     private BigDecimal calculateVolume(BigDecimal length, BigDecimal width, BigDecimal height) {
         if (length == null) {
