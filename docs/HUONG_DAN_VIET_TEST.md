@@ -325,6 +325,43 @@ describe('getAvailable', () => {
 - Với test dữ liệu API, cấu hình chế độ API/mocks đúng mục đích và trả đủ các request mà component thật gọi; không trộn dữ liệu mẫu với expectation API.
 - Ưu tiên tìm phần tử bằng role/label; mock API thay vì gọi server thật trong unit/component test.
 
+### 8.3. Checklist luồng giao diện chính theo role
+
+Viết test theo thứ tự ưu tiên dưới đây. Đây là checklist cho luồng người dùng và hợp đồng giao diện; chỉ thêm test cho thao tác đang có trên UI/API hiện tại. Nếu luồng hoặc trạng thái đã đổi, đối chiếu AppRoutes, page/component và hợp đồng API trước khi chốt expectation. Không biến nhãn UI thành quy tắc backend nếu API không cam kết điều đó.
+
+#### Customer
+
+1. **Đăng ký và vào cổng Customer:** đăng ký email, hiển thị đúng bước tiếp theo theo cấu hình môi trường; đăng nhập Customer và điều hướng vào portal. Nút Google chỉ xuất hiện ở cổng Customer. Cổng `/login` là cho Admin/Staff.
+2. **Chặn nghiệp vụ khi thiếu hồ sơ:** tài khoản chưa có hồ sơ doanh nghiệp thấy hướng dẫn hoàn tất hồ sơ; sau khi lưu hồ sơ thành công mới vào được các chức năng kho. Kiểm tra lỗi API được hiển thị và không làm mất dữ liệu form.
+3. **Lịch nhập:** tạo phiếu với sản phẩm/số lượng hợp lệ; xem danh sách và chi tiết; sửa hoặc hủy khi còn `SCHEDULED`; khi kho đã bắt đầu tiếp nhận thì không còn thao tác sửa/hủy. Với biên bản chênh lệch, nút xem ảnh mở ảnh ở lớp trên modal biên bản và xử lý trường hợp không có ảnh/lỗi tải.
+4. **Yêu cầu xuất:** chọn hình thức giao hàng; khi chọn nhận tại kho thì địa chỉ và phương thức thanh toán không bắt buộc/được vô hiệu hóa theo UI; khi giao qua đơn vị vận chuyển thì validate thông tin bắt buộc. Kiểm tra gửi API thành công, lỗi validation và tồn kho không đủ.
+5. **Sản phẩm và hóa đơn:** tạo/sửa/ẩn-hiện sản phẩm theo phản hồi API; lỗi khi sản phẩm đang được dùng trong nghiệp vụ phải hiện thông báo tiếng Việt. Kiểm tra danh sách/chi tiết hóa đơn, bắt đầu thanh toán VNPay và màn hình kết quả thành công/hủy/thất bại theo dữ liệu callback.
+6. **Thông báo và tài khoản:** số chưa đọc khớp response API; mở chuông thấy nội dung và liên kết lịch sử thông báo/email đúng thiết kế; menu tài khoản có đổi mật khẩu/đăng xuất.
+
+#### Staff
+
+1. **Quyền và điều hướng:** Staff vào được các trang vận hành; không vào được trang chỉ dành Admin. Kiểm tra phiên chưa đăng nhập được chuyển về cổng đăng nhập phù hợp.
+2. **Tiếp nhận và kiểm đếm nhập kho:** phiếu chưa có Dock yêu cầu chọn Dock khi check-in; phiếu đã gán Dock hiển thị Dock hiện tại. Kiểm tra số đếm, hàng hỏng/thiếu, ảnh đính kèm và chọn BIN/Rack cho SKU; thao tác lưu/ xác nhận cập nhật trạng thái theo response.
+3. **Phiếu đã hoàn tất:** vẫn xem được phiếu kiểm đếm nhưng các nút `+1`, `+10` và nhập số thực đếm bị disabled; không gửi request ghi nhận đếm khi thao tác bị khóa.
+4. **Xuất kho và tồn kho:** kiểm tra các thao tác chuẩn bị/đóng gói/bàn giao/giao thành công hoặc hoàn hàng theo trạng thái cho phép; bảng tra cứu tồn và bộ lọc hiển thị dữ liệu API, không dùng dữ liệu mock.
+5. **Thông báo và lịch sử email:** badge chuông hiển thị số chưa đọc; mở chuông và vào trang lịch sử email hoạt động, có trạng thái tải/rỗng/lỗi.
+
+#### Admin
+
+1. **Quyền quản trị:** truy cập được trang quản lý khách hàng, SKU, hóa đơn, người dùng và danh mục cấu hình; kiểm tra thao tác bị từ chối nếu API trả 403. Admin/Staff đăng nhập nội bộ, không dùng Google.
+2. **Khách hàng và tài khoản:** tạo/sửa/xem hồ sơ khách hàng; khóa/mở khóa tài khoản ở trang quản lý tài khoản; không hiển thị thao tác khóa ở trang quản lý hồ sơ khách hàng nếu đã bỏ khỏi UI.
+3. **SKU và cấu hình kho:** tạo/sửa/ẩn-hiện SKU; kiểm tra lỗi API được hiển thị bằng tiếng Việt. Với zone, BIN/Rack, phương tiện và biểu phí, kiểm tra danh sách từ API, chọn/lưu thành công và trạng thái rỗng/lỗi.
+4. **Duyệt và hóa đơn:** duyệt/từ chối phiếu nhập theo trạng thái hiện tại; lập hóa đơn với các dòng phí, xem chi tiết/in hóa đơn; không hiển thị thao tác giả lập hoặc trường giao dịch không có dữ liệu.
+5. **Thông báo và lịch sử email:** badge chuông và nội dung menu lấy từ API, điều hướng đến lịch sử email đúng trang.
+
+#### Cách tổ chức và tiêu chí pass
+
+- Ưu tiên trước các ca **đúng quyền/sai quyền**, **thành công**, **validation**, **API lỗi**, **loading/rỗng** cho từng luồng; không cần test từng pixel hoặc từng getter.
+- Dùng `userEvent` để thao tác như người dùng; mock API module ở cấp test và kiểm tra payload/request quan trọng cũng như kết quả hiển thị. Không gọi MySQL, VNPay, Google OAuth hoặc email thật trong component test.
+- Kiểm tra disabled/loading để bảo đảm thao tác không gửi API; dùng `waitFor`/`findBy...` cho cập nhật bất đồng bộ.
+- Test FE xác nhận giao diện gửi/hiển thị đúng hợp đồng API; quyền, transaction, tính tồn kho và trạng thái cuối cùng vẫn cần test BE tương ứng.
+- Không đặt ngưỡng coverage FE cứng ở giai đoạn đầu. Hoàn thành các luồng ưu tiên và bảo đảm toàn bộ test hiện có chạy pass trước; có thể đo coverage sau khi checklist chính đã ổn định.
+
 ## 9. Lệnh chạy theo project
 
 ### BE trong PowerShell
