@@ -4,6 +4,7 @@ import com.warehouse.customer.dto.CreateCustomerRequest;
 import com.warehouse.customer.dto.CustomerListResponse;
 import com.warehouse.common.response.PageResponse;
 import com.warehouse.customer.dto.CustomerResponse;
+import com.warehouse.customer.dto.CreateMyCustomerProfileRequest;
 import com.warehouse.customer.dto.UpdateCustomerRequest;
 import com.warehouse.customer.dto.UpdateMyCustomerRequest;
 import org.springframework.data.domain.Pageable;
@@ -23,6 +24,8 @@ public interface CustomerService {
     CustomerResponse update(Long id, UpdateCustomerRequest request);
 
     CustomerResponse getMe(String email);
+
+    CustomerResponse createMe(String email, CreateMyCustomerProfileRequest request);
 
     CustomerResponse updateMe(String email, UpdateMyCustomerRequest request);
 }

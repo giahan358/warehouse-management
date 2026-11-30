@@ -1,4 +1,5 @@
 import { Tag } from 'antd';
+import { enumLabel } from '../../utils/enumLabels';
 
 const statusLabels = {
   SCHEDULED: 'Chờ tiếp nhận',
@@ -13,8 +14,11 @@ const statusLabels = {
   RETURNED: 'Đã hoàn hàng',
   UNPAID: 'Chưa thanh toán',
   PAID: 'Đã thanh toán',
+  SUCCESS: 'Thành công',
+  FAILED: 'Thất bại',
   OVERDUE: 'Quá hạn',
   ACTIVE: 'Đang lưu kho',
+  INACTIVE: 'Ngừng hoạt động',
   HIDDEN: 'Đã ẩn',
   SAFE: 'Đủ hàng',
   LOW: 'Sắp hết',
@@ -23,6 +27,7 @@ const statusLabels = {
   NONE: 'Không áp dụng',
   PENDING_RECONCILE: 'Chờ đối soát',
   COLLECTED: 'Đã thu hộ',
+  PROCESSING: 'Đang xử lý',
 };
 
 const statusColors = {
@@ -38,6 +43,8 @@ const statusColors = {
   RETURNED: 'orange',
   UNPAID: 'warning',
   PAID: 'success',
+  SUCCESS: 'success',
+  FAILED: 'error',
   OVERDUE: 'error',
   ACTIVE: 'success',
   HIDDEN: 'default',
@@ -52,5 +59,5 @@ const statusColors = {
 
 export default function StatusTag({ status, label }) {
   if (!status) return <Tag>Chưa cập nhật</Tag>;
-  return <Tag color={statusColors[status] || 'default'}>{label || statusLabels[status] || status}</Tag>;
+  return <Tag color={statusColors[status] || 'default'}>{label || statusLabels[status] || enumLabel(status)}</Tag>;
 }

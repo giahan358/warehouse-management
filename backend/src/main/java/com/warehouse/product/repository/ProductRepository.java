@@ -32,6 +32,16 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                            p.width_cm AS widthCm,
                            p.height_cm AS heightCm,
                            p.volume_m3 AS volumeM3,
+                           p.weight_kg AS weightKg,
+                           p.units_per_pallet AS unitsPerPallet,
+                           p.pallet_tiers AS palletTiers,
+                           p.master_carton_description AS masterCartonDescription,
+                           p.preferred_zone_id AS preferredZoneId,
+                           p.track_expiry AS trackExpiry,
+                           p.expiry_warning_days AS expiryWarningDays,
+                           p.is_fragile AS fragile,
+                           p.min_stock_quantity AS minStockQuantity,
+                           p.max_stock_quantity AS maxStockQuantity,
                            p.status AS status,
                            COALESCE(i.quantity, 0) AS onHand,
                            COALESCE(i.allocated_quantity, 0) AS allocated,
@@ -48,8 +58,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                     WHERE (:customerId IS NULL OR p.customer_id = :customerId)
                       AND (:keyword IS NULL OR :keyword = ''
                            OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(p.barcode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                           OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%')))
                       AND (:category IS NULL OR p.category = :category)
                       AND (:status IS NULL OR p.status = :status)
                       AND (:stockStatus IS NULL
@@ -71,8 +80,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                     WHERE (:customerId IS NULL OR p.customer_id = :customerId)
                       AND (:keyword IS NULL OR :keyword = ''
                            OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(p.barcode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                           OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%')))
                       AND (:category IS NULL OR p.category = :category)
                       AND (:status IS NULL OR p.status = :status)
                       AND (:stockStatus IS NULL
@@ -109,6 +117,16 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                            p.width_cm AS widthCm,
                            p.height_cm AS heightCm,
                            p.volume_m3 AS volumeM3,
+                           p.weight_kg AS weightKg,
+                           p.units_per_pallet AS unitsPerPallet,
+                           p.pallet_tiers AS palletTiers,
+                           p.master_carton_description AS masterCartonDescription,
+                           p.preferred_zone_id AS preferredZoneId,
+                           p.track_expiry AS trackExpiry,
+                           p.expiry_warning_days AS expiryWarningDays,
+                           p.is_fragile AS fragile,
+                           p.min_stock_quantity AS minStockQuantity,
+                           p.max_stock_quantity AS maxStockQuantity,
                            p.status AS status,
                            COALESCE(i.quantity, 0) AS onHand,
                            COALESCE(i.allocated_quantity, 0) AS allocated,
@@ -129,13 +147,19 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     @Query(
             value = """
-                    SELECT CASE
-                             WHEN EXISTS (SELECT 1 FROM inventory i WHERE i.product_id = :productId)
-                               OR EXISTS (SELECT 1 FROM inbound_receipt_items ri WHERE ri.product_id = :productId)
-                               OR EXISTS (SELECT 1 FROM outbound_order_items oi WHERE oi.product_id = :productId)
-                             THEN TRUE ELSE FALSE
-                           END
+                    SELECT
+                      (SELECT COUNT(*) FROM inventory i
+                       WHERE i.product_id = :productId
+                         AND (i.quantity > 0 OR i.allocated_quantity > 0))
+                      + (SELECT COUNT(*) FROM inbound_receipt_items ri
+                         JOIN inbound_receipts r ON r.id = ri.receipt_id
+                         WHERE ri.product_id = :productId
+                           AND r.status IN ('SCHEDULED', 'RECEIVING'))
+                      + (SELECT COUNT(*) FROM outbound_order_items oi
+                         JOIN outbound_orders o ON o.id = oi.order_id
+                         WHERE oi.product_id = :productId
+                           AND o.status IN ('PENDING', 'PREPARING', 'PACKED', 'IN_DELIVERY'))
                     """,
             nativeQuery = true)
-    boolean hasBusinessReferences(@Param("productId") Long productId);
+    long countActiveOperations(@Param("productId") Long productId);
 }

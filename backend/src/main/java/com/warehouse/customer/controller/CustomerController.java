@@ -3,6 +3,7 @@ package com.warehouse.customer.controller;
 import com.warehouse.common.response.ApiResponse;
 import com.warehouse.common.response.PageResponse;
 import com.warehouse.customer.dto.CreateCustomerRequest;
+import com.warehouse.customer.dto.CreateMyCustomerProfileRequest;
 import com.warehouse.customer.dto.CustomerListResponse;
 import com.warehouse.customer.dto.CustomerResponse;
 import com.warehouse.customer.dto.UpdateCustomerRequest;
@@ -80,6 +81,17 @@ public class CustomerController {
     @Operation(summary = "Get the current customer's own profile and warehouse usage")
     public ApiResponse<CustomerResponse> getMe(@AuthenticationPrincipal SessionPrincipal jwt) {
         return ApiResponse.success(customerService.getMe(jwt.getSubject()), "Lấy hồ sơ của bạn thành công");
+    }
+
+    @PostMapping("/me")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create the current customer's own business profile")
+    public ApiResponse<CustomerResponse> createMe(
+            @AuthenticationPrincipal SessionPrincipal jwt,
+            @Valid @RequestBody CreateMyCustomerProfileRequest request) {
+        return ApiResponse.success(
+                customerService.createMe(jwt.getSubject(), request), "Tạo hồ sơ doanh nghiệp thành công");
     }
 
     @PutMapping("/me")

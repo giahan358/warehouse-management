@@ -11,9 +11,9 @@ import PageHeader from '../../components/common/PageHeader'
 import StatusTag from '../../components/common/StatusTag'
 import ConfirmModal from '../../components/common/ConfirmModal'
 import UserCreateModal from '../../components/forms/UserCreateModal'
-import UserPermissionModal from '../../components/forms/UserPermissionModal'
 import { ACCOUNT_STATUS } from '../../constants/statuses'
 import { ROLES, ROLE_LABELS } from '../../constants/roles'
+import { enumLabel } from '../../utils/enumLabels'
 
 const ROLE_STYLE = {
   ADMIN: { icon: <SafetyOutlined />, color: '#93000a', bg: '#ffdad6' },
@@ -31,7 +31,6 @@ export default function UserListPage() {
   const [status, setStatus] = useState('all')
   const [lockTarget, setLockTarget] = useState(null)
   const [createOpen, setCreateOpen] = useState(false)
-  const [permission, setPermission] = useState({ open: false, user: null })
 
   useEffect(() => {
     userApi.getAll({ page: 0, size: 100 }).then(setRows)
@@ -77,7 +76,7 @@ export default function UserListPage() {
           </Avatar>
           <div style={{ lineHeight: 1.3 }}>
             <Button type="link" style={{padding:0}} onClick={() => setRecordTarget({path:'/users/'+r.id,title:'Chi tiết tài khoản'})}>{r.name}</Button>
-            <div className="text-muted">{r.email} <span className="chip" style={{ color: '#414755' }}>{r.provider}</span></div>
+            <div className="text-muted">{r.email} <span className="chip" style={{ color: '#414755' }}>{enumLabel(String(r.provider ?? '').toUpperCase())}</span></div>
           </div>
         </Space>
       ),
@@ -100,7 +99,6 @@ export default function UserListPage() {
             ? <Button size="small" type="primary" style={{ background: '#006767' }} onClick={() => unlock(r.id)}>Mở khóa</Button>
             : <>
               <Button size="small" icon={<LockOutlined />} danger onClick={() => setLockTarget(r)}>Khóa</Button>
-              <Button size="small" style={{ background: '#dce9ff', color: '#0057c2', border: 'none' }} onClick={() => setPermission({ open: true, user: r })}>Phân quyền</Button>
             </>}
         </Space>
       ),
@@ -111,8 +109,8 @@ export default function UserListPage() {
     <div className="page">
  <InternalSummary loadSummary={userApi.getSummary} fields={[["totalUsers","Tổng tài khoản"],["customerCount","Khách hàng"],["staffCount","Nhân viên"],["lockedCount","Bị khóa"]]} />
       <PageHeader
-        eyebrow="PORTAL QUẢN TRỊ / HỆ THỐNG & BẢO MẬT / QUẢN LÝ TÀI KHOẢN & PHÂN QUYỀN"
-        title="Quản trị Tài khoản & Phân quyền Hệ thống"
+        eyebrow="PORTAL QUẢN TRỊ / HỆ THỐNG & BẢO MẬT / QUẢN LÝ TÀI KHOẢN"
+        title="Quản lý Tài khoản Hệ thống"
         extra={<Button type="primary" size="large" icon={<UserAddOutlined />} onClick={() => setCreateOpen(true)}>Tạo tài khoản mới</Button>}
       />
 
@@ -122,7 +120,7 @@ export default function UserListPage() {
           <Select style={{ width: 170 }} value={role} onChange={setRole}
             options={[{ value: 'all', label: 'Tất cả Vai trò' }, ...Object.values(ROLES).map((v) => ({ value: v, label: ROLE_LABELS[v] }))]} />
           <Select style={{ width: 190 }} value={provider} onChange={setProvider} options={[{ value: 'all', label: 'Tất cả Phương thức' }, { value: 'Google', label: 'Google' }, { value: 'Email', label: 'Email' }]} />
-          <Select style={{ width: 170 }} value={status} onChange={setStatus} options={[{ value: 'all', label: 'Tất cả Trạng thái' }, { value: 'ACTIVE', label: 'Active' }, { value: 'LOCKED', label: 'Locked' }]} />
+          <Select style={{ width: 170 }} value={status} onChange={setStatus} options={[{ value: 'all', label: 'Tất cả trạng thái' }, { value: 'ACTIVE', label: 'Đang hoạt động' }, { value: 'LOCKED', label: 'Đã khóa' }]} />
           <Button icon={<ClearOutlined />} onClick={() => { setKeyword(''); setRole('all'); setProvider('all'); setStatus('all') }}>Đặt lại</Button>
           <Button type="primary" icon={<SearchOutlined />} onClick={() => setKeyword((value) => value.trim())}>Tìm kiếm</Button>
         </Space>
@@ -130,7 +128,7 @@ export default function UserListPage() {
 
       <div className="card-flat" style={{ padding: 0 }}>
         <div style={{ padding: 16 }}>
-          <b>Danh mục Người dùng & Ủy quyền</b> <span className="chip">Hiển thị {data.length} / {rows.length} kết quả</span>
+          <b>Danh mục Người dùng</b> <span className="chip">Hiển thị {data.length} / {rows.length} kết quả</span>
         </div>
         <Table rowKey="id" loading={loading} columns={columns} dataSource={data} rowSelection={{}}
           rowClassName={(r) => (r.status === 'LOCKED' ? 'row-danger' : '')} scroll={{ x: 1000 }}
@@ -144,8 +142,6 @@ export default function UserListPage() {
 
       <UserCreateModal open={createOpen}
         onClose={() => setCreateOpen(false)} onCreated={(row) => setRows((rs) => [row, ...rs])} />
-      <UserPermissionModal open={permission.open} user={permission.user}
-        onClose={() => setPermission((p) => ({ ...p, open: false }))} />
       <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={undefined} />
     </div>
   )

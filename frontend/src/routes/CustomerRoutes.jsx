@@ -1,5 +1,5 @@
 import { Button, Result, Spin } from 'antd';
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router-dom';
 import { customerApi } from '../api/customerPortalApi';
 import CustomerLayout from '../layouts/CustomerLayout';
 import CustomerDashboard from '../pages/dashboard/CustomerDashboard';
@@ -8,6 +8,9 @@ import CustomerInvoicesPage from '../pages/invoices/CustomerInvoicesPage';
 import CustomerOutboundPage from '../pages/outbound/CustomerOutboundPage';
 import CustomerProductsPage from '../pages/inventory/CustomerProductsPage';
 import CustomerProfilePage from '../pages/profile/CustomerProfilePage';
+import CustomerEmailHistoryPage from '../pages/emails/CustomerEmailHistoryPage';
+import CustomerRegisterPage from '../pages/auth/CustomerRegisterPage';
+import CustomerProfileCompletionPage from '../pages/profile/CustomerProfileCompletionPage';
 import useApiData from '../utils/useApiData';
 
 function CustomerRoleRoute() {
@@ -41,18 +44,32 @@ function CustomerRoleRoute() {
   return <Outlet context={{ user }} />;
 }
 
+function CustomerProfileGate() {
+  const outletContext = useOutletContext();
+  const { data: customer, loading, error, reload } = useApiData(customerApi.profile.get);
+  if (loading) return <div className="customer-auth-loading"><Spin size="large" /></div>;
+  if (error) return <Result status="error" title="Không tải được hồ sơ doanh nghiệp" subTitle={error} extra={<Button type="primary" onClick={reload}>Thử lại</Button>} />;
+  if (!customer) return <Navigate to="/customer/setup-profile" replace />;
+  return <Outlet context={outletContext} />;
+}
+
 export default function CustomerRoutes() {
   return (
     <Routes>
+      <Route path="register" element={<CustomerRegisterPage />} />
       <Route element={<CustomerRoleRoute />}>
-        <Route element={<CustomerLayout />}>
-          <Route index element={<Navigate to="overview" replace />} />
-          <Route path="overview" element={<CustomerDashboard />} />
-          <Route path="inbound" element={<CustomerInboundPage />} />
-          <Route path="outbound" element={<CustomerOutboundPage />} />
-          <Route path="products" element={<CustomerProductsPage />} />
-          <Route path="invoices" element={<CustomerInvoicesPage />} />
-          <Route path="profile" element={<CustomerProfilePage />} />
+        <Route path="setup-profile" element={<CustomerProfileCompletionPage />} />
+        <Route element={<CustomerProfileGate />}>
+          <Route element={<CustomerLayout />}>
+            <Route index element={<Navigate to="overview" replace />} />
+            <Route path="overview" element={<CustomerDashboard />} />
+            <Route path="inbound" element={<CustomerInboundPage />} />
+            <Route path="outbound" element={<CustomerOutboundPage />} />
+            <Route path="products" element={<CustomerProductsPage />} />
+            <Route path="invoices" element={<CustomerInvoicesPage />} />
+            <Route path="emails" element={<CustomerEmailHistoryPage />} />
+            <Route path="profile" element={<CustomerProfilePage />} />
+          </Route>
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/customer/overview" replace />} />

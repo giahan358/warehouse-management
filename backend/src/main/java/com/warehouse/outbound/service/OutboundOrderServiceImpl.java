@@ -12,6 +12,7 @@ import com.warehouse.customer.model.Customer;
 import com.warehouse.customer.repository.CustomerRepository;
 import com.warehouse.inventory.model.Inventory;
 import com.warehouse.inventory.repository.InventoryRepository;
+import com.warehouse.inventory.service.InventoryMovementRecorder;
 import com.warehouse.invoice.repository.InvoiceRepository;
 import com.warehouse.common.enums.InvoiceStatus;
 import com.warehouse.outbound.dto.CreateOutboundOrderRequest;
@@ -65,12 +66,13 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
     private final UserRepository userRepository;
     private final InvoiceRepository invoiceRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final InventoryMovementRecorder movementRecorder;
 
     public OutboundOrderServiceImpl(OutboundOrderRepository orderRepository,
             OutboundOrderItemRepository itemRepository, InventoryRepository inventoryRepository,
             ProductRepository productRepository, CustomerRepository customerRepository,
             UserRepository userRepository, InvoiceRepository invoiceRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher, InventoryMovementRecorder movementRecorder) {
         this.orderRepository = orderRepository;
         this.itemRepository = itemRepository;
         this.inventoryRepository = inventoryRepository;
@@ -79,6 +81,7 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         this.userRepository = userRepository;
         this.invoiceRepository = invoiceRepository;
         this.eventPublisher = eventPublisher;
+        this.movementRecorder = movementRecorder;
     }
 
     /** Lists orders with role-scoped customer visibility and optional filters. */
@@ -143,6 +146,13 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         ensureNoOverdueDebt(customer.getId());
         validateUniqueProducts(request.items());
         ensureSupportedCarrier(request.carrier());
+        boolean selfPickup = request.carrier() == Carrier.SELF_PICKUP;
+        if (!selfPickup && blankToNull(request.deliveryAddress()) == null) {
+            throw badRequest("Địa chỉ giao hàng là bắt buộc với đơn vị vận chuyển giao hàng");
+        }
+        if (!selfPickup && request.paymentMethod() == null) {
+            throw badRequest("Phương thức thanh toán là bắt buộc với đơn vị vận chuyển giao hàng");
+        }
         BigDecimal codAmount = request.codAmount() == null ? ZERO : request.codAmount();
         if (codAmount.signum() < 0 || (request.paymentMethod() == PaymentMethod.COD && codAmount.signum() <= 0)
                 || (request.paymentMethod() != PaymentMethod.COD && codAmount.signum() != 0)) {
@@ -154,11 +164,11 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         order.setCreatedBy(user.getId());
         order.setRecipientName(request.recipientName().trim());
         order.setRecipientPhone(request.recipientPhone().trim());
-        order.setDeliveryAddress(request.deliveryAddress().trim());
+        order.setDeliveryAddress(blankToNull(request.deliveryAddress()));
         order.setCarrier(request.carrier());
         order.setNote(blankToNull(request.note()));
         order.setStatus(OutboundStatus.PENDING);
-        order.setPaymentMethod(request.paymentMethod());
+        order.setPaymentMethod(selfPickup ? null : request.paymentMethod());
         order.setCodAmount(codAmount);
         order.setCodStatus(CodStatus.NONE);
         order.setCreatedAt(now());
@@ -206,9 +216,13 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
                 throw new BusinessException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK", "Tồn kho giữ cho đơn không còn đủ");
             }
             inventory.setQuantity(inventory.getQuantity().subtract(item.getQuantityRequested()));
+            BigDecimal before = inventory.getQuantity().add(item.getQuantityRequested());
             inventory.setAllocatedQuantity(inventory.getAllocatedQuantity().subtract(item.getQuantityRequested()));
             inventory.setUpdatedAt(now());
             inventoryRepository.save(inventory);
+            movementRecorder.record(order.getCustomerId(),item.getProductId(),inventory.getId(),"OUTBOUND",
+                    inventory.getQuantity().subtract(before),before,inventory.getQuantity(),inventory.getLocationCode(),inventory.getLocationCode(),
+                    "OUTBOUND_ORDER",id,null,"Bắt đầu soạn đơn " + order.getOrderCode());
             item.setQuantityActual(item.getQuantityRequested());
         }
         itemRepository.saveAll(items);
@@ -236,9 +250,13 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         if (delta.signum() > 0 && inventory.getQuantity().subtract(inventory.getAllocatedQuantity()).compareTo(delta) < 0) {
             throw new BusinessException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK", "Không còn đủ tồn để tăng số lượng đã soạn");
         }
+        BigDecimal before = inventory.getQuantity();
         inventory.setQuantity(inventory.getQuantity().subtract(delta));
         inventory.setUpdatedAt(now());
         inventoryRepository.save(inventory);
+        if(delta.signum()!=0) movementRecorder.record(order.getCustomerId(),item.getProductId(),inventory.getId(),"OUTBOUND",
+                delta.negate(),before,inventory.getQuantity(),inventory.getLocationCode(),inventory.getLocationCode(),"OUTBOUND_ORDER",id,null,
+                blankToNull(request.note()));
         item.setQuantityActual(request.quantityActual());
         item.setPickNote(blankToNull(request.note()));
         itemRepository.save(item);
@@ -310,9 +328,12 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
             BigDecimal returnedQuantity = item.getQuantityActual() == null ? item.getQuantityRequested() : item.getQuantityActual();
             if (returnedQuantity.signum() > 0) {
                 Inventory inventory = lockInventory(order.getCustomerId(), item.getProductId());
+                BigDecimal before = inventory.getQuantity();
                 inventory.setQuantity(inventory.getQuantity().add(returnedQuantity));
                 inventory.setUpdatedAt(now());
                 inventoryRepository.save(inventory);
+                movementRecorder.record(order.getCustomerId(),item.getProductId(),inventory.getId(),"RETURN",returnedQuantity,
+                        before,inventory.getQuantity(),null,inventory.getLocationCode(),"OUTBOUND_ORDER",id,null,blankToNull(note));
             }
         }
         order.setStatus(OutboundStatus.RETURNED);

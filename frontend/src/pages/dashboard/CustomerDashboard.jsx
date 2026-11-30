@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowRightOutlined,
   InboxOutlined,
@@ -19,7 +19,7 @@ const operationColumns = [
     title: 'Mã phiếu / đơn',
     dataIndex: 'code',
     key: 'code',
-    render: (value) => <Typography.Text code>{value}</Typography.Text>,
+    render: (value) => <span className="customer-code-link">{value}</span>,
   },
   {
     title: 'Loại',
@@ -49,7 +49,7 @@ const operationColumns = [
 
 const inventoryColumns = [
   { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName' },
-  { title: 'Mã SKU', dataIndex: 'sku', key: 'sku', render: (value) => <Typography.Text code>{value}</Typography.Text> },
+  { title: 'Mã SKU', dataIndex: 'sku', key: 'sku', render: (value) => <span className="customer-code-link">{value}</span> },
   { title: 'Tồn thực tế', dataIndex: 'onHand', key: 'onHand', render: (value) => formatNumber(value) },
   { title: 'Tạm giữ', dataIndex: 'allocated', key: 'allocated', render: (value) => formatNumber(value) },
   { title: 'Khả dụng', dataIndex: 'available', key: 'available', render: (value) => formatNumber(value) },
@@ -80,7 +80,6 @@ function SummaryCards({ summary }) {
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const { user } = useOutletContext();
   const loadSummary = useCallback(() => customerApi.dashboard.getSummary(), []);
   const loadOperations = useCallback(() => customerApi.dashboard.getOperations({ page: 0, size: 5 }), []);
   const loadInventory = useCallback(() => customerApi.inventory.getList({ page: 0, size: 5 }), []);
@@ -95,7 +94,6 @@ export default function DashboardPage() {
         subtitle="Theo dõi sức khỏe hàng hóa, dung lượng lưu kho và trạng thái các yêu cầu vận hành."
         breadcrumb={['Trang chủ', 'Tổng quan & Tồn kho']}
       />
-      <div className="tenant-notice">Dữ liệu tồn kho được giới hạn theo doanh nghiệp gắn với tài khoản {user?.customerCode ? `(${user.customerCode})` : ''}.</div>
       <ApiPanel loading={summary.loading} error={summary.error} onRetry={summary.reload}>
         {summary.data && <SummaryCards summary={summary.data} />}
       </ApiPanel>

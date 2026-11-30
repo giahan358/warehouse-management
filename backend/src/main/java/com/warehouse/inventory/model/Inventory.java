@@ -32,6 +32,9 @@ public class Inventory {
     @Column(name = "location_code", length = 50)
     private String locationCode;
 
+    @Column(name = "zone_id")
+    private Long zoneId;
+
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
 
@@ -81,6 +84,9 @@ public class Inventory {
     public void setLocationCode(String locationCode) {
         this.locationCode = locationCode;
     }
+
+    public Long getZoneId() { return zoneId; }
+    public void setZoneId(Long zoneId) { this.zoneId = zoneId; }
 
     public LocalDate getExpiryDate() {
         return expiryDate;

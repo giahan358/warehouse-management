@@ -27,6 +27,10 @@ public class CustomerProfileInterceptor implements HandlerInterceptor {
             HttpServletRequest request,
             HttpServletResponse response,
             Object handler) {
+        if ("/api/v1/customers/me".equals(request.getRequestURI())
+                && ("GET".equals(request.getMethod()) || "POST".equals(request.getMethod()))) {
+            return true;
+        }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof SessionPrincipal principal)
                 || principal.role() != UserRole.CUSTOMER) {

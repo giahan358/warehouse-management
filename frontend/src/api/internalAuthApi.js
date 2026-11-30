@@ -16,5 +16,7 @@ export default {
   async resendVerification(email) {
     return unwrapApi(await client.post('/auth/resend-verification', { email: email.trim() }))
   },
-  async logout() { clearAccessToken() },
+  async logout() {
+    try { await client.post('/auth/logout') } finally { clearAccessToken() }
+  },
 }

@@ -16,6 +16,7 @@ import com.warehouse.customer.model.Customer;
 import com.warehouse.customer.repository.CustomerRepository;
 import com.warehouse.inventory.model.Inventory;
 import com.warehouse.inventory.repository.InventoryRepository;
+import com.warehouse.inventory.service.InventoryMovementRecorder;
 import com.warehouse.invoice.repository.InvoiceRepository;
 import com.warehouse.outbound.dto.CreateOutboundOrderRequest;
 import com.warehouse.outbound.dto.OutboundItemRequest;
@@ -49,6 +50,7 @@ class OutboundOrderServiceImplTest {
     @Mock private UserRepository users;
     @Mock private InvoiceRepository invoices;
     @Mock private org.springframework.context.ApplicationEventPublisher events;
+    @Mock private InventoryMovementRecorder movementRecorder;
     @InjectMocks private OutboundOrderServiceImpl service;
 
     @Test

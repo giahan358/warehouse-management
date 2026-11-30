@@ -3,6 +3,7 @@ import { Avatar, Button, Checkbox, Modal, message } from 'antd'
 import { SafetyCertificateOutlined } from '@ant-design/icons'
 import userApi from '../../api/userApi'
 import { permissionScopes } from '../../constants/internalOptions'
+import { ROLE_LABELS } from '../../constants/roles'
 import PopupHeader, { modalStyles } from '../common/PopupHeader'
 
 
@@ -16,11 +17,10 @@ const SCOPE_GROUP = {
   payment: 'invoicesAndPayments',
 }
 
-// Modal "Cấu hình quyền & chính sách bảo vệ Tenant" — PATCH /users/{id}/roles
+// Role permissions are fixed and enforced by backend; this modal only displays the static matrix.
 export default function UserPermissionModal({ open, user, onClose, onSaved }) {
   const scopes = user ? permissionScopes[user.role] ?? [] : []
   const [checked, setChecked] = useState({})
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     if (!open || !user) return
@@ -39,30 +39,15 @@ export default function UserPermissionModal({ open, user, onClose, onSaved }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, user])
 
-  const handleSave = async () => {
-    setSaving(true)
-    try {
-      const granted = scopes.filter((s) => checked[s.key]).map((s) => s.key)
-      await userApi.updatePermissions(user.id, granted)
-      message.success(`Đã cập nhật phân quyền cho ${user.name}`)
-      onSaved?.(user, granted)
-      onClose()
-    } catch (e) {
-      message.error(e?.response?.data?.message ?? 'Không thể lưu phân quyền')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const initials = user?.name.split(' ').slice(-2).map((w) => w[0]).join('')
 
   return (
     <Modal open={open} onCancel={onClose} width={620} centered styles={modalStyles}
-      title={<PopupHeader icon={<SafetyCertificateOutlined />} title="Cấu hình Quyền & Chính sách Bảo vệ Tenant" />}
+      title={<PopupHeader icon={<SafetyCertificateOutlined />} title="Quyền mặc định theo vai trò" />}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button onClick={onClose}>Hủy bỏ</Button>
-          <Button type="primary" loading={saving} disabled title="Backend chưa hỗ trợ cập nhật quyền">Chưa hỗ trợ cập nhật quyền</Button>
+          <Button type="primary" disabled title="Quyền hiện được cố định theo vai trò">Quyền theo role cố định</Button>
         </div>
       }>
       {user && (
@@ -70,14 +55,17 @@ export default function UserPermissionModal({ open, user, onClose, onSaved }) {
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', background: '#eff4ff', borderRadius: 8, padding: 14, marginBottom: 16 }}>
             <Avatar size={44} style={{ background: '#dce9ff', color: '#0057c2', fontWeight: 600 }}>{initials}</Avatar>
             <div style={{ lineHeight: 1.4 }}>
-              <b style={{ fontSize: 15 }}>{user.name}</b> <span className="chip">ROLE_{user.role}</span>
+              <b style={{ fontSize: 15 }}>{user.name}</b> <span className="chip">{ROLE_LABELS[user.role] ?? user.role}</span>
               <div className="text-muted">
                 {user.role === 'CUSTOMER' ? 'Doanh nghiệp' : 'Đơn vị'}: {user.org} (Mã định danh: {user.id})
               </div>
             </div>
           </div>
 
-          <div style={{ fontWeight: 600, marginBottom: 8 }}>Phạm vi dữ liệu cho phép (Tenant Scope)</div>
+          <div style={{ fontWeight: 600, marginBottom: 8 }}>Phạm vi truy cập hiện tại</div>
+          <div className="text-muted" style={{ marginBottom: 12 }}>
+            Tài liệu đề xuất phân quyền tùy chỉnh như một lựa chọn. Hiện hệ thống chỉ lưu vai trò Admin, Nhân viên kho và Customer; backend kiểm tra quyền theo vai trò nên ma trận này chỉ để xem.
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {scopes.map((s) => (
               <Checkbox disabled key={s.key} checked={!!checked[s.key]}

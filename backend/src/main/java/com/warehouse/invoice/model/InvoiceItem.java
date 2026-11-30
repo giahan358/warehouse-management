@@ -28,4 +28,9 @@ public class InvoiceItem {
     private BigDecimal unitPrice;
     @Column(name = "line_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal lineAmount;
+    @Column(name = "tariff_id") private Long tariffId;
+    @Column(name = "tariff_code_snapshot", length = 50) private String tariffCodeSnapshot;
+    @Column(name = "tariff_name_snapshot", length = 150) private String tariffNameSnapshot;
+    @Column(name = "price_override_reason", length = 500) private String priceOverrideReason;
+    @Column(name = "price_override_by") private Long priceOverrideBy;
 }

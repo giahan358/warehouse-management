@@ -14,10 +14,12 @@ import paymentApi from '../../api/paymentApi'
 import PageHeader from '../../components/common/PageHeader'
 import InvoiceCreateDrawer from '../../components/forms/InvoiceCreateDrawer'
 import InvoiceDetailDrawer from '../../components/forms/InvoiceDetailDrawer'
+import TariffManagementModal from '../../components/forms/TariffManagementModal'
 import ConfirmModal from '../../components/common/ConfirmModal'
 import StatusTag from '../../components/common/StatusTag'
 import { INVOICE_STATUS } from '../../constants/statuses'
 import { formatCurrency } from '../../utils/formatCurrency'
+import { enumLabel } from '../../utils/enumLabels'
 
 export default function InvoiceListPage() {
   const location = useLocation()
@@ -32,10 +34,9 @@ export default function InvoiceListPage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [month, setMonth] = useState('all')
   const [cancelTarget, setCancelTarget] = useState(null)
-  const [pendingPayment, setPendingPayment] = useState(null)
   const [createOpen, setCreateOpen] = useState(!!createFor)
   const [detail, setDetail] = useState({ open: false, invoice: null })
-  const [vnpay, setVnpay] = useState({ open: false, invoice: null })
+  const [tariffsOpen, setTariffsOpen] = useState(false)
 
   // async/await — setState chạy sau await, không phải sync
   const load = useCallback(async () => {
@@ -46,13 +47,12 @@ export default function InvoiceListPage() {
       ])
       setRows(d)
       {
-        setPendingPayment(payments.items.find((payment) => payment.status === 'PENDING' && (payment.vnpTxnRef || payment.transactionRef)) ?? null)
         setIpnLogs(payments.items.map((payment) => ({
         paymentId: payment.id,
         time: payment.paidAt ? dayjs(payment.paidAt).format('DD/MM HH:mm:ss') : '—',
         txn: payment.vnpTxnRef ?? payment.transactionRef ?? '—',
         code: payment.vnpResponseCode ?? payment.status,
-        label: payment.vnpResponseCode ?? payment.status,
+        label: payment.vnpResponseCode ?? enumLabel(payment.status),
         amount: Number(payment.amount ?? 0),
         paymentStatus: payment.status,
         })))
@@ -76,13 +76,6 @@ export default function InvoiceListPage() {
     `${row.id} ${row.customer} ${row.tax}`.toLowerCase().includes(keyword.trim().toLowerCase()))
 
   const openDetail = (invoice) => setDetail({ open: true, invoice })
-  const openVnpay = (invoice) => {
-    {
-      message.info('Khách hàng khởi tạo giao dịch VNPay từ cổng khách hàng; Admin theo dõi giao dịch tại đây.')
-      return
-    }
-    setVnpay({ open: true, invoice })
-  }
 
   const handleCreated = (row) => {
     setRows((rs) => [row, ...rs])
@@ -107,27 +100,6 @@ export default function InvoiceListPage() {
     } catch (error) {
       message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không gửi được email hóa đơn')
     }
-  }
-
-  const testIpn = async () => {
-    
-    if (!pendingPayment) return message.warning('Chưa có giao dịch VNPay đang chờ để gửi IPN giả lập.')
-    try {
-      await paymentApi.simulateIpn(pendingPayment.vnpTxnRef ?? pendingPayment.transactionRef, '00', pendingPayment.amount)
-      message.success('Đã gửi IPN giả lập thành công')
-      await load()
-    } catch (error) {
-      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không gửi được IPN giả lập')
-    }
-  }
-
-  // Kết quả webhook IPN giả lập: '00' => PAID, '24' => giữ nguyên trạng thái
-  const handleIpnResult = (invoice, code) => {
-    if (code === '00') setRows((rs) => rs.map((r) => (r.id === invoice.id ? { ...r, status: 'PAID' } : r)))
-    setIpnLogs((ls) => [{
-      time: dayjs().format('DD/MM HH:mm:ss'), txn: invoice.id, code,
-      label: code === '00' ? '00 (Success)' : '24 (User Canceled)', amount: invoice.total,
-    }, ...ls])
   }
 
   const columns = [
@@ -163,7 +135,7 @@ export default function InvoiceListPage() {
       <PageHeader
         eyebrow="PORTAL QUẢN TRỊ / TÀI CHÍNH & CƯỚC PHÍ / HÓA ĐƠN & PHÍ DỊCH VỤ VNPAY"
         title="Quản lý Hóa đơn phí dịch vụ thuê kho"
-        extra={<Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Lập hóa đơn cước mới</Button>}
+        extra={<Space><Button onClick={() => setTariffsOpen(true)}>Quản lý biểu phí</Button><Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Lập hóa đơn cước mới</Button></Space>}
       />
 
       <div className="card-flat" style={{ marginBottom: 16 }}>
@@ -188,8 +160,8 @@ export default function InvoiceListPage() {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, marginTop: 16 }}>
         <div className="card-flat">
-          <b><ThunderboltOutlined style={{ color: '#006767' }} /> Giám sát Webhook VNPay IPN Realtime</b>
-          <div className="text-muted" style={{ marginBottom: 8 }}>Endpoint tiếp nhận Server-to-Server: <span className="chip">GET /api/v1/payments/vnpay/ipn</span></div>
+          <b><ThunderboltOutlined style={{ color: '#006767' }} /> Giao dịch VNPay gần đây</b>
+          <div className="text-muted" style={{ marginBottom: 8 }}>Danh sách giao dịch từ backend; trạng thái được đối soát qua callback VNPay.</div>
           <Table size="small" rowKey={(r) => `${r.time}-${r.txn}`} pagination={false} dataSource={ipnLogs} columns={[
             { title: 'THỜI GIAN', dataIndex: 'time', render: (v) => <span className="mono">{v}</span> },
             { title: 'TXNREF', dataIndex: 'txn', render: (v,r) => <Button type="link" onClick={() => setRecordTarget({path:'/payments/'+r.paymentId,title:'Chi tiết giao dịch'})}>{v}</Button> },
@@ -204,8 +176,8 @@ export default function InvoiceListPage() {
       <InvoiceCreateDrawer open={createOpen} defaultCustomerId={createFor}
         onClose={() => setCreateOpen(false)} onCreated={handleCreated} />
       <InvoiceDetailDrawer open={detail.open} invoice={detail.invoice}
-        onClose={() => setDetail((d) => ({ ...d, open: false }))}
-        onOpenVnpay={(inv) => { setDetail((d) => ({ ...d, open: false })); openVnpay(inv) }} />
+        onClose={() => setDetail((d) => ({ ...d, open: false }))} />
+      <TariffManagementModal open={tariffsOpen} onClose={() => setTariffsOpen(false)} />
     </div>
   )
 }

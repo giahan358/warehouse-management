@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { CheckCircleOutlined, CloseCircleOutlined, PlayCircleOutlined, WarningOutlined, SaveOutlined } from '@ant-design/icons'
 import StatusTag from './StatusTag'
 import { FULFILLMENT_STATUS } from '../../constants/statuses'
+import { enumLabel } from '../../utils/enumLabels'
 
 const label = { fontSize: 11, color: '#727786', textTransform: 'uppercase' }
 
@@ -88,7 +89,7 @@ export default function OrderDetailModal({ order, onClose, onStart, onShortage, 
               <div style={label}>Thông tin người nhận & Địa chỉ</div>
               <b>{order.receiver}{order.phone && ` - ${order.phone}`}</b>
               <div className="text-muted">{order.address}</div>
-              <div className="mono text-muted">Đơn vị vận chuyển: {order.carrier} (Mã: {order.tracking})</div>
+              <div className="mono text-muted">Đơn vị vận chuyển: {enumLabel(order.carrier)} (Mã: {order.tracking})</div>
             </div>
             <div>
               <div style={label}>Trạng thái & Kiểm tra tồn khả dụng</div>

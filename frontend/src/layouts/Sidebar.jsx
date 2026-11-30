@@ -1,14 +1,12 @@
 import { Menu } from 'antd'
-import { useEffect, useState } from 'react'
 import {
   AppstoreOutlined, ShopOutlined, InboxOutlined, ImportOutlined,
   ExportOutlined, FileTextOutlined, SafetyCertificateOutlined, ContainerOutlined,
-  CheckSquareOutlined, AimOutlined, MailOutlined
+  CheckSquareOutlined, AimOutlined, MailOutlined, CarOutlined
 } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ROLES } from '../constants/roles'
-import dashboardApi from '../api/dashboardApi'
 
 
 const ADMIN_CUSTOMER = [ROLES.ADMIN, ROLES.CUSTOMER]
@@ -23,6 +21,7 @@ const groups = [
       { key: '/customers', label: 'Quản lý khách hàng', icon: <ShopOutlined />, roles: ADMIN },
       { key: '/inventory', label: 'Danh mục & Tồn kho', icon: <InboxOutlined />, roles: ADMIN },
       { key: '/inbound', label: 'Quản lý Nhập kho', icon: <ImportOutlined />, roles: ADMIN },
+      { key: '/vehicles', label: 'Danh mục phương tiện', icon: <CarOutlined />, roles: ADMIN },
       { key: '/outbound', label: 'Xuất kho & COD', icon: <ExportOutlined />, roles: ADMIN },
     ],
   },
@@ -30,7 +29,7 @@ const groups = [
     title: 'TÀI CHÍNH & HỆ THỐNG',
     items: [
       { key: '/invoices', label: 'Hóa đơn & Phí VNPay', icon: <FileTextOutlined />, roles: ADMIN },
-      { key: '/users', label: 'Tài khoản & Phân quyền', icon: <SafetyCertificateOutlined />, roles: ADMIN },
+      { key: '/users', label: 'Tài khoản', icon: <SafetyCertificateOutlined />, roles: ADMIN },
       { key: '/emails', label: 'Lịch sử gửi email', icon: <MailOutlined />, roles: ADMIN },
     ],
   },
@@ -42,6 +41,7 @@ const groups = [
       { key: '/staff/counting', label: 'Kiểm đếm & Xác nhận thực tế', icon: <CheckSquareOutlined />, roles: STAFF },
       { key: '/staff/outbound', label: 'Chuẩn bị & Xuất kho', icon: <ExportOutlined />, roles: STAFF },
       { key: '/staff/inventory', label: 'Tra cứu tồn kho & Vị trí', icon: <AimOutlined />, roles: STAFF },
+      { key: '/emails', label: 'Lịch sử gửi email', icon: <MailOutlined />, roles: STAFF },
     ],
   },
 ]
@@ -51,17 +51,6 @@ export default function Sidebar({ collapsed }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const isStaff = user.role === ROLES.STAFF
-  const [zoneA, setZoneA] = useState(null)
-
-  useEffect(() => {
-    if (user.role !== ROLES.ADMIN) return
-    let active = true
-    dashboardApi.getZoneUsage()
-      .then((zones) => { if (active) setZoneA(zones.find((zone) => zone.zone === 'A') ?? null) })
-      .catch(() => { if (active) setZoneA(null) })
-    return () => { active = false }
-  }, [user.role])
-
   const items = groups
     .map((g) => ({
       type: 'group',
@@ -92,14 +81,6 @@ export default function Sidebar({ collapsed }) {
           </div>
         )}
       </div>
-      {!collapsed && user.role === ROLES.ADMIN && (
-        <div className="warehouse-switch">
-          <b>Kho Tân Bình Central</b>
-          <span className="text-muted">
-            {zoneA?.usedPercent == null ? 'Zone A - Chưa cấu hình sức chứa' : `Zone A - ${zoneA.usedPercent}% Tải`}
-          </span>
-        </div>
-      )}
       <Menu
         mode="inline"
         selectedKeys={selected ? [selected] : []}

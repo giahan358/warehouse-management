@@ -1,6 +1,7 @@
 import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
 import { clearAccessToken, setAccessToken } from './authToken'
 import { accountsMock } from '../mocks/accounts'
+import { unwrapApi } from './apiResponse'
 
 export const MAX_FAILED_ATTEMPTS = 5
 const failedAttempts = new Map() // mock: đếm số lần sai theo email
@@ -53,6 +54,11 @@ export const login = async (email, password) => {
   return { id: acc.id, name: acc.name, email: acc.email, role: acc.role, org: acc.org }
 }
 
+export const register = async ({ fullName, email, phone, password }) => {
+  if (USE_MOCK) throw new Error('Đăng ký Customer cần kết nối backend thật. Hãy đặt VITE_USE_MOCK=false.')
+  return unwrapApi(await axiosClient.post('/auth/register', { fullName, email: email.trim(), phone, password }))
+}
+
 export const me = async () => {
   if (USE_MOCK) return null
   return toUser(await axiosClient.get('/auth/me'))
@@ -66,4 +72,4 @@ export const logout = async () => {
   }
 }
 
-export default { login, me, logout }
+export default { login, register, me, logout }

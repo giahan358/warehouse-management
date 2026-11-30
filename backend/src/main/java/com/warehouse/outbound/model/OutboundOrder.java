@@ -47,7 +47,7 @@ public class OutboundOrder {
     @Column(name = "recipient_phone", nullable = false, length = 20)
     private String recipientPhone;
 
-    @Column(name = "delivery_address", nullable = false, length = 500)
+    @Column(name = "delivery_address", length = 500)
     private String deliveryAddress;
 
     @Enumerated(EnumType.STRING)
@@ -68,7 +68,7 @@ public class OutboundOrder {
     private OutboundStatus status;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "payment_method", nullable = false, length = 20)
+    @Column(name = "payment_method", length = 20)
     private PaymentMethod paymentMethod;
 
     @Column(name = "cod_amount", nullable = false, precision = 15, scale = 2)

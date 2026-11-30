@@ -10,6 +10,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.warehouse.auth.service.AuthService;
 import com.warehouse.common.exception.BusinessException;
 import com.warehouse.security.JwtService;
+import com.warehouse.security.RefreshTokenCookie;
+import com.warehouse.security.RefreshTokenService;
+import com.warehouse.user.repository.UserRepository;
+import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -19,7 +23,7 @@ class AuthControllerEmailVerificationTest {
     @Test
     void openingVerificationLinkDoesNotConsumeToken() {
         AuthService authService = mock(AuthService.class);
-        AuthController controller = new AuthController(authService, mock(JwtService.class));
+        AuthController controller = controller(authService);
 
         var response = controller.emailVerificationPage(TOKEN);
 
@@ -38,7 +42,7 @@ class AuthControllerEmailVerificationTest {
                         "Invalid token"))
                 .when(authService)
                 .verifyEmail(org.mockito.ArgumentMatchers.any());
-        AuthController controller = new AuthController(authService, mock(JwtService.class));
+        AuthController controller = controller(authService);
 
         var response = controller.verifyEmailFromLink(TOKEN);
 
@@ -48,13 +52,24 @@ class AuthControllerEmailVerificationTest {
     }
 
     @Test
-    void logoutReturnsSuccessWithoutRevokingTheStatelessToken() {
+    void logoutRevokesRefreshTokenAndClearsItsCookie() {
         AuthService authService = mock(AuthService.class);
-        AuthController controller = new AuthController(authService, mock(JwtService.class));
+        RefreshTokenService refreshTokenService = mock(RefreshTokenService.class);
+        RefreshTokenCookie refreshTokenCookie = mock(RefreshTokenCookie.class);
+        AuthController controller = new AuthController(authService, mock(JwtService.class), refreshTokenService,
+                refreshTokenCookie, mock(UserRepository.class));
+        HttpServletResponse response = mock(HttpServletResponse.class);
 
-        var response = controller.logout();
+        var result = controller.logout("refresh-token", response);
 
-        assertEquals("Đăng xuất thành công", response.message());
+        assertEquals("Đăng xuất thành công", result.message());
+        verify(refreshTokenService).revoke("refresh-token");
+        verify(refreshTokenCookie).clear(response);
         verifyNoInteractions(authService);
+    }
+
+    private AuthController controller(AuthService authService) {
+        return new AuthController(authService, mock(JwtService.class), mock(RefreshTokenService.class),
+                mock(RefreshTokenCookie.class), mock(UserRepository.class));
     }
 }

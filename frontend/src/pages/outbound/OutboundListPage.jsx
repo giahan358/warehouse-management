@@ -75,7 +75,7 @@ export default function OutboundListPage() {
       render: (_, r) => (
         <div className="mono" style={{ fontSize: 12 }}>
           {r.waybill}
-          <div className="text-muted"><span style={{ color: r.carrier === 'GHN' ? '#0057c2' : '#466082' }}>●</span> {r.carrier}</div>
+          <div className="text-muted"><span style={{ color: r.carrierCode === 'GHN' ? '#0057c2' : '#466082' }}>●</span> {r.carrier}</div>
         </div>
       ),
     },
@@ -103,7 +103,7 @@ export default function OutboundListPage() {
       title: 'ĐỐI SOÁT COD', align: 'center',
       render: (_, r) => {
         if (r.status !== 'DELIVERED') return <span className="text-muted">—</span>
-        if (r.codConfirmed) return <Tag color="success">SUCCESS</Tag>
+        if (r.codConfirmed) return <Tag color="success">Đã xác nhận</Tag>
         return <Button size="small" type="primary" onClick={() => setConfirmRow(r)}>Xác nhận COD</Button>
       },
     },
@@ -127,7 +127,7 @@ export default function OutboundListPage() {
 
       <div className="card-flat" style={{ marginBottom: 16, display: 'flex', gap: 16, flexWrap: 'wrap' }}>
         <div><div className="text-muted">Đơn Vị Vận Chuyển</div>
-          <Select style={{ width: 220 }} value={carrierFilter} onChange={setCarrierFilter} options={[{ value: 'all', label: 'Tất cả đơn vị (GHN, Viettel...)' }, ...[...new Set(rows.map((row) => row.carrier).filter((value) => value && value !== '—'))].map((value) => ({ value, label: value }))]} /></div>
+          <Select style={{ width: 220 }} value={carrierFilter} onChange={setCarrierFilter} options={[{ value: 'all', label: 'Tất cả đơn vị vận chuyển' }, ...[...new Set(rows.map((row) => row.carrier).filter((value) => value && value !== '—'))].map((value) => ({ value, label: value }))]} /></div>
         <div><div className="text-muted">Trạng Thái Đối Soát COD</div>
           <Select style={{ width: 200 }} value={codStatusFilter} onChange={setCodStatusFilter} options={[{ value: 'all', label: 'Tất cả trạng thái COD' }, { value: 'NONE', label: 'Không thu COD' }, { value: 'PENDING_RECONCILE', label: 'Chờ đối soát' }, { value: 'COLLECTED', label: 'Đã thu' }, { value: 'CONFIRMED', label: 'Đã xác nhận' }, { value: 'RETURNED', label: 'Đã hoàn' }]} /></div>
         <div style={{ marginLeft: 'auto' }}><div className="text-muted">Mã Vận Đơn / Phiếu Xuất</div>

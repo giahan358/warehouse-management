@@ -33,12 +33,12 @@ export default function AdminDashboard() {
       .catch((error) => message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không tải được dashboard Admin'))
   }, [range])
   if (!data) return <Loading />
-  const { kpi, flow, tenants } = data
+  const { kpi, flow, customers } = data
 
   return (
     <div className="page">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Trung tâm Điều hành Kho vận Toàn diện</h1>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Trung tâm Điều hành Kho Tân Bình</h1>
         <span className="chip" style={{ padding: '6px 12px', fontSize: 12 }}>
           
         </span>
@@ -67,10 +67,10 @@ export default function AdminDashboard() {
         </Col>
 
         <Col xs={24} md={12} xl={{ flex: '20%' }}>
-          <Kpi label="Khách hàng B2B (Tenant)" icon={<ShopOutlined />}
+          <Kpi label="Khách hàng doanh nghiệp" icon={<ShopOutlined />}
             foot={<div className="foot"><span>SLA Kim Cương / Vàng</span><b style={{ color: '#0057c2' }}>{kpi.customers.contracts} hợp đồng</b></div>}>
             <div><span className="value">{kpi.customers.active}</span> <span style={{ color: '#0057c2', fontSize: 12 }}>đang hoạt động</span></div>
-            <div style={{ color: '#ba1a1a', fontSize: 12 }}>● {kpi.customers.locked} tài khoản LOCKED nợ cước</div>
+            <div style={{ color: '#ba1a1a', fontSize: 12 }}>● {kpi.customers.locked} tài khoản đã khóa còn nợ cước</div>
           </Kpi>
         </Col>
 
@@ -118,15 +118,15 @@ export default function AdminDashboard() {
 
       <div className="card-flat" style={{ marginTop: 16 }}>
         <div style={{ fontWeight: 600, fontSize: 16 }}>
-          <BankOutlined /> Sử dụng Kho theo Doanh nghiệp / Tenant <span className="chip cyan">Khuyên dùng Multi-tenant</span>
+          <BankOutlined /> Mức sử dụng kho theo khách hàng
         </div>
-        <div className="text-muted" style={{ marginBottom: 12 }}>Phân bổ thể tích chiếm dụng (m³) theo từng Tenant phục vụ tính cước lưu kho chính xác</div>
+        <div className="text-muted" style={{ marginBottom: 12 }}>Thể tích hàng đang lưu và hạn mức đăng ký tại kho Tân Bình.</div>
 
-        {tenants.map((t) => (
+        {customers.map((t) => (
           <div key={t.name} style={{ background: '#eff4ff', borderRadius: 8, padding: '8px 12px', marginBottom: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ fontWeight: 600 }}>
-                <span style={{ color: t.color }}>●</span> {t.name} <span className="chip" style={{ color: '#414755' }}>{t.zone}</span>
+                <span style={{ color: t.color }}>●</span> {t.name}
               </span>
               <span className="mono" style={{ fontWeight: 700 }}>
                 {formatNumber(t.volume)} m³ <span style={{ color: '#0057c2' }}>({t.percent}%)</span>
@@ -136,15 +136,14 @@ export default function AdminDashboard() {
               <span style={{ width: `${t.fill}%`, background: t.color, opacity: 0.9 }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }} className="text-muted mono">
-              <span>{t.quota}</span>
-              <span style={{ color: t.color, fontWeight: 600 }}>Cước tạm tính: {t.fee}</span>
+              <span>Hạn mức đăng ký: {t.quota}</span>
             </div>
           </div>
         ))}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', background: '#e5eeff', borderRadius: 8, padding: '10px 12px', marginTop: 12 }}>
           <span><FileTextOutlined /> Tổng hóa đơn tháng này: <b className="mono">{kpi.fee.total} đ</b></span>
-          <Link to="/customers">Quản lý Hợp đồng & Cước Tenant →</Link>
+          <Link to="/customers">Quản lý khách hàng & hợp đồng →</Link>
         </div>
       </div>
     </div>

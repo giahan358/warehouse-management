@@ -13,6 +13,7 @@ import com.warehouse.outbound.dto.UpdateOutboundActualQuantityRequest;
 import com.warehouse.outbound.dto.UpdateTrackingRequest;
 import com.warehouse.outbound.service.OutboundOrderService;
 import com.warehouse.security.SessionPrincipal;
+import com.warehouse.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
@@ -36,9 +37,11 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class OutboundOrderController {
     private final OutboundOrderService outboundOrderService;
+    private final NotificationService notificationService;
 
-    public OutboundOrderController(OutboundOrderService outboundOrderService) {
+    public OutboundOrderController(OutboundOrderService outboundOrderService, NotificationService notificationService) {
         this.outboundOrderService = outboundOrderService;
+        this.notificationService = notificationService;
     }
 
     @GetMapping("/outbound-orders")
@@ -72,7 +75,10 @@ public class OutboundOrderController {
     public ApiResponse<OutboundOrderDetailResponse> create(
             @AuthenticationPrincipal SessionPrincipal jwt,
             @Valid @RequestBody CreateOutboundOrderRequest request) {
-        return ApiResponse.success(outboundOrderService.create(jwt.getSubject(), request), "Tạo đơn xuất thành công");
+        var order = outboundOrderService.create(jwt.getSubject(), request);
+        notificationService.createForRoles(java.util.List.of("ADMIN", "WAREHOUSE_STAFF"), "OUTBOUND_CREATED",
+                "Có yêu cầu xuất kho mới", "Đơn " + order.orderCode() + " đang chờ xử lý.", "OUTBOUND_ORDER", order.id());
+        return ApiResponse.success(order, "Tạo đơn xuất thành công");
     }
 
     @GetMapping("/outbound-orders/{id}")
@@ -115,22 +121,30 @@ public class OutboundOrderController {
     @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_STAFF')")
     public ApiResponse<OutboundOrderDetailResponse> markInDelivery(
             @PathVariable Long id, @AuthenticationPrincipal SessionPrincipal jwt) {
-        return ApiResponse.success(outboundOrderService.markInDelivery(id, jwt.getSubject()),
+        var order = outboundOrderService.markInDelivery(id, jwt.getSubject());
+        notificationService.createForCustomer(order.customerId(), "OUTBOUND_IN_DELIVERY",
+                "Đơn xuất đang giao", "Đơn " + order.orderCode() + " đã được bàn giao vận chuyển.", "OUTBOUND_ORDER", order.id());
+        return ApiResponse.success(order,
                 "Đơn đã bàn giao cho đơn vị vận chuyển");
     }
 
     @PatchMapping("/outbound-orders/{id}/mark-delivered")
     @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_STAFF')")
     public ApiResponse<OutboundOrderDetailResponse> markDelivered(@PathVariable Long id) {
-        return ApiResponse.success(outboundOrderService.markDelivered(id), "Xác nhận giao hàng thành công");
+        var order = outboundOrderService.markDelivered(id);
+        notificationService.createForCustomer(order.customerId(), "OUTBOUND_DELIVERED",
+                "Đơn xuất đã giao", "Đơn " + order.orderCode() + " đã được giao thành công.", "OUTBOUND_ORDER", order.id());
+        return ApiResponse.success(order, "Xác nhận giao hàng thành công");
     }
 
     @PatchMapping("/outbound-orders/{id}/mark-returned")
     @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_STAFF')")
     public ApiResponse<OutboundOrderDetailResponse> markReturned(
             @PathVariable Long id, @Valid @RequestBody(required = false) MarkReturnedRequest request) {
-        return ApiResponse.success(outboundOrderService.markReturned(id,
-                request == null ? null : request.note()), "Xác nhận đơn hoàn thành công");
+        var order = outboundOrderService.markReturned(id, request == null ? null : request.note());
+        notificationService.createForCustomer(order.customerId(), "OUTBOUND_RETURNED",
+                "Đơn xuất đã hoàn hàng", "Đơn " + order.orderCode() + " đã được cập nhật trạng thái hoàn hàng.", "OUTBOUND_ORDER", order.id());
+        return ApiResponse.success(order, "Xác nhận đơn hoàn thành công");
     }
 
     @PatchMapping("/outbound-orders/{id}/cancel")

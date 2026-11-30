@@ -12,9 +12,12 @@ import com.warehouse.auth.service.AuthService;
 import com.warehouse.common.exception.BusinessException;
 import com.warehouse.common.response.ApiResponse;
 import com.warehouse.security.JwtService;
+import com.warehouse.security.RefreshTokenCookie;
+import com.warehouse.security.RefreshTokenService;
 import com.warehouse.security.SessionPrincipal;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,19 +28,28 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.warehouse.user.repository.UserRepository;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
     private final AuthService authService;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
+    private final RefreshTokenCookie refreshTokenCookie;
+    private final UserRepository userRepository;
 
-    public AuthController(AuthService authService, JwtService jwtService) {
+    public AuthController(AuthService authService, JwtService jwtService, RefreshTokenService refreshTokenService,
+            RefreshTokenCookie refreshTokenCookie, UserRepository userRepository) {
         this.authService = authService;
         this.jwtService = jwtService;
+        this.refreshTokenService = refreshTokenService;
+        this.refreshTokenCookie = refreshTokenCookie;
+        this.userRepository = userRepository;
     }
 
     @PostMapping("/register")
@@ -45,7 +57,7 @@ public class AuthController {
     public ApiResponse<AuthUserResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ApiResponse.success(
                 authService.register(request),
-                "Đăng ký thành công. Hãy xác minh địa chỉ email trước khi đăng nhập.");
+                "Đăng ký tài khoản thành công.");
     }
 
     @GetMapping(value = "/verify-email", produces = MediaType.TEXT_HTML_VALUE)
@@ -103,9 +115,23 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ApiResponse<AuthTokenResponse> login(@Valid @RequestBody LoginRequest request) {
+    public ApiResponse<AuthTokenResponse> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
         AuthUserResponse user = authService.login(request);
+        refreshTokenCookie.write(response, refreshTokenService.issue(user.id()));
         return ApiResponse.success(jwtService.createToken(user), "Đăng nhập thành công");
+    }
+
+    @PostMapping("/refresh")
+    public ApiResponse<AuthTokenResponse> refresh(
+            @CookieValue(name = "warehouse_refresh_token", required = false) String rawToken,
+            HttpServletResponse response) {
+        RefreshTokenService.RefreshSession session = refreshTokenService.rotate(rawToken);
+        String email = userRepository.findById(session.userId())
+                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Tài khoản không còn tồn tại"))
+                .getEmail();
+        AuthUserResponse user = authService.getCurrentUser(email);
+        refreshTokenCookie.write(response, session.replacement());
+        return ApiResponse.success(jwtService.createToken(user), "Làm mới phiên đăng nhập thành công");
     }
 
     @PostMapping("/setup-password")
@@ -123,7 +149,11 @@ public class AuthController {
 
     @PostMapping("/logout")
     @SecurityRequirement(name = "bearerAuth")
-    public ApiResponse<Void> logout() {
+    public ApiResponse<Void> logout(
+            @CookieValue(name = "warehouse_refresh_token", required = false) String rawToken,
+            HttpServletResponse response) {
+        refreshTokenService.revoke(rawToken);
+        refreshTokenCookie.clear(response);
         return ApiResponse.success(null, "Đăng xuất thành công");
     }
 

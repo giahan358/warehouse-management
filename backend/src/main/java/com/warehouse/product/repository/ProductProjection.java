@@ -28,6 +28,17 @@ public interface ProductProjection {
 
     BigDecimal getVolumeM3();
 
+    BigDecimal getWeightKg();
+    Integer getUnitsPerPallet();
+    Short getPalletTiers();
+    String getMasterCartonDescription();
+    Long getPreferredZoneId();
+    Boolean getTrackExpiry();
+    Short getExpiryWarningDays();
+    Boolean getFragile();
+    BigDecimal getMinStockQuantity();
+    BigDecimal getMaxStockQuantity();
+
     String getStatus();
 
     BigDecimal getOnHand();

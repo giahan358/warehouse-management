@@ -6,6 +6,12 @@
 .customer-sidebar {
   width: 198px;
   min-width: 198px;
+  flex: none;
+  height: 100vh;
+  align-self: flex-start;
+  position: sticky;
+  top: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -168,7 +174,9 @@
 }
 
 .customer-main-layout {
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 100vh;
   background: #f5f7fc !important;
 }
 
@@ -217,6 +225,46 @@
   margin-top: 2px;
   color: #7d8ba0;
   font-size: 9px;
+}
+
+.customer-notification-button {
+  border: 0;
+  background: transparent;
+  color: #26384f;
+  cursor: pointer;
+  font-size: 18px;
+  padding: 6px 8px;
+}
+
+.customer-notification-button:hover {
+  color: #0057c2;
+}
+
+.customer-account-trigger {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.customer-account-chevron {
+  color: #65758b;
+  font-size: 10px;
+}
+
+.customer-code-link {
+  color: #0057c2;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.customer-tracking-code {
+  color: #52657d;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: 12px;
 }
 
 .customer-content {
@@ -290,7 +338,6 @@
 .dashboard-card,
 .small-summary-card,
 .customer-data-card,
-.current-invoice-card,
 .profile-business-card,
 .capacity-profile-card {
   border: 1px solid #edf0f5;
@@ -518,32 +565,6 @@
 .small-summary-card .ant-statistic-content {
   color: #184575;
   font-size: 20px;
-}
-
-.current-invoice-card .ant-card-body {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 15px 18px;
-}
-
-.current-invoice-card .ant-statistic {
-  margin: 4px 0;
-}
-
-.current-invoice-card .ant-statistic-content {
-  color: #c83d42;
-  font-size: 24px;
-  font-weight: 700;
-}
-
-.invoice-current-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #6d7d93;
-  font-size: 10px;
 }
 
 .modal-footer-action {
@@ -797,8 +818,6 @@
     grid-template-columns: 1fr;
   }
 
-  .current-invoice-card .ant-card-body,
-  .invoice-current-meta,
   .profile-form-footer {
     align-items: flex-start;
     flex-direction: column;

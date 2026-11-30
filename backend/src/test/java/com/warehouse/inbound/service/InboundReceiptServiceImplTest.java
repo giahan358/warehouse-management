@@ -19,10 +19,13 @@ import com.warehouse.inbound.repository.InboundReceiptItemProjection;
 import com.warehouse.inbound.repository.InboundReceiptItemRepository;
 import com.warehouse.inbound.repository.InboundReceiptRepository;
 import com.warehouse.inventory.repository.InventoryRepository;
+import com.warehouse.inventory.service.InventoryMovementRecorder;
 import com.warehouse.invoice.repository.InvoiceRepository;
 import com.warehouse.product.repository.ProductRepository;
+import com.warehouse.product.model.Product;
 import com.warehouse.user.model.User;
 import com.warehouse.user.repository.UserRepository;
+import com.warehouse.zone.service.WarehouseZoneCapacityService;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -34,13 +37,15 @@ class InboundReceiptServiceImplTest {
     private final CustomerRepository customerRepository = mock(CustomerRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
     private final InventoryRepository inventoryRepository = mock(InventoryRepository.class);
+    private final ProductRepository productRepository = mock(ProductRepository.class);
     private final InboundReceiptServiceImpl service = new InboundReceiptServiceImpl(
             receiptRepository,
             itemRepository,
             customerRepository,
-            mock(ProductRepository.class),
+            productRepository,
             userRepository,
             inventoryRepository,
+            mock(InventoryMovementRecorder.class),
             mock(InvoiceRepository.class));
 
     @Test
@@ -55,6 +60,12 @@ class InboundReceiptServiceImplTest {
         when(receiptRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(receipt));
         when(customerRepository.findLockedById(2L)).thenReturn(Optional.of(mock(Customer.class)));
         when(itemRepository.findByReceiptIdOrderById(4L)).thenReturn(List.of(item));
+        Product product = new Product();
+        product.setVolumeM3(new BigDecimal("0.01"));
+        when(productRepository.findById(15L)).thenReturn(Optional.of(product));
+        com.warehouse.inventory.model.Inventory existingInventory = new com.warehouse.inventory.model.Inventory();
+        existingInventory.setQuantity(BigDecimal.ZERO);
+        when(inventoryRepository.findByCustomerIdAndProductId(2L, 15L)).thenReturn(Optional.of(existingInventory));
         User staff = new User();
         staff.setId(21L);
         when(userRepository.findByEmailIgnoreCase("staff@example.com")).thenReturn(Optional.of(staff));

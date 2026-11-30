@@ -12,6 +12,7 @@ import com.warehouse.invoice.dto.InvoiceSummaryResponse;
 import com.warehouse.invoice.dto.PaymentUrlResponse;
 import com.warehouse.invoice.service.InvoiceService;
 import com.warehouse.security.SessionPrincipal;
+import com.warehouse.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import com.warehouse.payment.service.PaymentService;
 import jakarta.validation.Valid;
@@ -36,10 +37,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class InvoiceController {
     private final InvoiceService invoiceService;
     private final PaymentService paymentService;
+    private final NotificationService notificationService;
 
-    public InvoiceController(InvoiceService invoiceService, PaymentService paymentService) {
+    public InvoiceController(InvoiceService invoiceService, PaymentService paymentService, NotificationService notificationService) {
         this.invoiceService = invoiceService;
         this.paymentService = paymentService;
+        this.notificationService = notificationService;
     }
 
     @GetMapping("/invoices")
@@ -63,8 +66,12 @@ public class InvoiceController {
     @PostMapping("/invoices")
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<InvoiceDetailResponse> create(@Valid @RequestBody CreateInvoiceRequest request) {
-        return ApiResponse.success(invoiceService.create(request), "Tạo hóa đơn thành công");
+    public ApiResponse<InvoiceDetailResponse> create(@Valid @RequestBody CreateInvoiceRequest request,
+            @AuthenticationPrincipal SessionPrincipal jwt) {
+        var invoice = invoiceService.create(request, jwt.getSubject());
+        notificationService.createForCustomer(invoice.customerId(), "INVOICE_CREATED",
+                "Có hóa đơn mới", "Hóa đơn " + invoice.invoiceCode() + " đã được phát hành.", "INVOICE", invoice.id());
+        return ApiResponse.success(invoice, "Tạo hóa đơn thành công");
     }
 
     @GetMapping("/invoices/me")

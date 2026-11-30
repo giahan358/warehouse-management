@@ -22,17 +22,24 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 
 class InventoryServiceImplTest {
     private final InventoryRepository inventoryRepository = mock(InventoryRepository.class);
     private final CustomerRepository customerRepository = mock(CustomerRepository.class);
     private final ProductRepository productRepository = mock(ProductRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final InventoryServiceImpl service = new InventoryServiceImpl(
             inventoryRepository,
             customerRepository,
             productRepository,
-            userRepository);
+            userRepository,
+            mock(com.warehouse.inventory.service.InventoryMovementRecorder.class),
+            jdbc);
 
     @Test
     void updatesLocationWithoutChangingStockQuantities() {
@@ -40,6 +47,10 @@ class InventoryServiceImplTest {
         inventory.setQuantity(new BigDecimal("12"));
         inventory.setAllocatedQuantity(new BigDecimal("3"));
         when(inventoryRepository.findById(10L)).thenReturn(Optional.of(inventory));
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(java.util.Map.of(
+                "id", 7L, "zone_code", "A", "status", "ACTIVE", "capacity_m3", new BigDecimal("1000"))));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForObject(anyString(), eq(BigDecimal.class), any())).thenReturn(BigDecimal.ONE);
         InventoryProjection projection = mock(InventoryProjection.class);
         when(projection.getStockStatus()).thenReturn("LOW");
         when(inventoryRepository.findInventoryViewById(10L)).thenReturn(Optional.of(projection));

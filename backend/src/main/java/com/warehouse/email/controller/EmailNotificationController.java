@@ -41,7 +41,7 @@ public class EmailNotificationController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_STAFF', 'CUSTOMER')")
     public ApiResponse<PageResponse<EmailNotificationResponse>> getHistory(
             @AuthenticationPrincipal SessionPrincipal jwt,
             @RequestParam(required = false) String status,
@@ -54,7 +54,7 @@ public class EmailNotificationController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WAREHOUSE_STAFF', 'CUSTOMER')")
     public ApiResponse<EmailNotificationResponse> getById(
             @PathVariable Long id, @AuthenticationPrincipal SessionPrincipal jwt) {
         String role = jwt.role().name();

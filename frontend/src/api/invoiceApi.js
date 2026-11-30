@@ -67,6 +67,8 @@ export const create = async (payload) => {
       quantity: item.quantity,
       unit: item.unit,
       unitPrice: item.unitPrice,
+      tariffId: item.tariffId ?? null,
+      overrideReason: item.overrideReason ?? null,
     })),
   }))
   return normalizeInvoice(response)

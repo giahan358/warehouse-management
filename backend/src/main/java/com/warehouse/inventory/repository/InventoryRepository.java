@@ -12,6 +12,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 
 public interface InventoryRepository extends JpaRepository<Inventory, Long> {
+    java.util.Optional<Inventory> findByCustomerIdAndProductId(Long customerId, Long productId);
     /** Locks the customer's inventory row while an outbound reservation is being changed. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from Inventory i where i.customerId = :customerId and i.productId = :productId order by i.id")
@@ -22,12 +23,15 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     @Query(
             value = """
                     INSERT INTO inventory
-                        (customer_id, product_id, quantity, allocated_quantity, location_code, expiry_date, updated_at)
+                        (customer_id, product_id, quantity, allocated_quantity, location_code, expiry_date, zone_id, updated_at)
                     VALUES
-                        (:customerId, :productId, :receivedQuantity, 0, :locationCode, NULL, :updatedAt)
+                        (:customerId, :productId, :receivedQuantity, 0, :locationCode, NULL,
+                         COALESCE((SELECT id FROM warehouse_zones WHERE zone_code = SUBSTRING_INDEX(SUBSTRING(:locationCode, 2), '-', 1) LIMIT 1),
+                                  (SELECT preferred_zone_id FROM products WHERE id = :productId)), :updatedAt)
                     ON DUPLICATE KEY UPDATE
                         quantity = quantity + :receivedQuantity,
                         location_code = COALESCE(:locationCode, location_code),
+                        zone_id = COALESCE(VALUES(zone_id), zone_id),
                         updated_at = :updatedAt
                     """,
             nativeQuery = true)
@@ -75,7 +79,6 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                       AND (:keyword IS NULL OR :keyword = ''
                            OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))
                            OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(p.barcode) LIKE LOWER(CONCAT('%', :keyword, '%'))
                            OR LOWER(i.location_code) LIKE LOWER(CONCAT('%', :keyword, '%')))
                       AND (:zone IS NULL OR SUBSTRING(i.location_code, 2, 1) = :zone)
                       AND (:stockStatus IS NULL
@@ -99,7 +102,6 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                       AND (:keyword IS NULL OR :keyword = ''
                            OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))
                            OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(p.barcode) LIKE LOWER(CONCAT('%', :keyword, '%'))
                            OR LOWER(i.location_code) LIKE LOWER(CONCAT('%', :keyword, '%')))
                       AND (:zone IS NULL OR SUBSTRING(i.location_code, 2, 1) = :zone)
                       AND (:stockStatus IS NULL

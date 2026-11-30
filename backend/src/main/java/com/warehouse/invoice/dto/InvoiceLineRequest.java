@@ -11,5 +11,10 @@ public record InvoiceLineRequest(
         @NotBlank @Size(max = 255) String description,
         @NotNull @DecimalMin("0.001") BigDecimal quantity,
         @NotBlank @Size(max = 30) String unit,
-        @NotNull @DecimalMin("0.00") BigDecimal unitPrice) {
+        @NotNull @DecimalMin("0.00") BigDecimal unitPrice,
+        Long tariffId,
+        String overrideReason) {
+    public InvoiceLineRequest(String description, BigDecimal quantity, String unit, BigDecimal unitPrice) {
+        this(description, quantity, unit, unitPrice, null, null);
+    }
 }

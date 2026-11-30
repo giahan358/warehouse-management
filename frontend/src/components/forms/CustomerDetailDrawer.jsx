@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Button, Drawer, Spin, Tabs, Tag } from 'antd'
+import { Button, Drawer, Form, Input, Modal, Select, Spin, Tabs, Tag, message } from 'antd'
 import {
-  CheckCircleFilled, ClockCircleFilled, DownloadOutlined, EditOutlined,
+  CheckCircleFilled, ClockCircleFilled, EditOutlined,
   FileDoneOutlined, FileTextOutlined, IdcardOutlined, AccountBookOutlined, UserOutlined, AppstoreOutlined, ShopOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
@@ -11,6 +11,7 @@ import PopupSection from '../common/PopupSection'
 import SegmentedBar from '../common/SegmentedBar'
 import { formatCurrency, formatNumber } from '../../utils/formatCurrency'
 import { formatDate } from '../../utils/formatDate'
+import { enumLabel } from '../../utils/enumLabels'
 
 const Row = ({ k, v }) => (
   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '4px 0' }}>
@@ -20,7 +21,10 @@ const Row = ({ k, v }) => (
 
 const Legend = ({ color, children }) => <span className="legend"><i style={{ background: color }} />{children}</span>
 
-function ContractTab({ d }) {
+function ContractTab({ d, onContactsChanged }) {
+  const [contactOpen, setContactOpen] = useState(false)
+  const [contactSaving, setContactSaving] = useState(false)
+  const [contactForm] = Form.useForm()
   const { capacity: cap, contract: c } = d
   const pct = cap.total ? ((cap.stored + cap.reserved) / cap.total) * 100 : 0
   const remain = c.expiresAt ? dayjs(c.expiresAt).diff(dayjs(), 'day') : null
@@ -50,7 +54,7 @@ function ContractTab({ d }) {
         <Row k="Kỳ hạn sao kê phí:" v={c.cycle} />
       </PopupSection>
 
-      <PopupSection title="Nhân Sự Ủy Quyền Nhận/Xuất Hàng" extra={<span className="chip">{d.authorized.length} nhân sự</span>} style={{ marginBottom: 0 }}>
+      <PopupSection title="Nhân Sự Ủy Quyền Nhận/Xuất Hàng" extra={<><span className="chip">{d.authorized.length} nhân sự</span> <Button size="small" type="link" onClick={() => setContactOpen(true)}>Thêm liên hệ</Button></>} style={{ marginBottom: 0 }}>
         {d.authorized.map((p) => (
           <div key={p.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#eff4ff', borderRadius: 8, padding: '8px 12px', marginBottom: 8 }}>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -60,10 +64,22 @@ function ContractTab({ d }) {
                 <div className="text-muted">{p.title} • SĐT: {p.phone}</div>
               </div>
             </div>
-            <Tag style={{ margin: 0 }}>{p.right}</Tag>
+            <Tag style={{ margin: 0 }}>{enumLabel(p.right)}</Tag>
           </div>
         ))}
       </PopupSection>
+      <Modal open={contactOpen} title="Thêm người được ủy quyền" confirmLoading={contactSaving} onCancel={() => setContactOpen(false)} onOk={async () => {
+        try { const values = await contactForm.validateFields(); setContactSaving(true); await customerApi.createAuthorizedContact(d.id, values); message.success('Đã thêm người được ủy quyền'); setContactOpen(false); contactForm.resetFields(); onContactsChanged?.() }
+        catch (error) { if (error?.errorFields) return; message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? 'Không lưu được liên hệ') }
+        finally { setContactSaving(false) }
+      }}>
+        <Form form={contactForm} layout="vertical">
+          <Form.Item name="fullName" label="Họ tên" rules={[{ required: true }]}><Input maxLength={150} /></Form.Item>
+          <Form.Item name="phone" label="Số điện thoại" rules={[{ required: true }]}><Input maxLength={30} /></Form.Item>
+          <Form.Item name="title" label="Chức danh"><Input maxLength={100} /></Form.Item>
+          <Form.Item name="permissionType" label="Quyền thao tác" rules={[{ required: true }]}><Select options={[{ value: 'RECEIVE', label: 'Nhận hàng' }, { value: 'DISPATCH', label: 'Gửi hàng' }, { value: 'BOTH', label: 'Nhận và gửi hàng' }]} /></Form.Item>
+        </Form>
+      </Modal>
     </>
   )
 }
@@ -71,14 +87,14 @@ function ContractTab({ d }) {
 function HistoryTab({ d }) {
   return (
     <PopupSection title="Lịch Sử Hóa Đơn Dịch Vụ Kho" style={{ marginBottom: 0 }}
-      extra={<Button size="small" type="link" icon={<DownloadOutlined />}>Tải sao kê năm 2024</Button>}>
+      extra={null}>
       {d.invoices.map((i) => (
         <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #e5eeff' }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             {i.paidAt ? <CheckCircleFilled style={{ color: '#389e0d', fontSize: 18 }} /> : <ClockCircleFilled style={{ color: '#d48806', fontSize: 18 }} />}
             <div style={{ lineHeight: 1.3 }}>
               <b className="mono-link">{i.id}</b> <span>({i.label})</span>
-              <div className="text-muted">{i.paidAt ? `${i.method} • ${formatDate(i.paidAt)}` : 'Chưa thanh toán'}</div>
+              <div className="text-muted">{i.paidAt ? `${enumLabel(i.method)} • ${formatDate(i.paidAt)}` : 'Chưa thanh toán'}</div>
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
@@ -129,7 +145,7 @@ export default function CustomerDetailDrawer({ open, customer, onClose, onCreate
   }, [open, customer])
 
   const items = detail && [
-    { key: 'contract', label: <span><FileDoneOutlined /> Hợp Đồng & Dung Lượng</span>, children: <ContractTab d={detail} /> },
+    { key: 'contract', label: <span><FileDoneOutlined /> Hợp Đồng & Dung Lượng</span>, children: <ContractTab d={detail} onContactsChanged={() => customerApi.getDetail(customer.id).then(setDetail)} /> },
     { key: 'history', label: <span><AccountBookOutlined /> Lịch Sử Phí & Giao Dịch</span>, children: <HistoryTab d={detail} /> },
     { key: 'location', label: <span><AppstoreOutlined /> Vị Trí Lưu Kho (Zone/Bay)</span>, children: <LocationTab d={detail} /> },
   ]
@@ -138,14 +154,14 @@ export default function CustomerDetailDrawer({ open, customer, onClose, onCreate
     <Drawer open={open} onClose={onClose} width={640} styles={drawerStyles}
       title={customer && (
         <PopupHeader icon={<ShopOutlined />} title={<span className="mono-link" style={{ fontSize: 15 }}>{customer.id}</span>}
-          tag={`${customer.plan} PACK`} subtitle={customer.name} />
+          tag={`${enumLabel(customer.plan)} · Gói dịch vụ`} subtitle={customer.name} />
       )}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <Button onClick={onClose}>Đóng bảng xem</Button>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button type="primary" style={{ background: '#006767' }} icon={<AccountBookOutlined />} onClick={() => onCreateInvoice?.(customer)}>Lập Hóa Đơn Cước</Button>
-            <Button type="primary" icon={<EditOutlined />} disabled title="Chưa có API gia hạn hợp đồng">Gia Hạn Hợp Đồng</Button>
+            <Button type="primary" icon={<EditOutlined />} onClick={() => onRenew?.(customer)}>Gia Hạn Hợp Đồng</Button>
           </div>
         </div>
       }>

@@ -183,7 +183,11 @@ public class PaymentServiceImpl implements PaymentService {
         return ipn("00", "Confirm Success");
     }
 
-    /** Reads the VNPay browser return without changing payment or invoice state. */
+    /**
+     * Handles the browser return. Production payment state is confirmed by VNPay IPN;
+     * local development can use the signed return as a fallback because VNPay cannot
+     * call a callback running on localhost.
+     */
     @Override
     @Transactional
     public String getVnpayReturnResult(Map<String, String> parameters) {
@@ -191,20 +195,24 @@ public class PaymentServiceImpl implements PaymentService {
         if (isValidSignature(parameters)) {
             String txnRef = parameters.get("vnp_TxnRef");
             Payment payment = txnRef == null ? null : paymentRepository.findByVnpTxnRef(txnRef).orElse(null);
+            if (payment != null && payment.getStatus() == PaymentStatus.PENDING && isDevelopmentProfile()) {
+                // Reuse IPN's signature, amount, idempotency, and invoice status checks.
+                processVnpayIpn(parameters);
+                payment = paymentRepository.findByVnpTxnRef(txnRef).orElse(null);
+            }
             if (payment != null && payment.getStatus() == PaymentStatus.SUCCESS) outcome = "success";
+            else if ("24".equals(parameters.get("vnp_ResponseCode"))) outcome = "cancelled";
+            else if (payment != null && payment.getStatus() == PaymentStatus.FAILED) outcome = "failed";
             else if (payment != null && payment.getStatus() == PaymentStatus.PENDING) outcome = "pending";
         }
-        return frontendBaseUrl + "/payment-result?status=" + outcome;
+        return frontendBaseUrl + "/customer/invoices?paymentResult=" + outcome;
     }
 
     /** Simulates a VNPay IPN signed with the configured secret; disabled unless explicitly enabled. */
     @Override
     @Transactional
     public VnpayIpnResponse processMockIpn(String txnRef, String responseCode, BigDecimal amount) {
-        boolean developmentProfile = java.util.Arrays.stream(activeProfiles.split(","))
-                .map(String::trim).anyMatch(profile -> profile.equalsIgnoreCase("dev")
-                        || profile.equalsIgnoreCase("development"));
-        if (!mockEnabled || !developmentProfile) {
+        if (!mockEnabled || !isDevelopmentProfile()) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "Mock IPN chỉ bật ở môi trường Development");
         }
         ensureVnpayConfigured();
@@ -219,6 +227,12 @@ public class PaymentServiceImpl implements PaymentService {
         params.put("vnp_TmnCode", tmnCode);
         params.put("vnp_SecureHash", hmacSha512(hashSecret, encodeParameters(new TreeMap<>(params))));
         return processVnpayIpn(params);
+    }
+
+    private boolean isDevelopmentProfile() {
+        return java.util.Arrays.stream(activeProfiles.split(","))
+                .map(String::trim).anyMatch(profile -> profile.equalsIgnoreCase("dev")
+                        || profile.equalsIgnoreCase("development"));
     }
 
     /** Searches payments with filters; controller restricts this endpoint to administrators. */

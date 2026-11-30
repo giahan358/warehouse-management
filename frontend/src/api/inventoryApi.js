@@ -81,8 +81,13 @@ export const getSummary = async (params) => {
 
 // BE exposes a product's current stock, not a movement history endpoint.
 export const getStockHistory = async (productId) => {
-  
-  throw new Error('Backend hiện chưa có API lịch sử biến động tồn kho.')
+  const page = unwrapApi(await axiosClient.get(`/inventory/${productId}/movements`, { params: { page: 0, size: 50 } }))
+  return (page?.content ?? []).map((row) => ({
+    ...row, type: row.type ?? row.movementType, title: row.type ?? row.movementType,
+    delta: Number(row.delta ?? row.quantityDelta), before: Number(row.before ?? row.quantityBefore), after: Number(row.after ?? row.quantityAfter),
+    note: row.note ?? '', time: row.time || row.occurredAt ? new Date(row.time ?? row.occurredAt).toLocaleString('vi-VN') : '—', by: row.by ?? row.actorName ?? 'Hệ thống',
+    route: row.referenceType && row.referenceId ? `${row.referenceType} #${row.referenceId}` : null,
+  }))
 }
 
 export const createSku = async (payload) => {
@@ -92,25 +97,32 @@ export const createSku = async (payload) => {
     throw new Error('Kích thước sản phẩm cần đủ Dài × Rộng × Cao (cm).')
   }
   const request = {
-    customerId: Number(payload.tenantId), sku: payload.sku, barcode: payload.barcode,
+    customerId: Number(payload.tenantId), sku: payload.sku,
     name: payload.name, category: payload.category, unit: payload.uom,
     lengthCm: dimensions[0], widthCm: dimensions[1], heightCm: dimensions[2],
+    weightKg: payload.weight == null ? null : Number(payload.weight),
+    unitsPerPallet: payload.unitsPerPallet == null ? null : Number(payload.unitsPerPallet),
+    palletTiers: payload.palletTiers == null ? null : Number(payload.palletTiers),
+    masterCartonDescription: payload.masterCarton || null,
+    preferredZoneId: payload.preferredZoneId ?? null,
+    trackExpiry: Boolean(payload.trackExpiry),
+    expiryWarningDays: payload.trackExpiry ? Number(payload.expiryWarningDays) || 60 : null,
+    fragile: Boolean(payload.fragile),
+    minStockQuantity: payload.minStock == null ? null : Number(payload.minStock),
+    maxStockQuantity: payload.maxStock == null ? null : Number(payload.maxStock),
   }
   const product = unwrapApi(await axiosClient.post('/products', request))
   return normalizeInventory({ ...product, customerName: payload.tenantName, inventoryId: null, onHand: 0, allocated: 0, available: 0 })
 }
 
-export const relocate = async ({ targets = [], zone, rack, shelf, bin }) => {
-  
-  if (!targets.length || !zone || !rack || !shelf || !bin) throw new Error('Cần chọn tồn kho và vị trí kệ mới.')
-  const locationCode = `Z${zone}-${rack}-${shelf}-${bin}`
+export const relocate = async ({ targets = [], zoneId, locationCode, reason }) => {
+  if (!targets.length || !zoneId || !locationCode) throw new Error('Cần chọn tồn kho và vị trí BIN/Rack mới.')
   return Promise.all(targets.map(async (target) => {
     const inventoryId = target.inventoryId ?? target.id
-    return unwrapApi(await axiosClient.patch(`/inventory/${inventoryId}/location`, { locationCode }))
+    return unwrapApi(await axiosClient.patch(`/inventory/${inventoryId}/location`, { locationCode, zoneId, reason }))
   }))
 }
 
-// There is no inventory audit/adjustment API in the current BE.
-export const createAudit = (payload) => Promise.reject(new Error('Backend hiện chưa có API tạo phiếu kiểm kê.'))
+export const createAudit = async (payload) => unwrapApi(await axiosClient.post('/inventory-audits', payload))
 
 export default { getAll, getStaffInventory, getSummary, getStockHistory, createSku, relocate, createAudit }

@@ -16,14 +16,20 @@ import org.springframework.stereotype.Component;
 public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler {
     private final AuthService authService;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
+    private final RefreshTokenCookie refreshTokenCookie;
     private final String frontendBaseUrl;
 
     public GoogleOAuth2SuccessHandler(
             AuthService authService,
             JwtService jwtService,
+            RefreshTokenService refreshTokenService,
+            RefreshTokenCookie refreshTokenCookie,
             @Value("${app.frontend.base-url:http://localhost:5173}") String frontendBaseUrl) {
         this.authService = authService;
         this.jwtService = jwtService;
+        this.refreshTokenService = refreshTokenService;
+        this.refreshTokenCookie = refreshTokenCookie;
         this.frontendBaseUrl = frontendBaseUrl.replaceAll("/+$", "");
     }
 
@@ -37,7 +43,11 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
             throw new ServletException("Google OAuth2 did not provide an email");
         }
         AuthUserResponse user = authService.getCurrentUser(email);
+        if (user.role() != com.warehouse.common.enums.UserRole.CUSTOMER) {
+            throw new ServletException("Google OAuth is available for Customer accounts only");
+        }
         String token = jwtService.createToken(user).accessToken();
-        response.sendRedirect(frontendBaseUrl + "/#access_token=" + token);
+        refreshTokenCookie.write(response, refreshTokenService.issue(user.id()));
+        response.sendRedirect(frontendBaseUrl + "/customer/overview#access_token=" + token);
     }
 }

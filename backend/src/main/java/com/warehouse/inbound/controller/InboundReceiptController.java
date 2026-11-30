@@ -18,6 +18,7 @@ import com.warehouse.inbound.dto.UpdateInboundItemRequest;
 import com.warehouse.inbound.dto.UpdateInboundReceiptRequest;
 import com.warehouse.inbound.service.InboundReceiptService;
 import com.warehouse.security.SessionPrincipal;
+import com.warehouse.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -44,9 +45,11 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class InboundReceiptController {
     private final InboundReceiptService inboundReceiptService;
+    private final NotificationService notificationService;
 
-    public InboundReceiptController(InboundReceiptService inboundReceiptService) {
+    public InboundReceiptController(InboundReceiptService inboundReceiptService, NotificationService notificationService) {
         this.inboundReceiptService = inboundReceiptService;
+        this.notificationService = notificationService;
     }
 
     @GetMapping
@@ -96,9 +99,15 @@ public class InboundReceiptController {
     public ApiResponse<InboundReceiptDetailResponse> create(
             @AuthenticationPrincipal SessionPrincipal jwt,
             @Valid @RequestBody CreateInboundReceiptRequest request) {
-        return ApiResponse.success(
-                inboundReceiptService.create(jwt.getSubject(), currentRole(jwt), request),
-                "Tạo phiếu nhập thành công");
+        var receipt = inboundReceiptService.create(jwt.getSubject(), currentRole(jwt), request);
+        if (jwt.role() == com.warehouse.common.enums.UserRole.CUSTOMER) {
+            notificationService.createForRoles(java.util.List.of("ADMIN", "WAREHOUSE_STAFF"), "INBOUND_CREATED",
+                    "Có phiếu nhập mới", "Phiếu " + receipt.receiptCode() + " đang chờ tiếp nhận.", "INBOUND_RECEIPT", receipt.id());
+        } else {
+            notificationService.createForCustomer(receipt.customerId(), "INBOUND_CREATED",
+                    "Phiếu nhập đã được tạo", "Phiếu " + receipt.receiptCode() + " đã được đăng ký.", "INBOUND_RECEIPT", receipt.id());
+        }
+        return ApiResponse.success(receipt, "Tạo phiếu nhập thành công");
     }
 
     @GetMapping("/{id}")
@@ -211,9 +220,10 @@ public class InboundReceiptController {
     public ApiResponse<InboundReceiptDetailResponse> confirm(
             @PathVariable Long id,
             @AuthenticationPrincipal SessionPrincipal jwt) {
-        return ApiResponse.success(
-                inboundReceiptService.confirm(id, jwt.getSubject()),
-                "Xác nhận nhập kho thành công");
+        var receipt = inboundReceiptService.confirm(id, jwt.getSubject());
+        notificationService.createForCustomer(receipt.customerId(), "INBOUND_CONFIRMED",
+                "Phiếu nhập đã hoàn tất", "Phiếu " + receipt.receiptCode() + " đã được xác nhận nhập kho.", "INBOUND_RECEIPT", receipt.id());
+        return ApiResponse.success(receipt, "Xác nhận nhập kho thành công");
     }
 
     @PatchMapping("/{id}/cancel")

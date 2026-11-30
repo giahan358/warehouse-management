@@ -16,6 +16,8 @@ frontend/.env.*
 backend/.env
 backend/.env.*
 !backend/.env.example
+backend/data/uploads/
+data/uploads/
 
 # IDE
 .idea/
@@ -29,3 +31,5 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+/backend/src/main/resources/application.properties

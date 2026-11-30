@@ -14,6 +14,7 @@ public interface InvoiceService {
             String month, Pageable pageable);
     InvoiceSummaryResponse getSummary(String month);
     InvoiceDetailResponse create(CreateInvoiceRequest request);
+    default InvoiceDetailResponse create(CreateInvoiceRequest request, String actorEmail) { return create(request); }
     PageResponse<InvoiceListResponse> getMyInvoices(String email, String status, String keyword, Pageable pageable);
     CurrentInvoiceResponse getCurrentInvoice(String email);
     InvoiceDetailResponse getById(Long id, String email, boolean admin);

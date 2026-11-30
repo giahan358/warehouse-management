@@ -1,25 +1,21 @@
 export const planOptions = [
-  { value: 'STANDARD', label: 'Standard (<200 m³ - Phí theo Pallet)' },
-  { value: 'PRO', label: 'Pro (200 - 1,000 m³ - Khu riêng biệt)' },
-  { value: 'ENTERPRISE', label: 'Enterprise (>1,000 m³ - Dedicated Hub)' },
-]
-
-export const hubOptions = [
-  { value: 'Kho Tân Bình - Hub 01 (Zone B)', label: 'Kho Tân Bình - Hub 01 (Zone B)' },
-  { value: 'Kho Long Hậu - Logistics Park (Zone C)', label: 'Kho Long Hậu - Logistics Park (Zone C)' },
-  { value: 'Kho VSIP 1 - Bình Dương (Zone A)', label: 'Kho VSIP 1 - Bình Dương (Zone A)' },
+  { value: 'STANDARD', label: 'Tiêu chuẩn (dưới 200 m³)' },
+  { value: 'PRO', label: 'Chuyên nghiệp (200–1.000 m³)' },
+  { value: 'ENTERPRISE', label: 'Doanh nghiệp (trên 1.000 m³)' },
 ]
 
 export const skuCategoryOptions = [
-  { value: 'COSMETIC', label: 'Mỹ phẩm & Chăm sóc da (Cosmetics)' },
-  { value: 'ELECTRONIC', label: 'Linh kiện Điện tử & Viễn thông (Electronics)' },
-  { value: 'FOOD', label: 'Thực phẩm & Đồ uống mát (Cold Food/Beverage)' },
-  { value: 'PHARMA', label: 'Dược phẩm & Thiết bị Y tế (Pharma / GSP)' },
-  { value: 'FASHION', label: 'Thời trang & May mặc (Apparel & Fashion)' },
+  { value: 'COSMETIC', label: 'Mỹ phẩm và chăm sóc da' },
+  { value: 'ELECTRONIC', label: 'Điện tử và viễn thông' },
+  { value: 'FOOD', label: 'Thực phẩm và đồ uống' },
+  { value: 'PHARMA', label: 'Dược phẩm và thiết bị y tế' },
+  { value: 'FASHION', label: 'Thời trang và may mặc' },
+  { value: 'PACKAGING', label: 'Bao bì' },
+  { value: 'OTHER', label: 'Khác' },
 ]
 
-export const uomOptions = ['Chai (Bottle)', 'Hộp (Box)', 'Thùng (Carton)', 'Bộ (Set)', 'Gói (Pack)']
-  .map((l) => ({ value: l.split(' (')[0], label: l }))
+export const uomOptions = ['Chai', 'Hộp', 'Thùng', 'Bộ', 'Gói']
+  .map((l) => ({ value: l, label: l }))
 
 export const storageZoneOptions = [
   { value: 'A', title: 'Zone A - Mát 18°C - 24°C', desc: 'Hàng Khô / Mỹ Phẩm / FMCG' },
@@ -34,28 +30,22 @@ export const relocationZoneOptions = [
 ]
 
 export const auditZoneOptions = [
-  { value: 'ALL', label: 'Toàn bộ Kho Tân Bình Central' },
+  { value: 'ALL', label: 'Toàn bộ kho Tân Bình' },
   { value: 'A', label: 'Zone A - Hàng Khô & Tiêu Dùng' },
   { value: 'B', label: 'Zone B - Linh Kiện & ESD Safe' },
   { value: 'C', label: 'Zone C - Kho Mát & Dược Phẩm (2°C - 8°C)' },
 ]
 
 export const serviceTierOptions = [
-  { value: 'PRO', label: 'Pro Storage (Ưu tiên lưu kho tiêu chuẩn)' },
-  { value: 'STANDARD', label: 'Standard (Cơ bản theo m³/tháng)' },
-  { value: 'ENTERPRISE', label: 'Enterprise (Phân khu riêng & Cross-docking)' },
+  { value: 'PRO', label: 'Chuyên nghiệp (ưu tiên lưu kho tiêu chuẩn)' },
+  { value: 'STANDARD', label: 'Tiêu chuẩn (tính theo m³/tháng)' },
+  { value: 'ENTERPRISE', label: 'Doanh nghiệp (hạn mức lưu trữ lớn)' },
 ]
 
 export const zoneAccessOptions = [
   { value: 'A', label: 'Zone A - Kho Mát (18°C - 22°C)' },
   { value: 'B', label: 'Zone B - Hàng Khô Tiêu Chuẩn' },
   { value: 'C', label: 'Zone C - Kho Lạnh Âm Sâu' },
-]
-
-export const branchOptions = [
-  { value: 'Kho Tân Bình - Hub Central HCM', label: 'Kho Tân Bình - Hub Central HCM' },
-  { value: 'Kho Long Hậu - Logistics Park', label: 'Kho Long Hậu - Logistics Park' },
-  { value: 'Kho VSIP 1 - Bình Dương Hub', label: 'Kho VSIP 1 - Bình Dương Hub' },
 ]
 
 export const shiftOptions = [

@@ -86,7 +86,7 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
       <Table rowKey="sku" size="small" loading={loading} columns={columns} dataSource={asn?.lines ?? []} pagination={false} scroll={{ x: 760 }} />
 
       {!readOnly && <div style={{ marginTop: 16, padding: 8, background: '#e6f0ff', borderRadius: 8, fontSize: 13 }}>
-        <InfoCircleOutlined style={{ color: '#0057c2' }} /> Bước tiếp theo: quét barcode từng Pallet và kiểm đếm thực tế để đối soát độ lệch so với ASN.
+        <InfoCircleOutlined style={{ color: '#0057c2' }} /> Bước tiếp theo: tìm SKU trong phiếu, nhập số lượng thực đếm và ghi nhận chênh lệch nếu có.
       </div>}
     </Modal>
   )

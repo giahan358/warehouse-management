@@ -82,7 +82,7 @@ class GoogleOAuth2UserServiceTest {
     }
 
     @Test
-    void linksVerifiedGoogleIdentityWithoutChangingExistingRole() {
+    void rejectsGoogleSignInForInternalStaffAccount() {
         userInfoJson = """
                 {"sub":"google-staff","email":"staff@example.com","email_verified":true,"name":"Staff"}
                 """;
@@ -93,12 +93,13 @@ class GoogleOAuth2UserServiceTest {
         when(userRepository.findByEmailIgnoreCase("staff@example.com")).thenReturn(Optional.of(existing));
         when(userRepository.save(existing)).thenReturn(existing);
 
-        service.loadUser(userInfoRequest());
+        OAuth2AuthenticationException exception = assertThrows(
+                OAuth2AuthenticationException.class,
+                () -> service.loadUser(userInfoRequest()));
 
+        assertEquals("google_customer_only", exception.getError().getErrorCode());
         assertEquals(UserRole.WAREHOUSE_STAFF, existing.getRole());
-        assertEquals("google-staff", existing.getGoogleId());
-        assertTrue(existing.isEmailVerified());
-        verify(userRepository).save(existing);
+        assertEquals(null, existing.getGoogleId());
     }
 
     @Test
@@ -121,6 +122,7 @@ class GoogleOAuth2UserServiceTest {
                 {"sub":"google-new","email":"staff@example.com","email_verified":true,"name":"Staff"}
                 """;
         User linkedToAnotherGoogleAccount = new User();
+        linkedToAnotherGoogleAccount.setRole(UserRole.CUSTOMER);
         linkedToAnotherGoogleAccount.setGoogleId("google-old");
         when(userRepository.findByEmailIgnoreCase("staff@example.com"))
                 .thenReturn(Optional.of(linkedToAnotherGoogleAccount));
@@ -132,6 +134,7 @@ class GoogleOAuth2UserServiceTest {
 
         User locked = new User();
         locked.setEmail("staff@example.com");
+        locked.setRole(UserRole.CUSTOMER);
         locked.setGoogleId("google-new");
         locked.setStatus(UserStatus.LOCKED);
         when(userRepository.findByEmailIgnoreCase("staff@example.com")).thenReturn(Optional.of(locked));
