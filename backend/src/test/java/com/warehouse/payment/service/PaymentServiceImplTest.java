@@ -18,6 +18,7 @@ import com.warehouse.invoice.model.Invoice;
 import com.warehouse.invoice.repository.InvoiceRepository;
 import com.warehouse.outbound.repository.OutboundOrderRepository;
 import com.warehouse.outbound.model.OutboundOrder;
+import com.warehouse.outbound.repository.CodSummaryProjection;
 import com.warehouse.payment.model.Payment;
 import com.warehouse.payment.repository.PaymentRepository;
 import com.warehouse.customer.repository.CustomerRepository;
@@ -30,6 +31,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
 import java.util.List;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import javax.crypto.Mac;
@@ -38,6 +41,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceImplTest {
@@ -49,6 +54,109 @@ class PaymentServiceImplTest {
     @Mock private OutboundOrderRepository orders;
     @Mock private CustomerRepository customers;
     @Mock private UserRepository users;
+
+    @Test
+    void paymentSearchMapsInvoiceInformationAndValidatesFilters() {
+        Payment payment = pendingPayment();
+        payment.setId(3L);
+        payment.setTransactionRef("COD-OUT-21");
+        when(payments.searchPayments(PaymentMethod.VNPAY, PaymentStatus.PENDING, 9L,
+                LocalDate.of(2026, 1, 1).atStartOfDay(), LocalDate.of(2026, 1, 3).atStartOfDay(), null,
+                PageRequest.of(0, 10))).thenReturn(new PageImpl<>(List.of(payment), PageRequest.of(0, 10), 1));
+        when(invoices.findById(9L)).thenReturn(Optional.of(unpaidInvoice()));
+
+        var page = service().getPayments(" vnpay ", "pending", 9L,
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 2), PageRequest.of(0, 10));
+
+        assertEquals(1, page.totalElements());
+        assertEquals("INV-9", page.content().getFirst().invoiceCode());
+        assertEquals("COD-OUT-21", page.content().getFirst().transactionRef());
+        assertThrows(BusinessException.class, () -> service().getPayments("BAD", null, null,
+                null, null, PageRequest.of(0, 10)));
+        assertThrows(BusinessException.class, () -> service().getPayments(null, null, null,
+                LocalDate.of(2026, 1, 2), LocalDate.of(2026, 1, 1), PageRequest.of(0, 10)));
+        assertThrows(BusinessException.class, () -> service().getPayments(null, null, null,
+                null, null, PageRequest.of(0, 101)));
+    }
+
+
+    @Test
+    void customerCanReadOwnedPaymentAndMissingAccountIsUnauthenticated() throws Exception {
+        Payment payment = pendingPayment();
+        payment.setId(3L);
+        Invoice invoice = unpaidInvoice();
+        invoice.setCustomerId(4L);
+        User user = new User();
+        user.setId(5L);
+        Customer customer = customerWithId(4L, 5L);
+        when(payments.findLockedById(3L)).thenReturn(Optional.of(payment));
+        when(invoices.findById(9L)).thenReturn(Optional.of(invoice));
+        when(users.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(user));
+        when(customers.findByUserId(5L)).thenReturn(Optional.of(customer));
+
+        assertEquals(PaymentStatus.PENDING, service().getPayment(3L, "owner@example.com", false).status());
+        when(users.findByEmailIgnoreCase("missing@example.com")).thenReturn(Optional.empty());
+        assertEquals("UNAUTHENTICATED", assertThrows(BusinessException.class,
+                () -> service().getPayment(3L, "missing@example.com", false)).getCode());
+    }
+
+    @Test
+    void codOrderListingCalculatesOffsetsAndCustomerListingIsScoped() throws Exception {
+        OutboundOrder order = codOrder();
+        when(orders.searchCodOrders(4L, CodStatus.COLLECTED, null, null, PageRequest.of(0, 10)))
+                .thenReturn(new PageImpl<>(List.of(order), PageRequest.of(0, 10), 1));
+        when(customers.findById(4L)).thenReturn(Optional.of(new Customer() {{ setBusinessName("Acme"); }}));
+        when(payments.sumByTransactionRefAndPaymentMethodAndStatus("COD-OUT-21", PaymentMethod.COD,
+                PaymentStatus.SUCCESS)).thenReturn(new BigDecimal("125.00"));
+        User user = new User();
+        user.setId(5L);
+        Customer profile = customerWithId(4L, 5L);
+        when(users.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(user));
+        when(customers.findByUserId(5L)).thenReturn(Optional.of(profile));
+
+        var page = service().getMyCodOrders("owner@example.com", "COLLECTED", PageRequest.of(0, 10));
+
+        assertEquals(1, page.totalElements());
+        assertEquals("Acme", page.content().getFirst().customerName());
+        assertEquals(new BigDecimal("125.00"), page.content().getFirst().offsetTotal());
+        assertEquals(new BigDecimal("375.00"), page.content().getFirst().remainingAmount());
+        assertThrows(BusinessException.class, () -> service().getCodOrders("INVALID", null, null,
+                null, PageRequest.of(0, 10)));
+        assertThrows(BusinessException.class, () -> service().getCodOrders(null, null, null,
+                null, PageRequest.of(0, 101)));
+    }
+
+    @Test
+    void codSummaryTreatsNullProjectionValuesAsZero() {
+        CodSummaryProjection summary = org.mockito.Mockito.mock(CodSummaryProjection.class);
+        when(orders.summarizeCod()).thenReturn(summary);
+
+        var result = service().getCodSummary();
+
+        assertEquals(0L, result.pendingCount());
+        assertEquals(BigDecimal.ZERO, result.pendingAmount());
+        assertEquals(BigDecimal.ZERO, result.collectedAmount());
+        assertEquals(BigDecimal.ZERO, result.confirmedAmount());
+        assertEquals(BigDecimal.ZERO, result.returnedAmount());
+    }
+
+    @Test
+    void codStatusUpdateRejectsInvalidTransitionsAndReturnsAlreadyAppliedTransition() {
+        assertEquals("INVALID_REQUEST", assertThrows(BusinessException.class,
+                () -> service().updateCodStatus(21L, CodStatus.PENDING_RECONCILE)).getCode());
+        OutboundOrder delivered = codOrder();
+        delivered.setCodStatus(CodStatus.COLLECTED);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(delivered));
+        when(customers.findById(4L)).thenReturn(Optional.empty());
+        when(payments.sumByTransactionRefAndPaymentMethodAndStatus("COD-OUT-21", PaymentMethod.COD,
+                PaymentStatus.SUCCESS)).thenReturn(null);
+
+        var response = service().updateCodStatus(21L, CodStatus.COLLECTED);
+
+        assertEquals(CodStatus.COLLECTED, response.codStatus());
+        assertEquals(BigDecimal.ZERO, response.offsetTotal());
+        verify(orders, never()).save(delivered);
+    }
 
     @Test
     void rejectsInvalidIpnSignatureWithoutChangingPayment() {
@@ -98,6 +206,26 @@ class PaymentServiceImplTest {
 
         assertEquals("VNPAY_NOT_CONFIGURED", exception.getCode());
         verify(invoices, never()).findLockedById(9L);
+    }
+
+    @Test
+    void vnpayCreationRejectsMissingInvoiceAndInvoiceThatCannotBePaid() throws Exception {
+        User user = new User();
+        user.setId(5L);
+        Customer customer = customerWithId(4L, 5L);
+        when(users.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(user));
+        when(customers.findByUserId(5L)).thenReturn(Optional.of(customer));
+        when(invoices.findLockedById(404L)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> service().createVnpayPayment(404L, "owner@example.com"));
+
+        Invoice alreadyPaid = unpaidInvoice();
+        alreadyPaid.setStatus(InvoiceStatus.PAID);
+        alreadyPaid.setCustomerId(4L);
+        when(invoices.findLockedById(9L)).thenReturn(Optional.of(alreadyPaid));
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service().createVnpayPayment(9L, "owner@example.com"));
+        assertEquals("INVOICE_ALREADY_PAID", exception.getCode());
+        verify(payments, never()).save(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -185,6 +313,26 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void developmentReturnUsesSignedIpnFallbackToConfirmPendingPayment() throws Exception {
+        Payment payment = pendingPayment();
+        Invoice invoice = unpaidInvoice();
+        when(payments.findByVnpTxnRef(TXN_REF)).thenReturn(Optional.of(payment));
+        when(payments.findLockedByVnpTxnRef(TXN_REF)).thenReturn(Optional.of(payment));
+        when(invoices.findLockedById(9L)).thenReturn(Optional.of(invoice));
+        PaymentServiceImpl developmentService = new PaymentServiceImpl(payments, invoices, orders, customers, users,
+                "TMN", SECRET, "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "http://localhost:8080/ipn",
+                "http://localhost:5173", false, "development");
+
+        String result = developmentService.getVnpayReturnResult(signed(Map.of(
+                "vnp_TxnRef", TXN_REF, "vnp_Amount", "12550", "vnp_ResponseCode", "00")));
+
+        assertEquals("http://localhost:5173/customer/invoices?paymentResult=success", result);
+        assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
+        assertEquals(InvoiceStatus.PAID, invoice.getStatus());
+        verify(payments).save(payment);
+    }
+
+    @Test
     void unsuccessfulVnpayResponseFailsPaymentWithoutPayingInvoice() throws Exception {
         Payment payment = pendingPayment();
         Invoice invoice = unpaidInvoice();
@@ -217,6 +365,58 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void signedIpnReturnsNotFoundForUnknownOrNoLongerLockedTransaction() throws Exception {
+        var unknown = service().processVnpayIpn(signed(Map.of(
+                "vnp_TxnRef", TXN_REF, "vnp_Amount", "12550", "vnp_ResponseCode", "00")));
+        assertEquals("01", unknown.RspCode());
+
+        Payment snapshot = pendingPayment();
+        when(payments.findByVnpTxnRef(TXN_REF)).thenReturn(Optional.of(snapshot));
+        when(invoices.findLockedById(9L)).thenReturn(Optional.of(unpaidInvoice()));
+        when(payments.findLockedByVnpTxnRef(TXN_REF)).thenReturn(Optional.empty());
+        var unlocked = service().processVnpayIpn(signed(Map.of(
+                "vnp_TxnRef", TXN_REF, "vnp_Amount", "12550", "vnp_ResponseCode", "00")));
+        assertEquals("01", unlocked.RspCode());
+    }
+
+    @Test
+    void malformedAmountAndCancelledInvoiceAreRejectedWithoutUpdatingPayment() throws Exception {
+        Payment payment = pendingPayment();
+        Invoice invoice = unpaidInvoice();
+        stubPendingPayment(payment, invoice);
+
+        var malformed = service().processVnpayIpn(signed(Map.of(
+                "vnp_TxnRef", TXN_REF, "vnp_Amount", "not-a-number", "vnp_ResponseCode", "00")));
+        assertEquals("04", malformed.RspCode());
+
+        invoice.setStatus(InvoiceStatus.CANCELLED);
+        var cancelled = service().processVnpayIpn(signed(Map.of(
+                "vnp_TxnRef", TXN_REF, "vnp_Amount", "12550", "vnp_ResponseCode", "00")));
+        assertEquals("02", cancelled.RspCode());
+        assertEquals(PaymentStatus.PENDING, payment.getStatus());
+        verify(payments, never()).save(payment);
+    }
+
+    @Test
+    void ipnIsIdempotentForFailedAndAlreadySuccessfulPayments() throws Exception {
+        Payment payment = pendingPayment();
+        Invoice invoice = unpaidInvoice();
+        stubPendingPayment(payment, invoice);
+        PaymentServiceImpl service = service();
+
+        payment.setStatus(PaymentStatus.FAILED);
+        var failedDuplicate = service.processVnpayIpn(signed(Map.of(
+                "vnp_TxnRef", TXN_REF, "vnp_Amount", "12550", "vnp_ResponseCode", "00")));
+        assertEquals("02", failedDuplicate.RspCode());
+        payment.setStatus(PaymentStatus.SUCCESS);
+        var successDuplicate = service.processVnpayIpn(signed(Map.of(
+                "vnp_TxnRef", TXN_REF, "vnp_Amount", "12550", "vnp_ResponseCode", "00")));
+        assertEquals("00", successDuplicate.RspCode());
+        verify(payments, never()).save(payment);
+    }
+
+
+    @Test
     void mockIpnIsUnavailableOutsideDevelopmentConfiguration() {
         BusinessException exception = org.junit.jupiter.api.Assertions.assertThrows(BusinessException.class,
                 () -> service().processMockIpn(TXN_REF, "00", new BigDecimal("125.50")));
@@ -243,6 +443,17 @@ class PaymentServiceImplTest {
         assertEquals(InvoiceStatus.PAID, invoice.getStatus());
         verify(payments).save(payment);
         verify(invoices).save(invoice);
+    }
+
+    @Test
+    void developmentMockIpnRejectsMissingTransaction() {
+        PaymentServiceImpl developmentService = new PaymentServiceImpl(payments, invoices, orders, customers, users,
+                "TMN", SECRET, "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "http://localhost:8080/ipn",
+                "http://localhost:5173", true, "dev");
+        when(payments.findLockedByVnpTxnRef("missing")).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> developmentService.processMockIpn("missing", "00", new BigDecimal("10.00")));
     }
 
     @Test
@@ -332,6 +543,23 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void collectedCodCanBeMarkedReturnedOnlyForReturnedShipment() {
+        OutboundOrder order = codOrder();
+        order.setStatus(OutboundStatus.RETURNED);
+        order.setCodStatus(CodStatus.PENDING_RECONCILE);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        when(orders.save(order)).thenReturn(order);
+        when(customers.findById(4L)).thenReturn(Optional.empty());
+        when(payments.sumByTransactionRefAndPaymentMethodAndStatus("COD-OUT-21", PaymentMethod.COD,
+                PaymentStatus.SUCCESS)).thenReturn(BigDecimal.ZERO);
+
+        var response = service().updateCodStatus(21L, CodStatus.RETURNED);
+
+        assertEquals(CodStatus.RETURNED, response.codStatus());
+        verify(orders).save(order);
+    }
+
+    @Test
     void rejectsCodOffsetThatExceedsCollectedAmount() {
         OutboundOrder order = codOrder();
         Invoice invoice = new Invoice();
@@ -387,6 +615,31 @@ class PaymentServiceImplTest {
         verify(payments, never()).save(org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    void codOffsetRequiresSameCustomerAndAnEligibleUnpaidInvoice() {
+        OutboundOrder order = codOrder();
+        User admin = new User();
+        admin.setId(3L);
+        Invoice foreignInvoice = new Invoice();
+        foreignInvoice.setId(77L);
+        foreignInvoice.setCustomerId(55L);
+        foreignInvoice.setTotalAmount(new BigDecimal("100.00"));
+        foreignInvoice.setStatus(InvoiceStatus.UNPAID);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        when(users.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(admin));
+        when(invoices.findLockedById(77L)).thenReturn(Optional.of(foreignInvoice));
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service().confirmCodOrder(21L, List.of(77L), "admin@example.com"));
+
+        foreignInvoice.setCustomerId(4L);
+        foreignInvoice.setStatus(InvoiceStatus.PAID);
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service().confirmCodOrder(21L, List.of(77L), "admin@example.com"));
+        assertEquals("INVOICE_ALREADY_PAID", exception.getCode());
+        verify(payments, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
     private PaymentServiceImpl service() {
         return new PaymentServiceImpl(payments, invoices, orders, customers, users, "TMN", SECRET,
                 "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "http://localhost:8080/ipn",
@@ -402,6 +655,15 @@ class PaymentServiceImplTest {
         order.setCodAmount(new BigDecimal("500.00"));
         order.setCodStatus(CodStatus.COLLECTED);
         return order;
+    }
+
+    private Customer customerWithId(Long id, Long userId) throws Exception {
+        Customer customer = new Customer();
+        Field idField = Customer.class.getDeclaredField("id");
+        idField.setAccessible(true);
+        idField.set(customer, id);
+        customer.setUserId(userId);
+        return customer;
     }
 
     private Payment pendingPayment() {
