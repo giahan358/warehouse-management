@@ -15,6 +15,12 @@ const FEE_LINES = [
 ]
 
 const VAT_RATE = 8
+const feeGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: '150px 100px minmax(230px, 1fr) 140px 160px',
+  gap: 12,
+  minWidth: 860,
+}
 
 const initialValues = () => ({
   fromDate: dayjs().startOf('month'),
@@ -79,7 +85,7 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
     <Drawer
       open={open}
       onClose={onClose}
-      width={520}
+      width="min(1040px, 100vw)"
       afterOpenChange={(o) => { if (!o) form.resetFields() }}
       styles={drawerStyles}
       title={<PopupHeader icon={<FileAddOutlined />} title="Lập Hóa Đơn Cước Dịch Vụ Mới"
@@ -113,25 +119,25 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
           </Form.Item>
         </div>
 
-        <div style={{ background: '#eff4ff', borderRadius: 8, padding: 16, marginBottom: 16 }}>
+        <div style={{ background: '#eff4ff', borderRadius: 8, padding: 16, marginBottom: 16, overflowX: 'auto' }}>
           <div style={{ fontWeight: 600, marginBottom: 12 }}>Hạng Mục Biểu Phí Dịch Vụ Cấu Thành</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr .75fr 1fr 1fr 1fr', gap: 8, marginBottom: 8, fontSize: 11, color: '#727786' }}>
+          <div style={{ ...feeGridStyle, marginBottom: 8, fontSize: 11, color: '#727786' }}>
             <span>HẠNG MỤC</span><span>SỐ LƯỢNG</span><span>BIỂU PHÍ</span><span>ĐƠN GIÁ (₫)</span><span style={{ textAlign: 'right' }}>THÀNH TIỀN</span>
           </div>
           {FEE_LINES.map((l) => (
-            <div key={l.name} style={{ display: 'grid', gridTemplateColumns: '1.2fr .75fr 1fr 1fr 1fr', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+            <div key={l.name} style={{ ...feeGridStyle, alignItems: 'center', marginBottom: 12 }}>
               <span style={{ fontWeight: 500 }}>{l.label}</span>
               <Form.Item name={l.name} noStyle>
                 <InputNumber min={0} precision={0} placeholder={l.placeholder} style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item name={`${l.name}TariffId`} noStyle>
-                <Select allowClear placeholder="Chọn biểu phí" options={tariffs.filter((tariff) => (tariff.service_type ?? tariff.serviceType) === l.serviceType).map((tariff) => ({ value: tariff.id, label: `${tariff.code} · ${tariff.unit_price ?? tariff.unitPrice}` }))}
+                <Select allowClear placeholder="Chọn biểu phí" style={{ width: '100%', minWidth: 0 }} options={tariffs.filter((tariff) => (tariff.service_type ?? tariff.serviceType) === l.serviceType).map((tariff) => ({ value: tariff.id, label: `${tariff.code} · ${tariff.unit_price ?? tariff.unitPrice}` }))}
                   onChange={(id) => { const tariff = tariffs.find((row) => row.id === id); if (tariff) form.setFieldValue(l.priceName, Number(tariff.unit_price ?? tariff.unitPrice)) }} />
               </Form.Item>
               <Form.Item name={l.priceName} noStyle>
                 <InputNumber min={0} precision={0} placeholder="Đơn giá" disabled={Boolean(values[`${l.name}TariffId`])} style={{ width: '100%' }} />
               </Form.Item>
-              <div className="mono" style={{ background: '#e5eeff', borderRadius: 6, padding: '4px 10px', textAlign: 'right', fontWeight: 600 }}>
+              <div className="mono" style={{ background: '#e5eeff', borderRadius: 6, padding: '4px 10px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>
                 {formatCurrency((values[l.name] || 0) * (values[l.priceName] || 0))}
               </div>
             </div>

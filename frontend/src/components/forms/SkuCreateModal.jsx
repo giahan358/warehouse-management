@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Checkbox, Form, Input, InputNumber, Modal, Select, message, notification } from 'antd'
 import {
   AppstoreAddOutlined, CheckCircleOutlined, ColumnHeightOutlined, ControlOutlined, LockOutlined,
-  ReloadOutlined, ShopOutlined, ThunderboltOutlined,
+  ShopOutlined, ThunderboltOutlined,
 } from '@ant-design/icons'
 import inventoryApi from '../../api/inventoryApi'
 import customerApi from '../../api/customerApi'
@@ -14,7 +14,6 @@ import { skuCategoryOptions, uomOptions } from "../../constants/internalOptions"
 import warehouseZoneApi from '../../api/warehouseZoneApi'
 
 const required = (msg) => [{ required: true, message: msg }]
-const genSku = () => `SKU-NW-${Math.floor(1000 + Math.random() * 9000)}`
 
 // "12 x 8 x 16" (cm) -> m³
 const toCbm = (text) => {
@@ -55,7 +54,6 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
 
   useEffect(() => {
     if (!open) return
-    form.setFieldsValue({ sku: genSku() })
     
     Promise.all([customerApi.getAll({ page: 0, size: 100 }), metaApi.getOptions(), warehouseZoneApi.getZones({ activeOnly: true })])
       .then(([customers, options, zoneRows]) => {
@@ -71,7 +69,6 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
 
   const dimensions = Form.useWatch('dimensions', form)
   const uom = Form.useWatch('uom', form)
-  const trackExpiry = Form.useWatch('trackExpiry', form)
   const cbm = toCbm(dimensions)
 
   const handleSubmit = async () => {
@@ -105,7 +102,7 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
   return (
     <Modal open={open} onCancel={onClose} width={860} centered afterClose={() => form.resetFields()}
       styles={{ ...modalStyles, body: { ...modalStyles.body, maxHeight: '68vh', overflowY: 'auto', background: '#f8f9ff' } }}
-      title={<PopupHeader icon={<AppstoreAddOutlined />} title="Khai Báo Mặt Hàng SKU Mới (Product Master Data)" tag="Admin Master • UC06"
+      title={<PopupHeader icon={<AppstoreAddOutlined />} title="Khai Báo Mặt Hàng SKU Mới (Product Master Data)"
         subtitle="Thiết lập danh mục sản phẩm, quy cách đóng gói và điều kiện bảo quản cho đúng chủ hàng." />}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -116,7 +113,7 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
         </div>
       }>
       <Form form={form} layout="vertical"
-        initialValues={{ uom: 'Chai', trackExpiry: false, expiryWarningDays: 60, fragile: false, unitsPerPallet: 48 }}>
+        initialValues={{ uom: 'chai', fragile: false, unitsPerPallet: 48 }}>
         <PopupSection icon={<ShopOutlined />} title="1. THÔNG TIN CƠ BẢN & CHỦ HÀNG">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>
             <Form.Item name="tenantId" label="Chủ Hàng / Doanh Nghiệp B2B" rules={required('Chọn chủ hàng')}>
@@ -125,13 +122,8 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
             <Form.Item name="category" label="Ngành Hàng / Phân Loại (Category)" rules={required('Chọn ngành hàng')}>
               <Select placeholder="Chọn ngành hàng" options={categoryOptions} />
             </Form.Item>
-            <Form.Item label="Mã SKU Độc Bản (System / Custom)" required style={{ marginBottom: 0 }}>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <Form.Item name="sku" noStyle rules={[...required('Nhập mã SKU'), { pattern: /^SKU-[A-Z0-9-]{3,}$/, message: 'Dạng SKU-XX-0000' }]}>
-                  <Input className="mono" style={{ fontWeight: 600, color: '#0057c2' }} />
-                </Form.Item>
-                <Button icon={<ReloadOutlined />} onClick={() => form.setFieldsValue({ sku: genSku() })}>Tự sinh</Button>
-              </div>
+            <Form.Item label="Mã SKU" style={{ marginBottom: 0 }}>
+              <Input disabled placeholder="Tự động sinh khi lưu sản phẩm" />
             </Form.Item>
           </div>
           <Form.Item name="name" label="Tên Sản Phẩm / Danh Pháp Hàng Hóa" rules={required('Nhập tên sản phẩm')} style={{ marginBottom: 0 }}>
@@ -173,19 +165,9 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
             <ZoneCards zones={zones} />
           </Form.Item>
           <div style={{ background: '#eff4ff', borderRadius: 8, padding: 12 }}>
-            <div style={{ fontWeight: 600, marginBottom: 6 }}>Kiểm soát hạn sử dụng (FEFO/FIFO Batch)</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
-              <Form.Item name="trackExpiry" valuePropName="checked" noStyle>
-                <Checkbox>Bắt buộc nhập Ngày sản xuất / Hạn sử dụng khi Inbound</Checkbox>
-              </Form.Item>
-              <span>
-                Cảnh báo Cận Date trước{' '}
-                <Form.Item name="expiryWarningDays" noStyle>
-                  <InputNumber min={1} max={365} precision={0} disabled={!trackExpiry} style={{ width: 80 }} />
-                </Form.Item>{' '}ngày
-              </span>
               <Form.Item name="fragile" valuePropName="checked" noStyle>
-                <Checkbox>Hàng giá trị cao / Dễ vỡ</Checkbox>
+                <Checkbox>Hàng dễ vỡ</Checkbox>
               </Form.Item>
             </div>
           </div>

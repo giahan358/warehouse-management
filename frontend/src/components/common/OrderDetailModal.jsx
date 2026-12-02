@@ -4,6 +4,7 @@ import { CheckCircleOutlined, CloseCircleOutlined, PlayCircleOutlined, WarningOu
 import StatusTag from './StatusTag'
 import { FULFILLMENT_STATUS } from '../../constants/statuses'
 import { enumLabel } from '../../utils/enumLabels'
+import DocumentPdfButton from './DocumentPdfButton'
 
 const label = { fontSize: 11, color: '#727786', textTransform: 'uppercase' }
 
@@ -71,6 +72,7 @@ export default function OrderDetailModal({ order, onClose, onStart, onShortage, 
           </span>
           <span style={{ display: 'inline-flex', gap: 8 }}>
             <Button onClick={onClose}>Đóng</Button>
+            {order && <DocumentPdfButton resource="outbound-orders" id={order.orderId} filename={`phieu-xuat-${order.id}.pdf`} />}
             {!reportMode && order?.status === 'PENDING' && (
               <Button type="primary" icon={<PlayCircleOutlined />} onClick={onStart}>Bắt đầu lấy hàng</Button>
             )}

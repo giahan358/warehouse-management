@@ -59,7 +59,7 @@ class ProductServiceImplTest {
                 " Product ",
                 ProductCategory.OTHER,
                 null,
-                " unit ",
+                " thùng ",
                 new BigDecimal("100"),
                 new BigDecimal("50"),
                 new BigDecimal("20")));
@@ -249,7 +249,48 @@ class ProductServiceImplTest {
 
     private ProductRequest productRequest(String sku, BigDecimal length, BigDecimal width, BigDecimal height) {
         return new ProductRequest(
-                null, sku, null, "Product", null, null, "unit", length, width, height);
+                null, sku, null, "Product", null, null, "thùng", length, width, height);
+    }
+
+    @Test
+    void generatesDistinctSkusOnServerWhenCustomerOmitsSku() {
+        User user = new User();
+        user.setId(5L);
+        Customer customer = mock(Customer.class);
+        when(customer.getId()).thenReturn(2L);
+        when(userRepository.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(user));
+        when(customerRepository.findByUserId(5L)).thenReturn(Optional.of(customer));
+        java.util.List<String> skus = new java.util.ArrayList<>();
+        when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(invocation -> {
+            Product product = invocation.getArgument(0);
+            skus.add(product.getSku());
+            return product;
+        });
+        ProductProjection generatedProjection = productProjection();
+        when(productRepository.findProductViewById(null)).thenReturn(Optional.of(generatedProjection));
+        service.create("owner@example.com", "CUSTOMER", productRequest(null, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN));
+        service.create("owner@example.com", "CUSTOMER", productRequest("  ", BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN));
+        org.assertj.core.api.Assertions.assertThat(skus).hasSize(2).doesNotHaveDuplicates()
+                .allMatch(sku -> sku.matches("SKU-2-[A-F0-9]{32}"));
+    }
+
+    @Test
+    void generatesSkuForAdminAndRejectsServiceUnitsBeforeWriting() {
+        when(customerRepository.existsById(2L)).thenReturn(true);
+        when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        ProductProjection generatedProjection = productProjection();
+        when(productRepository.findProductViewById(null)).thenReturn(Optional.of(generatedProjection));
+        service.create("admin@example.com", "ADMIN", new ProductRequest(2L, null, null, "Product", null, null,
+                "hộp", BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN));
+        var captor = org.mockito.ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).saveAndFlush(captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().getSku()).matches("SKU-2-[A-F0-9]{32}");
+        for (String unit : java.util.List.of("m3", "m³", "chuyến", "kỳ")) {
+            BusinessException error = assertThrows(BusinessException.class, () -> service.create("admin@example.com", "ADMIN",
+                    new ProductRequest(2L, null, null, "Product", null, null, unit, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN)));
+            assertEquals("INVALID_PRODUCT_UNIT", error.getCode());
+        }
+        verify(productRepository, org.mockito.Mockito.times(1)).saveAndFlush(any(Product.class));
     }
 
     private ProductProjection productProjection() {

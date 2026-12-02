@@ -3,6 +3,8 @@ import { Button, Modal, Table, message } from 'antd'
 import { CheckSquareOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import inboundApi from '../../api/inboundApi'
 import { formatNumber } from '../../utils/formatCurrency'
+import { enumLabel } from '../../utils/enumLabels'
+import DocumentPdfButton from './DocumentPdfButton'
 
 const label = { fontSize: 11, color: '#727786', textTransform: 'uppercase' }
 
@@ -44,12 +46,13 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
       title={
         <span>
           Chi tiết Phiếu Nhập Kho ASN: <span className="mono">{asn?.id ?? receiptId}</span>{' '}
-          {asn && <span className="chip">{asn.dockLabel}</span>}
+          {asn && <span className="chip">{enumLabel(asn.status)}</span>}
         </span>
       }
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <Button onClick={onClose}>Đóng</Button>
+          {asn && <DocumentPdfButton resource="inbound-receipts" id={asn.receiptId ?? receiptId} filename={`phieu-nhap-${asn.id}.pdf`} />}
           {!readOnly && <span style={{ display: 'inline-flex', gap: 8 }}>
             <Button type="primary" icon={<CheckSquareOutlined />} disabled={!asn} onClick={onCount}>
               Vào màn hình Kiểm đếm & Nhập SL thực tế

@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 
 public record ProductRequest(
         Long customerId,
-        @NotBlank @Size(max = 100) String sku,
+        @Size(max = 100) String sku,
         @Size(max = 50) String barcode,
         @NotBlank @Size(max = 200) String name,
         ProductCategory category,

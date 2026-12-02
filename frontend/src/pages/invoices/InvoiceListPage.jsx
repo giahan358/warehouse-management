@@ -22,6 +22,8 @@ import { formatCurrency } from '../../utils/formatCurrency'
 import { enumLabel } from '../../utils/enumLabels'
 
 export default function InvoiceListPage() {
+  const [messageApi, contextHolder] = message.useMessage()
+  const [sendingInvoiceId, setSendingInvoiceId] = useState(null)
   const location = useLocation()
   const createFor = location.state?.createFor
 
@@ -94,11 +96,18 @@ export default function InvoiceListPage() {
   }
 
   const sendInvoiceEmail = async (invoice) => {
+    if (sendingInvoiceId !== null) return
+    const invoiceId = invoice.invoiceId ?? invoice.id
+    const messageKey = `send-invoice-${invoiceId}`
+    setSendingInvoiceId(invoiceId)
+    messageApi.loading({ key: messageKey, content: 'Đang gửi hóa đơn qua email...', duration: 0 })
     try {
-      await invoiceApi.sendEmail(invoice.invoiceId ?? invoice.id)
-      message.success(`Đã gửi hóa đơn ${invoice.id} qua email khách hàng`)
+      await invoiceApi.sendEmail(invoiceId)
+      messageApi.success({ key: messageKey, content: `Đã gửi hóa đơn ${invoice.id} qua email khách hàng.`, duration: 4 })
     } catch (error) {
-      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không gửi được email hóa đơn')
+      messageApi.error({ key: messageKey, content: error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không gửi được email hóa đơn. Vui lòng thử lại.', duration: 5 })
+    } finally {
+      setSendingInvoiceId(null)
     }
   }
 
@@ -120,7 +129,7 @@ export default function InvoiceListPage() {
           <Tooltip title="Xem chi tiết"><Button type="text" onClick={() => openDetail(r)} icon={<EyeOutlined style={{ color: '#0057c2' }} />} /></Tooltip>
           {r.status !== 'PAID' && r.status !== 'CANCELLED' && (
             <>
-              <Tooltip title="Gửi hóa đơn qua email"><Button type="text" onClick={() => sendInvoiceEmail(r)} icon={<SendOutlined style={{ color: '#0057c2' }} />} /></Tooltip>
+              <Tooltip title="Gửi hóa đơn qua email"><Button type="text" aria-label={`Gửi hóa đơn ${r.id} qua email`} loading={sendingInvoiceId === (r.invoiceId ?? r.id)} disabled={sendingInvoiceId !== null} onClick={() => sendInvoiceEmail(r)} icon={<SendOutlined style={{ color: '#0057c2' }} />} /></Tooltip>
               <Tooltip title="Hủy hóa đơn"><Button type="text" onClick={() => setCancelTarget(r)} icon={<CloseOutlined style={{ color: '#ba1a1a' }} />} /></Tooltip>
             </>
           )}
@@ -131,6 +140,7 @@ export default function InvoiceListPage() {
 
   return (
     <div className="page">
+      {contextHolder}
  <InternalSummary loadSummary={invoiceApi.getSummary} fields={[["totalInvoices","Tổng hóa đơn"],["totalUnpaid","Chưa thanh toán"],["totalOverdue","Quá hạn"],["totalPaidAmount","Đã thanh toán (₫)"],["totalUnpaidAmount","Chưa thanh toán (₫)"]]} />
       <PageHeader
         eyebrow="PORTAL QUẢN TRỊ / TÀI CHÍNH & CƯỚC PHÍ / HÓA ĐƠN & PHÍ DỊCH VỤ VNPAY"

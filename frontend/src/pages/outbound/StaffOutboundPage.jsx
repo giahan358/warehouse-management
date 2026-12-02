@@ -27,7 +27,6 @@ export default function StaffOutboundPage() {
   const [trackingOrder, setTrackingOrder] = useState(null)
   const [trackingForm, setTrackingForm] = useState({ carrier: undefined, trackingCode: '' })
   const [carrierOptions, setCarrierOptions] = useState([])
-  const [reportOrder, setReportOrder] = useState(null)
 
   const load = async () => {
     try {
@@ -122,11 +121,6 @@ export default function StaffOutboundPage() {
     }
   }
 
-  const openHandoverReport = async (order) => {
-    try { setReportOrder(await outboundApi.getHandoverReport(order.orderId ?? order.id)) }
-    catch (error) { message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không tải được biên bản bàn giao') }
-  }
-
   const actions = (r) => {
     switch (r.status) {
       case 'PENDING':
@@ -142,12 +136,11 @@ export default function StaffOutboundPage() {
         return <Button size="small" icon={<InboxOutlined />} onClick={() => openTracking(r)}>Bàn giao xe 3PL</Button>
       case 'IN_DELIVERY':
         return <span style={{ display: 'inline-flex', gap: 8 }}>
-          <a onClick={() => openHandoverReport(r)}>Xem biên bản bàn giao</a>
           <Button size="small" onClick={() => advance(r, 'DELIVERED')}>Đã giao</Button>
           <Button size="small" danger onClick={() => advance(r, 'RETURNED')}>Hoàn hàng</Button>
         </span>
       default:
-        return <a onClick={() => openHandoverReport(r)}>Xem biên bản bàn giao</a>
+        return null
     }
   }
 
@@ -333,7 +326,6 @@ export default function StaffOutboundPage() {
           onChange={(event) => setTrackingForm((form) => ({ ...form, trackingCode: event.target.value }))} />
       </Modal>
 
-      <OrderDetailModal order={reportOrder} reportMode onClose={() => setReportOrder(null)} />
     </div>
   )
 }

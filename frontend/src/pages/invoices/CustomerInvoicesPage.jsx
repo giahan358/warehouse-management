@@ -21,6 +21,7 @@ import CustomerStatusTag from '../../components/common/CustomerStatusTag';
 import useApiData from '../../utils/useApiData';
 import { formatCurrency, formatDate, formatNumber } from '../../utils/customerFormatters';
 import { enumLabel } from '../../utils/enumLabels';
+import { downloadDocumentPdf } from '../../api/documentReportApi';
 
 const pageSize = 10;
 
@@ -194,7 +195,7 @@ export default function InvoicesPage() {
         </ApiPanel>
       </Card>
 
-      <Modal title="Chi tiết hóa đơn" open={detailOpen} onCancel={() => setDetailOpen(false)} footer={null} width={860}>
+      <Modal title="Chi tiết hóa đơn" open={detailOpen} onCancel={() => setDetailOpen(false)} footer={selectedInvoice ? <Button onClick={() => downloadDocumentPdf(`/invoices/${selectedInvoice.id}/pdf`, `hoa-don-${selectedInvoice.invoiceCode}.pdf`).catch((error) => message.error(getApiErrorMessage(error)))}>Tải hóa đơn PDF</Button> : null} width={860}>
         {busy && !selectedInvoice ? <div className="modal-loading">Đang tải chi tiết hóa đơn...</div> : selectedInvoice && (
           <>
             <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
