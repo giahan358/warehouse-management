@@ -97,7 +97,7 @@ export const createSku = async (payload) => {
     throw new Error('Kích thước sản phẩm cần đủ Dài × Rộng × Cao (cm).')
   }
   const request = {
-    customerId: Number(payload.tenantId), sku: payload.sku,
+    customerId: Number(payload.tenantId),
     name: payload.name, category: payload.category, unit: payload.uom,
     lengthCm: dimensions[0], widthCm: dimensions[1], heightCm: dimensions[2],
     weightKg: payload.weight == null ? null : Number(payload.weight),

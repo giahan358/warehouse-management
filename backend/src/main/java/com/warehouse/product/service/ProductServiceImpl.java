@@ -23,6 +23,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.UUID;
+import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -107,10 +109,16 @@ public class ProductServiceImpl implements ProductService {
         }
 
         validateDimensions(request.lengthCm(), request.widthCm(), request.heightCm());
-        ensureSkuAvailable(ownerCustomerId, request.sku(), null);
+        ProductUnits.validate(request.unit());
+        String sku = blankToNull(request.sku());
+        if (sku == null) {
+            sku = "SKU-" + ownerCustomerId + "-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+        }
+        ensureSkuAvailable(ownerCustomerId, sku, null);
         Product product = new Product();
         product.setCustomerId(ownerCustomerId);
         applyProductFields(product, request);
+        product.setSku(sku);
         product.setStatus(ProductStatus.ACTIVE);
         product.setCreatedAt(LocalDateTime.now(BUSINESS_ZONE));
         return saveAndRead(product);
@@ -135,6 +143,7 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> customerNotFound(current.getCustomerId()));
         Product product = productRepository.findLockedById(id).orElseThrow(() -> productNotFound(id));
         validateDimensions(request.lengthCm(), request.widthCm(), request.heightCm());
+        ProductUnits.validate(request.unit());
         ensureSkuAvailable(product.getCustomerId(), request.sku(), id);
         ensureCapacityForVolumeChange(customer, product, request);
         applyProductFields(product, request);
@@ -179,7 +188,6 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private void applyProductFields(Product product, ProductRequest request) {
-        product.setSku(request.sku().trim());
         product.setBarcode(blankToNull(request.barcode()));
         product.setName(request.name().trim());
         product.setCategory(request.category());

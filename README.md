@@ -27,6 +27,7 @@ Hệ thống cung cấp dịch vụ tiếp nhận, lưu trữ và xuất hàng c
 | Điều hướng | React Router | Chuyển trang theo chức năng và vai trò |
 | Gọi API | Axios | Kết nối Frontend với Backend |
 | Backend | Java 17+ + Spring Boot 3.x | Xây dựng REST API |
+| Báo cáo PDF | JasperReports Library 7.1.1 + JasperReports PDF exporter | Tạo PDF hóa đơn, phiếu nhập và phiếu xuất từ dữ liệu backend |
 | Quản lý schema DB | MySQL + SQL | Tạo cấu trúc database từ `docs/warehouse_db.sql`; Hibernate không tự sửa schema |
 | Bảo mật | Spring Security JWT Bearer + OAuth2 Client | Đăng nhập email/Google, xác thực và phân quyền |
 | Database | MySQL | Lưu dữ liệu nghiệp vụ |
@@ -35,6 +36,12 @@ Hệ thống cung cấp dịch vụ tiếp nhận, lưu trữ và xuất hàng c
 | Kiểm thử BE | JUnit + Mockito | Kiểm thử service và nghiệp vụ |
 | Quản lý source | Git + GitHub | Phối hợp nhóm, quản lý phiên bản |
 | Triển khai bổ sung | Docker + Docker Compose | Đóng gói và chạy ứng dụng đồng nhất |
+
+### Báo cáo PDF và giấy phép
+
+Backend dùng JasperReports Library `7.1.1` cùng module `jasperreports-pdf` để xuất chứng từ PDF. JasperReports Library Community được Jaspersoft công bố theo giấy phép LGPLv3; cần giữ thông tin giấy phép và bản quyền khi phân phối. Jaspersoft Studio Community là công cụ thiết kế mẫu riêng, không phải dependency runtime của ứng dụng. Từ phiên bản 6.21.3, Studio Community được cung cấp theo giấy phép kiểu BSD.
+
+Các mẫu PDF phục vụ hóa đơn dịch vụ theo kỳ, phiếu nhập theo từng phiếu và phiếu xuất/bàn giao theo từng đơn. Khi nâng phiên bản hoặc phân phối ứng dụng, rà soát license các dependency bắc cầu thực tế; nội dung này là ghi nhận kỹ thuật, không thay thế tư vấn pháp lý.
 
 ## 3. Phân quyền và chức năng từng vai trò
 

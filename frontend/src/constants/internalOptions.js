@@ -1,7 +1,7 @@
 export const planOptions = [
-  { value: 'STANDARD', label: 'Tiêu chuẩn (dưới 200 m³)' },
-  { value: 'PRO', label: 'Chuyên nghiệp (200–1.000 m³)' },
-  { value: 'ENTERPRISE', label: 'Doanh nghiệp (trên 1.000 m³)' },
+  { value: 'STANDARD', label: 'STANDARD (dưới 200 m³)' },
+  { value: 'PRO', label: 'PRO (200–1.000 m³)' },
+  { value: 'ENTERPRISE', label: 'ENTERPRISE (trên 1.000 m³)' },
 ]
 
 export const skuCategoryOptions = [
@@ -14,7 +14,7 @@ export const skuCategoryOptions = [
   { value: 'OTHER', label: 'Khác' },
 ]
 
-export const uomOptions = ['Chai', 'Hộp', 'Thùng', 'Bộ', 'Gói']
+export const uomOptions = ['cái', 'chiếc', 'chai', 'hộp', 'thùng', 'gói', 'kiện', 'bộ', 'pallet']
   .map((l) => ({ value: l, label: l }))
 
 export const storageZoneOptions = [
@@ -37,9 +37,9 @@ export const auditZoneOptions = [
 ]
 
 export const serviceTierOptions = [
-  { value: 'PRO', label: 'Chuyên nghiệp (ưu tiên lưu kho tiêu chuẩn)' },
-  { value: 'STANDARD', label: 'Tiêu chuẩn (tính theo m³/tháng)' },
-  { value: 'ENTERPRISE', label: 'Doanh nghiệp (hạn mức lưu trữ lớn)' },
+  { value: 'PRO', label: 'PRO (ưu tiên lưu kho tiêu chuẩn)' },
+  { value: 'STANDARD', label: 'STANDARD (tính theo m³/tháng)' },
+  { value: 'ENTERPRISE', label: 'ENTERPRISE (hạn mức lưu trữ lớn)' },
 ]
 
 export const zoneAccessOptions = [

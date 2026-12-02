@@ -2,9 +2,9 @@ import { useNavigate } from 'react-router-dom'
 import OutboundActions from '../../components/forms/OutboundActions'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Input, Select, Table, Tabs, Tag, message } from 'antd'
-import { SyncOutlined } from '@ant-design/icons'
 import outboundApi from '../../api/outboundApi'
 import paymentApi from '../../api/paymentApi'
+import { downloadDocumentPdf } from '../../api/documentReportApi'
 
 import PageHeader from '../../components/common/PageHeader'
 import StatusTag from '../../components/common/StatusTag'
@@ -68,7 +68,6 @@ export default function OutboundListPage() {
   }
 
   const columns = [
- {title:'Thao tác đơn xuất',width:220,render:(_,r) => <OutboundActions order={r} onDone={load} />},
     { title: 'MÃ PHIẾU XUẤT', dataIndex: 'id', width: 130, render: (v) => <span className="mono-link">{v}</span> },
     {
       title: 'MÃ VẬN ĐƠN', width: 190,
@@ -107,6 +106,15 @@ export default function OutboundListPage() {
         return <Button size="small" type="primary" onClick={() => setConfirmRow(r)}>Xác nhận COD</Button>
       },
     },
+    {
+      title: 'Thao tác đơn xuất', width: 270,
+      render: (_, r) => (
+        <span style={{ display: 'inline-flex', gap: 6 }}>
+          <OutboundActions order={r} onDone={load} />
+          {tab === 'out' && <Button size="small" onClick={() => downloadDocumentPdf(`/outbound-orders/${r.orderId ?? r.id}/pdf`, `phieu-xuat-${r.id}.pdf`).catch((error) => message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? 'Không tải được phiếu xuất PDF'))}>Tải PDF</Button>}
+        </span>
+      ),
+    },
   ]
 
   return (
@@ -137,7 +145,6 @@ export default function OutboundListPage() {
       <div className="card-flat" style={{ padding: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: 16 }}>
           <b style={{ fontSize: 16 }}>Danh Sách Bàn Giao & Dòng Tiền COD <span className="chip">{filteredRows.length} đơn ghi nhận</span></b>
-          <span className="mono text-muted"><SyncOutlined style={{ color: '#006767' }} /> Dữ liệu từ backend</span>
         </div>
         <Table rowKey="id" loading={loading} columns={columns} dataSource={filteredRows} scroll={{ x: 1100 }}
           pagination={{ total: filteredRows.length, pageSize: 5, showSizeChanger: false, style: { padding: '0 16px' } }} />

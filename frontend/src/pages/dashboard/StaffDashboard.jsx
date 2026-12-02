@@ -202,6 +202,7 @@ export default function StaffDashboard() {
         open={!!asnTask}
         receiptId={asnTask?.receiptId}
         onClose={() => setAsnTask(null)}
+
         onCount={async () => {
           try {
             await inboundApi.startReceipt(asnTask.receiptId)

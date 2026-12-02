@@ -440,7 +440,7 @@ class WarehouseApplicationTests {
 								"Product",
 								null,
 								null,
-								"unit",
+                                "thùng",
 								new BigDecimal("100"),
 								new BigDecimal("100"),
 								new BigDecimal("100"))));

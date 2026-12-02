@@ -6,6 +6,7 @@ import PopupHeader, { drawerStyles } from '../common/PopupHeader'
 import PopupSection from '../common/PopupSection'
 import { INVOICE_STATUS } from '../../constants/statuses'
 import { formatCurrency } from '../../utils/formatCurrency'
+import { downloadDocumentPdf } from '../../api/documentReportApi'
 
 const Row = ({ k, v }) => (
   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
@@ -47,7 +48,7 @@ export default function InvoiceDetailDrawer({ open, invoice, onClose }) {
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <Button onClick={onClose}>Đóng</Button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <Button icon={<PrinterOutlined />} onClick={() => message.info('Đang chuẩn bị phiếu xuất cước...')}>In phiếu xuất cước</Button>
+            <Button icon={<PrinterOutlined />} disabled={!invoice} onClick={() => downloadDocumentPdf(`/invoices/${invoice.invoiceId ?? invoice.id}/pdf`, `hoa-don-${invoice.id}.pdf`).catch((error) => message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không tải được hóa đơn PDF'))}>Tải hóa đơn PDF</Button>
           </div>
         </div>
       }>

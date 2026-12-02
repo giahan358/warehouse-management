@@ -17,7 +17,7 @@ export default function CustomerProfileCompletionPage() {
         businessName: values.businessName.trim(),
         phone: values.phone.trim(),
         address: values.address.trim(),
-        taxCode: values.taxCode?.trim() || undefined,
+        taxCode: values.taxCode.trim(),
         legalRepresentative: values.legalRepresentative?.trim() || undefined,
         billingEmail: values.billingEmail?.trim() || user?.email,
         bankName: values.bankName?.trim() || undefined,
@@ -39,7 +39,7 @@ export default function CustomerProfileCompletionPage() {
         <Typography.Title level={3}><BankOutlined /> Hoàn tất hồ sơ doanh nghiệp</Typography.Title>
         <Alert showIcon type="info" style={{ marginBottom: 20 }}
           message="Vui lòng nhập thông tin hồ sơ trước khi sử dụng dịch vụ."
-          description={`Tài khoản ${user?.email || ''} đã được xác thực. Hồ sơ mới bắt đầu với gói Tiêu chuẩn (STANDARD) và hạn mức 100 m³; Admin có thể điều chỉnh hợp đồng sau.`} />
+          description={`Tài khoản ${user?.email || ''} đã được xác thực. Hồ sơ mới bắt đầu với gói STANDARD và hạn mức 100 m³; Admin có thể điều chỉnh hợp đồng sau.`} />
         <Form form={form} layout="vertical" onFinish={onFinish} initialValues={{ billingEmail: user?.email, legalRepresentative: user?.fullName }}>
           <Form.Item name="businessName" label="Tên doanh nghiệp" rules={[{ required: true, message: 'Vui lòng nhập tên doanh nghiệp.' }, { max: 200 }]}>
             <Input maxLength={200} />
@@ -50,7 +50,7 @@ export default function CustomerProfileCompletionPage() {
           <Form.Item name="address" label="Địa chỉ doanh nghiệp" rules={[{ required: true, message: 'Vui lòng nhập địa chỉ.' }, { max: 500 }]}>
             <Input.TextArea rows={3} maxLength={500} />
           </Form.Item>
-          <Form.Item name="taxCode" label="Mã số thuế" rules={[{ max: 20 }]}><Input maxLength={20} /></Form.Item>
+          <Form.Item name="taxCode" label="Mã số thuế" rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập mã số thuế.' }, { max: 20 }]}><Input maxLength={20} /></Form.Item>
           <Form.Item name="legalRepresentative" label="Người đại diện pháp luật" rules={[{ max: 150 }]}><Input maxLength={150} /></Form.Item>
           <Form.Item name="billingEmail" label="Email nhận hóa đơn" rules={[{ type: 'email', message: 'Email không hợp lệ.' }, { max: 255 }]}><Input maxLength={255} /></Form.Item>
           <Typography.Title level={5} style={{ marginTop: 20 }}>Thông tin nhận tiền thu hộ COD (không bắt buộc)</Typography.Title>

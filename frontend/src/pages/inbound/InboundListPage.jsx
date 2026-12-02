@@ -176,6 +176,7 @@ export default function InboundListPage() {
         open={detailReceiptId != null}
         receiptId={detailReceiptId}
         readOnly
+
         onClose={() => setDetailReceiptId(null)}
       />
     </div>

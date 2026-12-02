@@ -10,6 +10,7 @@ import com.warehouse.common.enums.OutboundStatus;
 import com.warehouse.common.enums.ProductCategory;
 import com.warehouse.common.enums.ServicePackage;
 import com.warehouse.common.response.ApiResponse;
+import com.warehouse.product.service.ProductUnits;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.Arrays;
 import java.util.List;
@@ -30,7 +31,7 @@ public class MetaController {
                 "carriers", Arrays.stream(Carrier.values()).filter(carrier -> carrier != Carrier.GHTK).map(Enum::name).toList(),
                 "categories", names(ProductCategory.values()),
                 "servicePackages", names(ServicePackage.values()),
-                "units", List.of("thùng", "hộp", "gói", "kiện", "m3", "chuyến", "kỳ"),
+                "units", ProductUnits.VALUES,
                 "orderStatuses", names(OutboundStatus.values()),
                 "receiptStatuses", names(InboundStatus.values()),
                 "timeSlots", names(InboundTimeSlot.values()),

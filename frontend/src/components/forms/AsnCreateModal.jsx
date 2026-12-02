@@ -202,13 +202,15 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
   )
 
   const footer = (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-      <span className="text-muted">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <span className="text-muted" style={{ textAlign: 'left' }}>
         Mã ASN tạo tự động tiền tố: <b className="mono" style={{ color: '#0057c2' }}>{codePrefix}xxxx</b>
       </span>
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         <Button onClick={onClose}>Hủy bỏ</Button>
-        {draftRows.length > 0 && <Select allowClear placeholder="Mở bản nháp đã lưu" style={{ width: 210 }} value={draftId} onChange={loadSavedDraft} options={draftRows.map((row) => ({ value: row.id, label: `Nháp #${row.id} · ${row.customer_id}` }))} />}
+        <Select allowClear aria-label="Bản nháp đã lưu" placeholder={draftRows.length ? 'Mở bản nháp đã lưu' : 'Chưa có bản nháp'}
+          style={{ width: 210, flex: '0 0 210px' }} disabled={submitting || draftRows.length === 0}
+          value={draftId} onChange={loadSavedDraft} options={draftRows.map((row) => ({ value: row.id, label: `Nháp #${row.id} · ${row.customer_id}` }))} />
         <Button loading={submitting} onClick={saveDraft} style={{ background: '#e5eeff', borderColor: '#e5eeff' }}>Lưu bản nháp</Button>
         <Button type="primary" icon={<CheckCircleOutlined />} loading={submitting} onClick={submit}>
           Xác nhận &amp; Cấp mã ASN

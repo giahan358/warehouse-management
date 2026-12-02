@@ -30,6 +30,7 @@ import CustomerStatusTag from '../../components/common/CustomerStatusTag';
 import useApiData from '../../utils/useApiData';
 import { formatNumber } from '../../utils/customerFormatters';
 import { enumLabel } from '../../utils/enumLabels';
+import metaApi from '../../api/metaApi';
 
 const pageSize = 20;
 const categories = [
@@ -65,6 +66,8 @@ export default function ProductsPage() {
     [category, keyword, page, status],
   );
   const products = useApiData(loadProducts);
+  const loadOptions = useCallback(() => formOpen ? metaApi.getOptions() : Promise.resolve({ units: [] }), [formOpen]);
+  const productOptions = useApiData(loadOptions);
 
   const openCreate = () => {
     setSelectedProduct(null);
@@ -79,7 +82,7 @@ export default function ProductsPage() {
       name: record.name,
       category: record.category,
       description: record.description,
-      unit: record.unit,
+      unit: record.unit?.trim().toLowerCase(),
       lengthCm: record.lengthCm,
       widthCm: record.widthCm,
       heightCm: record.heightCm,
@@ -91,7 +94,10 @@ export default function ProductsPage() {
     setBusy(true);
     try {
       const payload = {
-        sku: values.sku,
+        ...(selectedProduct ? {
+          sku: selectedProduct.sku, fragile: selectedProduct.fragile,
+          trackExpiry: selectedProduct.trackExpiry, expiryWarningDays: selectedProduct.expiryWarningDays,
+        } : {}),
         name: values.name,
         category: values.category || undefined,
         description: values.description || undefined,
@@ -236,9 +242,11 @@ export default function ProductsPage() {
         <Form form={form} layout="vertical" onFinish={submitProduct}>
           <Form.Item name="name" label="Tên sản phẩm" rules={[{ required: true }]}><Input maxLength={200} /></Form.Item>
           <div className="form-grid">
-            <Form.Item name="sku" label="Mã SKU" rules={[{ required: true }]}><Input maxLength={100} /></Form.Item>
+            <Form.Item name="sku" label="Mã SKU"><Input disabled placeholder="Tự động sinh khi lưu sản phẩm" /></Form.Item>
             <Form.Item name="category" label="Danh mục"><Select allowClear options={categories} /></Form.Item>
-            <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true }]}><Input maxLength={30} /></Form.Item>
+            <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true, message: 'Vui lòng chọn đơn vị tính.' }]} extra={productOptions.error || undefined}>
+              <Select loading={productOptions.loading} options={(productOptions.data?.units ?? []).map((unit) => ({ value: unit, label: unit }))} placeholder="Chọn đơn vị hàng hóa" />
+            </Form.Item>
             <Form.Item name="lengthCm" label="Chiều dài (cm)" rules={[{ required: true, message: 'Nhập chiều dài.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber min={0.01} precision={2} className="full-width" /></Form.Item>
             <Form.Item name="widthCm" label="Chiều rộng (cm)" rules={[{ required: true, message: 'Nhập chiều rộng.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber min={0.01} precision={2} className="full-width" /></Form.Item>
             <Form.Item name="heightCm" label="Chiều cao (cm)" rules={[{ required: true, message: 'Nhập chiều cao.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber min={0.01} precision={2} className="full-width" /></Form.Item>
