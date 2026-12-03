@@ -43,6 +43,28 @@ Backend dùng JasperReports Library `7.1.1` cùng module `jasperreports-pdf` đ�
 
 Các mẫu PDF phục vụ hóa đơn dịch vụ theo kỳ, phiếu nhập theo từng phiếu và phiếu xuất/bàn giao theo từng đơn. Khi nâng phiên bản hoặc phân phối ứng dụng, rà soát license các dependency bắc cầu thực tế; nội dung này là ghi nhận kỹ thuật, không thay thế tư vấn pháp lý.
 
+### Chạy test backend trên Windows
+
+`docs/warehouse_db.sql` là bản tạo DB đầy đủ, đã gộp cả 7 migration đến `20261130_04`. Với DB mới hoặc DB test có thể tạo lại, chỉ nạp file này một lần, không chạy thêm các migration đã gộp. File này xóa và tạo lại bảng cùng dữ liệu mẫu. Các file trong `docs/migrations` vẫn được giữ để nâng cấp DB đang dùng; chỉ áp dụng những migration chưa chạy.
+
+Cần Java 21 và MySQL Server đã cài trên Windows (`mysqld.exe`, `mysql.exe`, `mysqladmin.exe`). Không cần khởi động hoặc đăng nhập MySQL đang dùng cho ứng dụng.
+
+Từ thư mục gốc dự án, chạy PowerShell:
+
+```powershell
+.\backend\test.ps1
+```
+
+Script tự tạo MySQL tạm trong thư mục Temp, chỉ lắng nghe loopback trên cổng riêng, nạp schema từ `docs/warehouse_db.sql`, chạy `clean verify` và tắt instance tạm sau khi chạy. Không cần mật khẩu MySQL hiện tại, không dùng H2. Log MySQL tạm được giữ trong đường dẫn script hiển thị để chẩn đoán.
+
+Nếu muốn dùng MySQL đã cấu hình, đặt `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` và chạy `.\backend\test.ps1 -UseConfiguredDatabase`. Chế độ này không tự nạp schema; cần database riêng cho test vì test có ghi dữ liệu. Script hỏi mật khẩu nếu chưa đặt `DB_PASSWORD`. CI tiếp tục dùng MySQL và schema SQL theo workflow. Các test chuyên biệt cho MySQL vẫn giữ điều kiện bật riêng hiện có. Chạy trực tiếp `mvnw.cmd` cũng dùng MySQL đã cấu hình, không tự tạo instance tạm.
+
+Để chỉ chạy nhóm test sản phẩm, không cần kết nối MySQL:
+
+```powershell
+.\backend\mvnw.cmd -f .\backend\pom.xml -B -ntp "-Dtest=ProductServiceCoverageTest,ProductServiceImplTest" test
+```
+
 ## 3. Phân quyền và chức năng từng vai trò
 
 ### 3.1. Admin — Quản trị viên

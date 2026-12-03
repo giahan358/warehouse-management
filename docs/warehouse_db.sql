@@ -1,3 +1,8 @@
+-- Full database snapshot, including all 7 migrations through 20261130_04.
+-- For a NEW or DISPOSABLE database: this script resets tables and sample data.
+-- Run this file alone; do not reapply the bundled migrations after importing it.
+-- Existing databases: apply only pending files in docs/migrations in filename order.
+-- Keep the original migration files for upgrading existing installations.
 -- =====================================================================
 --  QUY ƯỚC NGHIỆP VỤ (xử lý ở Service, dùng @Transactional):
 --   - Tồn khả dụng = quantity - allocated_quantity
@@ -18,18 +23,37 @@ USE warehouse_db;
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS email_notifications;
-DROP TABLE IF EXISTS payments;
-DROP TABLE IF EXISTS invoice_items;
-DROP TABLE IF EXISTS invoices;
-DROP TABLE IF EXISTS outbound_order_items;
-DROP TABLE IF EXISTS outbound_orders;
-DROP TABLE IF EXISTS inbound_receipt_items;
-DROP TABLE IF EXISTS inbound_receipts;
-DROP TABLE IF EXISTS inventory;
-DROP TABLE IF EXISTS products;
-DROP TABLE IF EXISTS customers;
 DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS customers;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS inventory;
+DROP TABLE IF EXISTS inbound_receipts;
+DROP TABLE IF EXISTS inbound_receipt_items;
+DROP TABLE IF EXISTS outbound_orders;
+DROP TABLE IF EXISTS outbound_order_items;
+DROP TABLE IF EXISTS invoices;
+DROP TABLE IF EXISTS invoice_items;
+DROP TABLE IF EXISTS payments;
+DROP TABLE IF EXISTS email_notifications;
+DROP TABLE IF EXISTS warehouse_zones;
+DROP TABLE IF EXISTS warehouse_zone_categories;
+DROP TABLE IF EXISTS inventory_movements;
+DROP TABLE IF EXISTS inventory_audits;
+DROP TABLE IF EXISTS inventory_audit_items;
+DROP TABLE IF EXISTS inventory_lots;
+DROP TABLE IF EXISTS inbound_receipt_item_lots;
+DROP TABLE IF EXISTS outbound_order_item_lot_allocations;
+DROP TABLE IF EXISTS inbound_receipt_drafts;
+DROP TABLE IF EXISTS inbound_item_attachments;
+DROP TABLE IF EXISTS service_tariffs;
+DROP TABLE IF EXISTS customer_contracts;
+DROP TABLE IF EXISTS customer_authorized_contacts;
+DROP TABLE IF EXISTS user_notifications;
+DROP TABLE IF EXISTS payment_callback_events;
+DROP TABLE IF EXISTS outbound_shortage_reports;
+DROP TABLE IF EXISTS auth_refresh_tokens;
+DROP TABLE IF EXISTS transport_vehicles;
+DROP TABLE IF EXISTS warehouse_locations;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ---------------------------------------------------------------------
@@ -46,12 +70,6 @@ CREATE TABLE `users` (
   `role` varchar(30) NOT NULL COMMENT 'ADMIN, WAREHOUSE_STAFF, CUSTOMER',
   `status` varchar(20) NOT NULL COMMENT 'ACTIVE, LOCKED',
   `lock_reason` varchar(255) COMMENT 'Lý do khóa (nợ cước quá hạn...)',
-  `email_verified` boolean NOT NULL DEFAULT TRUE,
-  `email_verification_token_hash` varchar(64) UNIQUE,
-  `email_verification_expires_at` datetime,
-  `email_verification_sent_at` datetime,
-  `password_setup_token_hash` varchar(64),
-  `password_setup_expires_at` datetime,
   `created_at` datetime NOT NULL
 );
 
@@ -152,15 +170,12 @@ CREATE TABLE `outbound_orders` (
   `order_code` varchar(50) UNIQUE NOT NULL,
   `customer_id` bigint NOT NULL,
   `created_by` bigint NOT NULL COMMENT 'User tạo đơn (khách hàng)',
-  `approved_by` bigint COMMENT 'Admin/Staff tiếp nhận đơn',
-  `approved_at` datetime,
   `recipient_name` varchar(150) NOT NULL,
   `recipient_phone` varchar(20) NOT NULL,
   `delivery_address` varchar(500) DEFAULT NULL,
   `carrier` varchar(30) COMMENT 'GHN, VIETTEL_POST, SELF_PICKUP',
   `tracking_code` varchar(50) COMMENT 'Mã vận đơn',
   `note` varchar(200),
-  `last_status_note` varchar(255) COMMENT 'Lý do hủy/hoàn đơn gần nhất',
   `status` varchar(30) NOT NULL COMMENT 'PENDING, PREPARING, PACKED, IN_DELIVERY, DELIVERED, RETURNED, CANCELLED',
   `payment_method` varchar(20) DEFAULT NULL COMMENT 'COD, VNPAY; NULL for SELF_PICKUP',
   `cod_amount` decimal(15,2) NOT NULL DEFAULT 0 COMMENT 'Tiền thu hộ',
@@ -179,7 +194,6 @@ CREATE TABLE `outbound_order_items` (
   `product_id` bigint NOT NULL,
   `quantity_requested` decimal(12,3) NOT NULL,
   `quantity_actual` decimal(12,3),
-  `pick_note` varchar(255) COMMENT 'Ghi chú khi soạn thiếu hàng',
   `unit_price` decimal(15,2) NOT NULL COMMENT 'Phí dịch vụ kho trên mỗi đơn vị'
 );
 
@@ -200,7 +214,6 @@ CREATE TABLE `invoices` (
   `vat_amount` decimal(15,2) NOT NULL DEFAULT 0,
   `total_amount` decimal(15,2) NOT NULL,
   `status` varchar(20) NOT NULL COMMENT 'UNPAID, PAID, OVERDUE, CANCELLED',
-  `cancel_reason` varchar(255),
   `created_at` datetime NOT NULL,
   CONSTRAINT `chk_invoice_total` CHECK (`total_amount` = `amount` + `vat_amount`)
 );
@@ -352,7 +365,6 @@ ALTER TABLE `inbound_receipt_items` ADD FOREIGN KEY (`receipt_id`) REFERENCES `i
 ALTER TABLE `inbound_receipt_items` ADD FOREIGN KEY (`product_id`) REFERENCES `products` (`id`);
 ALTER TABLE `outbound_orders` ADD FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`);
 ALTER TABLE `outbound_orders` ADD FOREIGN KEY (`created_by`) REFERENCES `users` (`id`);
-ALTER TABLE `outbound_orders` ADD FOREIGN KEY (`approved_by`) REFERENCES `users` (`id`);
 ALTER TABLE `outbound_orders` ADD FOREIGN KEY (`cod_confirmed_by`) REFERENCES `users` (`id`);
 ALTER TABLE `outbound_order_items` ADD FOREIGN KEY (`order_id`) REFERENCES `outbound_orders` (`id`);
 ALTER TABLE `outbound_order_items` ADD FOREIGN KEY (`product_id`) REFERENCES `products` (`id`);
@@ -362,9 +374,187 @@ ALTER TABLE `invoice_items` ADD FOREIGN KEY (`invoice_id`) REFERENCES `invoices`
 ALTER TABLE `payments` ADD FOREIGN KEY (`invoice_id`) REFERENCES `invoices` (`id`);
 ALTER TABLE `payments` ADD FOREIGN KEY (`confirmed_by`) REFERENCES `users` (`id`);
 
--- Fresh database install: the workflow extension schema is included below.
--- Existing database: apply backend/migrations/20261130_01__workflow_extensions_and_refresh_tokens.sql once; do not run this full schema file on it.
+-- =====================================================================
+-- Bundled migration: 2026-11-04-account-setup-token.sql
+-- =====================================================================
+-- Idempotently adds account-setup fields and the Google ID uniqueness constraint.
+-- The current warehouse_db.sql already contains these schema elements.
 
+SET @has_password_setup_token_hash = (
+    SELECT COUNT(*)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'users'
+      AND column_name = 'password_setup_token_hash'
+);
+SET @migration_sql = IF(
+    @has_password_setup_token_hash = 0,
+    'ALTER TABLE users ADD COLUMN password_setup_token_hash varchar(64) NULL',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @has_password_setup_expires_at = (
+    SELECT COUNT(*)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'users'
+      AND column_name = 'password_setup_expires_at'
+);
+SET @migration_sql = IF(
+    @has_password_setup_expires_at = 0,
+    'ALTER TABLE users ADD COLUMN password_setup_expires_at datetime NULL',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @has_unique_google_id = (
+    SELECT COUNT(*)
+    FROM information_schema.statistics s
+    WHERE s.table_schema = DATABASE()
+      AND s.table_name = 'users'
+      AND s.column_name = 'google_id'
+      AND s.non_unique = 0
+      AND (
+          SELECT COUNT(*)
+          FROM information_schema.statistics index_columns
+          WHERE index_columns.table_schema = s.table_schema
+            AND index_columns.table_name = s.table_name
+            AND index_columns.index_name = s.index_name
+      ) = 1
+);
+SET @migration_sql = IF(
+    @has_unique_google_id = 0,
+    'ALTER TABLE users ADD CONSTRAINT uq_users_google_id UNIQUE (google_id)',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- =====================================================================
+-- Bundled migration: 2026-11-10-outbound-invoice-notes.sql
+-- =====================================================================
+-- Adds optional operational notes required by the outbound and invoice API contracts.
+ALTER TABLE outbound_orders
+    ADD COLUMN last_status_note VARCHAR(255) NULL COMMENT 'Lý do hủy/hoàn đơn gần nhất';
+
+ALTER TABLE outbound_orders
+    ADD COLUMN approved_by BIGINT NULL COMMENT 'Admin/Staff tiếp nhận đơn',
+    ADD COLUMN approved_at DATETIME NULL;
+
+ALTER TABLE outbound_orders
+    ADD CONSTRAINT fk_outbound_approved_by FOREIGN KEY (approved_by) REFERENCES users (id);
+
+ALTER TABLE outbound_order_items
+    ADD COLUMN pick_note VARCHAR(255) NULL COMMENT 'Ghi chú khi soạn thiếu hàng';
+
+ALTER TABLE invoices
+    ADD COLUMN cancel_reason VARCHAR(255) NULL;
+
+-- =====================================================================
+-- Bundled migration: 2026-11-22-email-verification.sql
+-- =====================================================================
+-- Adds separate state for email ownership verification.
+-- Existing accounts remain verified; new email registrations explicitly set false.
+
+SET @has_email_verified = (
+    SELECT COUNT(*)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'users'
+      AND column_name = 'email_verified'
+);
+SET @migration_sql = IF(
+    @has_email_verified = 0,
+    'ALTER TABLE users ADD COLUMN email_verified boolean NOT NULL DEFAULT TRUE',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+UPDATE users SET email_verified = TRUE WHERE email_verified IS NULL;
+
+SET @has_verification_token_hash = (
+    SELECT COUNT(*)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'users'
+      AND column_name = 'email_verification_token_hash'
+);
+SET @migration_sql = IF(
+    @has_verification_token_hash = 0,
+    'ALTER TABLE users ADD COLUMN email_verification_token_hash varchar(64) NULL',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @has_verification_expires_at = (
+    SELECT COUNT(*)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'users'
+      AND column_name = 'email_verification_expires_at'
+);
+SET @migration_sql = IF(
+    @has_verification_expires_at = 0,
+    'ALTER TABLE users ADD COLUMN email_verification_expires_at datetime NULL',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @has_verification_sent_at = (
+    SELECT COUNT(*)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND table_name = 'users'
+      AND column_name = 'email_verification_sent_at'
+);
+SET @migration_sql = IF(
+    @has_verification_sent_at = 0,
+    'ALTER TABLE users ADD COLUMN email_verification_sent_at datetime NULL',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @has_unique_verification_token_hash = (
+    SELECT COUNT(*)
+    FROM information_schema.statistics s
+    WHERE s.table_schema = DATABASE()
+      AND s.table_name = 'users'
+      AND s.column_name = 'email_verification_token_hash'
+      AND s.non_unique = 0
+      AND (
+          SELECT COUNT(*)
+          FROM information_schema.statistics index_columns
+          WHERE index_columns.table_schema = s.table_schema
+            AND index_columns.table_name = s.table_name
+            AND index_columns.index_name = s.index_name
+      ) = 1
+);
+SET @migration_sql = IF(
+    @has_unique_verification_token_hash = 0,
+    'ALTER TABLE users ADD CONSTRAINT uq_users_email_verification_token_hash UNIQUE (email_verification_token_hash)',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- =====================================================================
+-- Bundled migration: 20261130_01__workflow_extensions_and_refresh_tokens.sql
+-- =====================================================================
 -- WMS workflow extension migration for MySQL 8.0+
 -- Run once against the target warehouse_db before deploying code that reads these columns/tables.
 -- Demo rows are deliberately INACTIVE and do not affect live billing or stock.
@@ -398,24 +588,6 @@ CREATE TABLE warehouse_zones (
     CONSTRAINT fk_warehouse_zones_updated_by FOREIGN KEY (updated_by) REFERENCES users(id),
     CONSTRAINT chk_warehouse_zones_capacity CHECK (capacity_m3 >= 0),
     CONSTRAINT chk_warehouse_zones_status CHECK (status IN ('ACTIVE','INACTIVE'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE warehouse_locations (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    location_code VARCHAR(50) NOT NULL,
-    zone_id BIGINT NOT NULL,
-    rack_code VARCHAR(10) NOT NULL,
-    shelf_code VARCHAR(10) NOT NULL,
-    bin_code VARCHAR(10) NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_warehouse_locations_code (location_code),
-    UNIQUE KEY uk_warehouse_locations_parts (zone_id, rack_code, shelf_code, bin_code),
-    KEY ix_warehouse_locations_zone_status (zone_id, status),
-    CONSTRAINT fk_warehouse_locations_zone FOREIGN KEY (zone_id) REFERENCES warehouse_zones(id),
-    CONSTRAINT chk_warehouse_locations_status CHECK (status IN ('ACTIVE','INACTIVE'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE warehouse_zone_categories (
@@ -726,26 +898,16 @@ VALUES ('A', 'Khu thường (mẫu)', 100.000, 'Nhiệt độ thường', 'INACT
        ('B', 'Khu mát (mẫu)', 25.000, '2–8°C', 'INACTIVE'),
        ('C', 'Khu hàng dễ vỡ (mẫu)', 20.000, 'Tránh rung lắc', 'INACTIVE');
 
-INSERT IGNORE INTO warehouse_locations (location_code, zone_id, rack_code, shelf_code, bin_code, status)
-SELECT sample.location_code, zone.id, sample.rack_code, sample.shelf_code, sample.bin_code, 'ACTIVE'
-FROM (
-    SELECT 'A' AS zone_code, 'ZA-R01-S01-B01' AS location_code, 'R01' AS rack_code, 'S01' AS shelf_code, 'B01' AS bin_code
-    UNION ALL SELECT 'A', 'ZA-R01-S01-B02', 'R01', 'S01', 'B02'
-    UNION ALL SELECT 'A', 'ZA-R01-S02-B01', 'R01', 'S02', 'B01'
-    UNION ALL SELECT 'A', 'ZA-R02-S01-B01', 'R02', 'S01', 'B01'
-    UNION ALL SELECT 'A', 'ZA-R02-S02-B01', 'R02', 'S02', 'B01'
-    UNION ALL SELECT 'B', 'ZB-R01-S01-B01', 'R01', 'S01', 'B01'
-    UNION ALL SELECT 'B', 'ZB-R01-S02-B01', 'R01', 'S02', 'B01'
-    UNION ALL SELECT 'B', 'ZB-R02-S01-B01', 'R02', 'S01', 'B01'
-    UNION ALL SELECT 'C', 'ZC-R01-S01-B01', 'R01', 'S01', 'B01'
-    UNION ALL SELECT 'C', 'ZC-R01-S02-B01', 'R01', 'S02', 'B01'
-) AS sample
-JOIN warehouse_zones zone ON zone.zone_code=sample.zone_code;
-
 INSERT IGNORE INTO service_tariffs (code, name, service_type, service_package, unit, unit_price, effective_from, status)
 VALUES ('DEMO-STORAGE-M3-DAY', 'Phí lưu kho mẫu', 'STORAGE', NULL, 'm3/ngày', 10000.00, '2026-01-01', 'INACTIVE'),
        ('DEMO-INBOUND-UNIT', 'Phí xử lý nhập mẫu', 'INBOUND', NULL, 'đơn vị', 1000.00, '2026-01-01', 'INACTIVE'),
        ('DEMO-OUTBOUND-UNIT', 'Phí xử lý xuất mẫu', 'OUTBOUND', NULL, 'đơn vị', 1500.00, '2026-01-01', 'INACTIVE');
+
+-- =====================================================================
+-- Bundled migration: 20261130_02__transport_vehicles.sql
+-- =====================================================================
+-- Danh mục phương tiện để chọn khi đăng ký/tiếp nhận phiếu nhập kho.
+-- Chạy một lần trên warehouse_db trước khi triển khai Backend mới.
 
 CREATE TABLE transport_vehicles (
     id BIGINT NOT NULL AUTO_INCREMENT,
@@ -763,6 +925,13 @@ CREATE TABLE transport_vehicles (
     CONSTRAINT chk_transport_vehicles_capacity CHECK (capacity_tons IS NULL OR capacity_tons >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Đưa các biển số đã dùng trong phiếu cũ vào danh mục để giữ liên kết lịch sử.
+INSERT IGNORE INTO transport_vehicles (plate_number, vehicle_type, carrier_name, status)
+SELECT DISTINCT TRIM(vehicle_plate), COALESCE(NULLIF(TRIM(vehicle_type), ''), 'Xe tải'), 'Đơn vị vận tải chưa phân loại', 'ACTIVE'
+FROM inbound_receipts
+WHERE vehicle_plate IS NOT NULL AND TRIM(vehicle_plate) NOT IN ('', '—', '-');
+
+-- Mười phương tiện mẫu cho kho phát triển/thử nghiệm.
 INSERT IGNORE INTO transport_vehicles (plate_number, vehicle_type, carrier_name, capacity_tons, status) VALUES
 ('51D-123.45', 'Xe tải 1.5 tấn', 'Vận tải Tân Bình', 1.50, 'ACTIVE'),
 ('51D-234.56', 'Xe tải 2.5 tấn', 'Vận tải Tân Bình', 2.50, 'ACTIVE'),
@@ -774,11 +943,6 @@ INSERT IGNORE INTO transport_vehicles (plate_number, vehicle_type, carrier_name,
 ('51C-890.12', 'Xe tải lạnh 2 tấn', 'Vận tải Lạnh Việt', 2.00, 'ACTIVE'),
 ('50H-901.23', 'Xe tải thùng 15 tấn', 'Vận tải Miền Nam', 15.00, 'ACTIVE'),
 ('51D-012.34', 'Xe tải mui bạt 3.5 tấn', 'Vận tải Tân Bình', 3.50, 'ACTIVE');
-
-INSERT IGNORE INTO transport_vehicles (plate_number, vehicle_type, carrier_name, status)
-SELECT DISTINCT TRIM(vehicle_plate), COALESCE(NULLIF(TRIM(vehicle_type), ''), 'Xe tải'), 'Đơn vị vận tải chưa phân loại', 'ACTIVE'
-FROM inbound_receipts
-WHERE vehicle_plate IS NOT NULL AND TRIM(vehicle_plate) NOT IN ('', '—', '-');
 
 ALTER TABLE inbound_receipts
     ADD COLUMN vehicle_id BIGINT NULL AFTER vehicle_plate,
@@ -793,3 +957,52 @@ SET r.vehicle_id = v.id
 WHERE r.id > 0
   AND r.vehicle_plate IS NOT NULL
   AND TRIM(r.vehicle_plate) NOT IN ('', '—', '-');
+
+-- =====================================================================
+-- Bundled migration: 20261130_03__self_pickup_optional_fields.sql
+-- =====================================================================
+-- SELF_PICKUP orders do not have a delivery address or a shipping payment method.
+-- The Backend still validates that both fields are present for delivery carriers.
+ALTER TABLE outbound_orders
+    MODIFY COLUMN delivery_address VARCHAR(500) NULL,
+    MODIFY COLUMN payment_method VARCHAR(20) NULL COMMENT 'COD, VNPAY; NULL for SELF_PICKUP';
+
+-- =====================================================================
+-- Bundled migration: 20261130_04__warehouse_locations.sql
+-- =====================================================================
+-- Add a master catalog for warehouse BIN/Rack locations.
+-- Run after 20261130_01__workflow_extensions_and_refresh_tokens.sql (warehouse_zones).
+
+CREATE TABLE warehouse_locations (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    location_code VARCHAR(50) NOT NULL,
+    zone_id BIGINT NOT NULL,
+    rack_code VARCHAR(10) NOT NULL,
+    shelf_code VARCHAR(10) NOT NULL,
+    bin_code VARCHAR(10) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_warehouse_locations_code (location_code),
+    UNIQUE KEY uk_warehouse_locations_parts (zone_id, rack_code, shelf_code, bin_code),
+    KEY ix_warehouse_locations_zone_status (zone_id, status),
+    CONSTRAINT fk_warehouse_locations_zone FOREIGN KEY (zone_id) REFERENCES warehouse_zones(id),
+    CONSTRAINT chk_warehouse_locations_status CHECK (status IN ('ACTIVE','INACTIVE'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO warehouse_locations (location_code, zone_id, rack_code, shelf_code, bin_code, status)
+SELECT sample.location_code, zone.id, sample.rack_code, sample.shelf_code, sample.bin_code, 'ACTIVE'
+FROM (
+    SELECT 'A' AS zone_code, 'ZA-R01-S01-B01' AS location_code, 'R01' AS rack_code, 'S01' AS shelf_code, 'B01' AS bin_code
+    UNION ALL SELECT 'A', 'ZA-R01-S01-B02', 'R01', 'S01', 'B02'
+    UNION ALL SELECT 'A', 'ZA-R01-S02-B01', 'R01', 'S02', 'B01'
+    UNION ALL SELECT 'A', 'ZA-R02-S01-B01', 'R02', 'S01', 'B01'
+    UNION ALL SELECT 'A', 'ZA-R02-S02-B01', 'R02', 'S02', 'B01'
+    UNION ALL SELECT 'B', 'ZB-R01-S01-B01', 'R01', 'S01', 'B01'
+    UNION ALL SELECT 'B', 'ZB-R01-S02-B01', 'R01', 'S02', 'B01'
+    UNION ALL SELECT 'B', 'ZB-R02-S01-B01', 'R02', 'S01', 'B01'
+    UNION ALL SELECT 'C', 'ZC-R01-S01-B01', 'R01', 'S01', 'B01'
+    UNION ALL SELECT 'C', 'ZC-R01-S02-B01', 'R01', 'S02', 'B01'
+) AS sample
+JOIN warehouse_zones zone ON zone.zone_code = sample.zone_code;
