@@ -135,7 +135,7 @@ class ProductServiceCoverageTest {
                 () -> service.create(
                         "owner@example.com", UserRole.CUSTOMER.name(),
                         new ProductRequest(null, "SKU-NEW", null, "Product", ProductCategory.OTHER, null,
-                                "unit", BigDecimal.TEN, null, BigDecimal.TEN)));
+                                "thùng", BigDecimal.TEN, null, BigDecimal.TEN)));
         assertEquals("VALIDATION_ERROR", partialDimensions.getCode());
     }
 
@@ -463,7 +463,7 @@ class ProductServiceCoverageTest {
             Short expiryWarningDays) {
         return new UpdateProductRequest(
                 "SKU-NEW", " ", " Updated Product ", ProductCategory.OTHER, " ",
-                " unit ", length, width, height, BigDecimal.ONE, 12, (short) 2,
+                " thùng ", length, width, height, BigDecimal.ONE, 12, (short) 2,
                 " Carton ", preferredZoneId, true, expiryWarningDays, true, minStock, maxStock);
     }
 
@@ -475,7 +475,7 @@ class ProductServiceCoverageTest {
                 "New Product",
                 ProductCategory.OTHER,
                 null,
-                "unit",
+                "thùng",
                 BigDecimal.TEN,
                 BigDecimal.TEN,
                 BigDecimal.TEN);
