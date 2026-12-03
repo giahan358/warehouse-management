@@ -11,6 +11,7 @@ import com.warehouse.common.enums.Carrier;
 import com.warehouse.common.enums.CodStatus;
 import com.warehouse.common.enums.InvoiceStatus;
 import com.warehouse.common.enums.OutboundStatus;
+import com.warehouse.common.enums.ProductStatus;
 import com.warehouse.common.exception.BusinessException;
 import com.warehouse.customer.model.Customer;
 import com.warehouse.customer.repository.CustomerRepository;
@@ -26,6 +27,7 @@ import com.warehouse.outbound.model.OutboundOrder;
 import com.warehouse.outbound.model.OutboundOrderItem;
 import com.warehouse.outbound.repository.OutboundOrderItemRepository;
 import com.warehouse.outbound.repository.OutboundOrderRepository;
+import com.warehouse.outbound.repository.OutboundStatusCountProjection;
 import com.warehouse.product.model.Product;
 import com.warehouse.product.repository.ProductRepository;
 import com.warehouse.user.model.User;
@@ -34,6 +36,10 @@ import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -52,6 +58,269 @@ class OutboundOrderServiceImplTest {
     @Mock private org.springframework.context.ApplicationEventPublisher events;
     @Mock private InventoryMovementRecorder movementRecorder;
     @InjectMocks private OutboundOrderServiceImpl service;
+
+    @Test
+    void listsOrdersWithCustomerNamesAndAggregatedItemQuantities() throws Exception {
+        OutboundOrder order = order(OutboundStatus.PENDING);
+        order.setRecipientName("Receiver");
+        order.setRecipientPhone("0900000000");
+        order.setDeliveryAddress("Address");
+        order.setCreatedAt(LocalDateTime.now());
+        OutboundOrderItem first = item(new BigDecimal("2"), null);
+        first.setId(1L);
+        OutboundOrderItem second = item(new BigDecimal("3"), null);
+        second.setId(2L);
+        Customer customer = new Customer();
+        customer.setBusinessName("Acme");
+        setId(customer, 8L);
+        when(orders.searchOrders(null, null, null, null, null, "box", PageRequest.of(0, 10)))
+                .thenReturn(new PageImpl<>(List.of(order), PageRequest.of(0, 10), 1));
+        when(customers.findAllById(List.of(8L))).thenReturn(List.of(customer));
+        when(orderItems.findByOrderIdInOrderById(List.of(21L))).thenReturn(List.of(first, second));
+
+        var response = service.getOrders("admin@example.com", "ADMIN", " ", null, null,
+                null, null, " box ", PageRequest.of(0, 10));
+
+        assertEquals(1, response.content().size());
+        assertEquals("Acme", response.content().getFirst().customerName());
+        assertEquals(2, response.content().getFirst().itemCount());
+        assertEquals(new BigDecimal("5"), response.content().getFirst().totalQuantity());
+    }
+
+
+    @Test
+    void rejectsInvalidOrderSearchArgumentsAndUnknownRole() {
+        assertThrows(BusinessException.class, () -> service.getOrders("admin@example.com", "ADMIN",
+                "NOT_A_STATUS", null, null, null, null, null, PageRequest.of(0, 10)));
+        assertThrows(BusinessException.class, () -> service.getOrders("admin@example.com", "ADMIN",
+                null, LocalDate.of(2026, 2, 2), LocalDate.of(2026, 2, 1), null, null, null,
+                PageRequest.of(0, 10)));
+        assertThrows(BusinessException.class, () -> service.getStatusCounts("admin@example.com", "unknown", null, null));
+        assertThrows(BusinessException.class, () -> service.getOrders("admin@example.com", "ADMIN",
+                null, null, null, null, null, null, PageRequest.of(0, 101)));
+        verify(orders, org.mockito.Mockito.never()).searchOrders(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void customerCannotReadAnotherCustomersOrderAndMissingOrdersAreNotFound() throws Exception {
+        OutboundOrder order = order(OutboundStatus.PENDING);
+        when(orders.findById(21L)).thenReturn(Optional.of(order));
+        User user = new User();
+        user.setId(5L);
+        Customer other = new Customer();
+        setId(other, 9L);
+        other.setUserId(5L);
+        when(users.findByEmailIgnoreCase("other@example.com")).thenReturn(Optional.of(user));
+        when(customers.findByUserId(5L)).thenReturn(Optional.of(other));
+
+        assertThrows(BusinessException.class, () -> service.getById(21L, "other@example.com", "CUSTOMER"));
+        assertThrows(com.warehouse.common.exception.ResourceNotFoundException.class,
+                () -> service.getById(404L, "admin@example.com", "ADMIN"));
+    }
+
+    @Test
+    void getByIdMapsProductDetailsAndAllowsStaff() throws Exception {
+        OutboundOrder order = order(OutboundStatus.PACKED);
+        OutboundOrderItem orderItem = item(BigDecimal.ONE, BigDecimal.ONE);
+        Product product = new Product();
+        setId(product, 11L);
+        product.setSku("SKU-11");
+        product.setName("Widget");
+        product.setUnit("box");
+        when(orders.findById(21L)).thenReturn(Optional.of(order));
+        when(customers.findById(8L)).thenReturn(Optional.empty());
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(orderItem));
+        when(products.findAllById(List.of(11L))).thenReturn(List.of(product));
+
+        var response = service.getById(21L, "staff@example.com", "WAREHOUSE_STAFF");
+
+        assertEquals(OutboundStatus.PACKED, response.status());
+        assertEquals(1, response.items().size());
+        assertEquals("SKU-11", response.items().getFirst().sku());
+        assertEquals(null, response.customerName());
+    }
+
+    @Test
+    void startPreparingRejectsInventoryThatNoLongerCoversReservation() {
+        OutboundOrder order = order(OutboundStatus.PENDING);
+        OutboundOrderItem orderItem = item(new BigDecimal("3"), null);
+        Inventory inventory = inventory(new BigDecimal("2"), new BigDecimal("3"));
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(orderItem));
+        when(inventories.findLockedByCustomerAndProduct(8L, 11L)).thenReturn(List.of(inventory));
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.startPreparing(21L));
+
+        assertEquals("INSUFFICIENT_STOCK", exception.getCode());
+        verify(inventories, org.mockito.Mockito.never()).save(inventory);
+    }
+
+    @Test
+    void updatingActualQuantityWithoutChangeDoesNotRecordMovementAndRejectsUnknownItem() {
+        OutboundOrder order = order(OutboundStatus.PREPARING);
+        OutboundOrderItem orderItem = item(BigDecimal.TEN, new BigDecimal("8"));
+        Inventory inventory = inventory(new BigDecimal("92"), BigDecimal.ZERO);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(orderItem));
+        when(customers.findLockedById(8L)).thenReturn(Optional.of(new Customer()));
+        when(inventories.findLockedByCustomerAndProduct(8L, 11L)).thenReturn(List.of(inventory));
+        when(customers.findById(8L)).thenReturn(Optional.empty());
+        when(products.findAllById(List.of(11L))).thenReturn(List.of());
+
+        service.updateActualQuantity(21L, 31L, new UpdateOutboundActualQuantityRequest(new BigDecimal("8"), "  "));
+
+        assertEquals(new BigDecimal("92"), inventory.getQuantity());
+        assertEquals(null, orderItem.getPickNote());
+        verify(movementRecorder, org.mockito.Mockito.never()).record(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        assertThrows(com.warehouse.common.exception.ResourceNotFoundException.class,
+                () -> service.updateActualQuantity(21L, 404L,
+                        new UpdateOutboundActualQuantityRequest(BigDecimal.ONE, null)));
+    }
+
+    @Test
+    void createRejectsMissingAddressPaymentAndInconsistentCodAmounts() throws Exception {
+        stubCustomerIdentity();
+
+        CreateOutboundOrderRequest missingAddress = new CreateOutboundOrderRequest("Receiver", "0900000000", " ",
+                PaymentMethod.VNPAY, Carrier.GHN, null, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
+        CreateOutboundOrderRequest missingPayment = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
+                null, Carrier.GHN, null, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
+        CreateOutboundOrderRequest vnpayWithCodAmount = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
+                PaymentMethod.VNPAY, Carrier.GHN, BigDecimal.ONE, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
+        CreateOutboundOrderRequest negativeCod = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
+                PaymentMethod.COD, Carrier.GHN, BigDecimal.ONE.negate(), null,
+                List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
+
+        assertThrows(BusinessException.class, () -> service.create("owner@example.com", missingAddress));
+        assertThrows(BusinessException.class, () -> service.create("owner@example.com", missingPayment));
+        assertThrows(BusinessException.class, () -> service.create("owner@example.com", vnpayWithCodAmount));
+        assertThrows(BusinessException.class, () -> service.create("owner@example.com", negativeCod));
+        verify(orders, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void selfPickupCanBeCreatedWithoutAddressOrPayment() throws Exception {
+        stubCustomerIdentity();
+        Product product = new Product();
+        setId(product, 11L);
+        product.setCustomerId(8L);
+        product.setSku("SKU-11");
+        product.setName("Widget");
+        product.setUnit("box");
+        Inventory stock = inventory(new BigDecimal("5"), BigDecimal.ZERO);
+        when(products.findById(11L)).thenReturn(Optional.of(product));
+        when(inventories.findLockedByCustomerAndProduct(8L, 11L)).thenReturn(List.of(stock));
+        when(orders.save(any())).thenAnswer(invocation -> {
+            OutboundOrder saved = invocation.getArgument(0);
+            saved.setId(21L);
+            return saved;
+        });
+        when(products.findAllById(any())).thenReturn(List.of(product));
+        when(orderItems.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        CreateOutboundOrderRequest request = new CreateOutboundOrderRequest(" Receiver ", " 0900000000 ", null,
+                null, Carrier.SELF_PICKUP, null, " note ", List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
+
+        var created = service.create("owner@example.com", request);
+
+        assertEquals(null, created.paymentMethod());
+        assertEquals(OutboundStatus.PENDING, created.status());
+        assertEquals(null, created.deliveryAddress());
+    }
+
+
+    @Test
+    void startPreparingRejectsInsufficientAllocationAndMarkPackedRejectsEmptyOrder() {
+        OutboundOrder pending = order(OutboundStatus.PENDING);
+        Inventory stock = inventory(new BigDecimal("5"), BigDecimal.ONE);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(pending));
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(item(new BigDecimal("2"), null)));
+        when(inventories.findLockedByCustomerAndProduct(8L, 11L)).thenReturn(List.of(stock));
+
+        assertThrows(BusinessException.class, () -> service.startPreparing(21L));
+
+        OutboundOrder preparing = order(OutboundStatus.PREPARING);
+        when(orders.findLockedById(22L)).thenReturn(Optional.of(preparing));
+        when(orderItems.findByOrderIdOrderById(22L)).thenReturn(List.of());
+        assertThrows(BusinessException.class, () -> service.markPacked(22L));
+    }
+
+    @Test
+    void returnedOrderUsesRequestedQuantityWhenActualIsNullAndDoesNotRestockZero() {
+        OutboundOrder order = order(OutboundStatus.IN_DELIVERY);
+        order.setCodAmount(new BigDecimal("250.00"));
+        OutboundOrderItem unknownActual = item(new BigDecimal("3"), null);
+        unknownActual.setId(31L);
+        OutboundOrderItem zeroActual = item(new BigDecimal("4"), BigDecimal.ZERO);
+        zeroActual.setId(32L);
+        Inventory stock = inventory(new BigDecimal("10"), BigDecimal.ZERO);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(unknownActual, zeroActual));
+        when(customers.findLockedById(8L)).thenReturn(Optional.of(new Customer()));
+        when(inventories.findLockedByCustomerAndProduct(8L, 11L)).thenReturn(List.of(stock));
+        when(customers.findById(8L)).thenReturn(Optional.empty());
+        when(products.findAllById(any())).thenReturn(List.of());
+        when(orders.save(order)).thenReturn(order);
+
+        var returned = service.markReturned(21L, "  return  ");
+
+        assertEquals(new BigDecimal("13"), stock.getQuantity());
+        assertEquals(CodStatus.RETURNED, returned.codStatus());
+        assertEquals("return", order.getLastStatusNote());
+        verify(inventories, org.mockito.Mockito.times(1)).save(stock);
+        verify(movementRecorder, org.mockito.Mockito.times(1)).record(any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void nullPreviousActualQuantityIsTreatedAsZeroDuringReconciliation() {
+        OutboundOrder order = order(OutboundStatus.PREPARING);
+        OutboundOrderItem orderItem = item(BigDecimal.TEN, null);
+        Inventory stock = inventory(new BigDecimal("20"), BigDecimal.ZERO);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of(orderItem));
+        when(customers.findLockedById(8L)).thenReturn(Optional.of(new Customer()));
+        when(inventories.findLockedByCustomerAndProduct(8L, 11L)).thenReturn(List.of(stock));
+        when(customers.findById(8L)).thenReturn(Optional.empty());
+        when(products.findAllById(any())).thenReturn(List.of());
+
+        service.updateActualQuantity(21L, 31L, new UpdateOutboundActualQuantityRequest(BigDecimal.ZERO, " "));
+
+        assertEquals(new BigDecimal("20"), stock.getQuantity());
+        assertEquals(BigDecimal.ZERO, orderItem.getQuantityActual());
+        assertEquals(null, orderItem.getPickNote());
+        verify(movementRecorder, org.mockito.Mockito.never()).record(any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cancellationRejectsUnknownRoleAndNonPendingOrder() {
+        OutboundOrder order = order(OutboundStatus.PENDING);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+
+        BusinessException forbidden = assertThrows(BusinessException.class,
+                () -> service.cancel(21L, "user@example.com", "INVENTORY", "reason"));
+        assertEquals("FORBIDDEN", forbidden.getCode());
+
+        order.setStatus(OutboundStatus.PREPARING);
+        BusinessException invalidStatus = assertThrows(BusinessException.class,
+                () -> service.cancel(21L, "admin@example.com", "ADMIN", "reason"));
+        assertEquals("INVALID_ORDER_STATUS", invalidStatus.getCode());
+        verify(inventories, org.mockito.Mockito.never()).save(any());
+    }
+
+    private OutboundStatusCountProjection statusCount(OutboundStatus status, Long count) {
+        OutboundStatusCountProjection row = org.mockito.Mockito.mock(OutboundStatusCountProjection.class);
+        when(row.getStatus()).thenReturn(status);
+        when(row.getCount()).thenReturn(count);
+        return row;
+    }
 
     @Test
     void rejectsRequestedQuantityAboveAvailableStock() throws Exception {
