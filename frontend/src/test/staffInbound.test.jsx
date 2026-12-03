@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe('Staff inbound check-in', () => {
-  it('requires a Dock and sends the selected Dock when checking in a scheduled receipt', async () => {
+  it('sends the selected Dock when checking in a scheduled receipt', async () => {
     const user = userEvent.setup();
     vi.spyOn(inboundApi, 'getSchedule').mockResolvedValue([{
       id: 'ASN-41',
@@ -40,6 +40,8 @@ describe('Staff inbound check-in', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Xác nhận' }));
 
     await waitFor(() => expect(startReceipt).toHaveBeenCalledWith(41, 'D-02', null));
-    expect(await screen.findByText('Đang tiếp nhận')).toBeInTheDocument();
+    const receiptRow = await screen.findByRole('row', { name: /ASN-41/ });
+    expect(await within(receiptRow).findByText('Đang tiếp nhận')).toBeInTheDocument();
+    expect(within(receiptRow).getByText(/D-02/)).toBeInTheDocument();
   });
 });

@@ -8,5 +8,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
     globals: true,
+    // Limit simultaneous jsdom/Ant Design renders on CI runners.
+    maxWorkers: 2,
   },
 })

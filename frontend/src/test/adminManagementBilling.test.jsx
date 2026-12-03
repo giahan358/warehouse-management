@@ -44,12 +44,17 @@ describe('Admin customer management and billing', () => {
     render(<MemoryRouter><CustomerListPage /></MemoryRouter>);
     await user.click(screen.getAllByText('Tạo hồ sơ khách hàng')[0]);
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Mã Số Thuế (MST) Doanh Nghiệp'), '0312345678');
-    await user.type(within(dialog).getByLabelText('Tên Doanh Nghiệp / Chủ Gian Hàng'), 'Công ty thử');
-    await user.type(within(dialog).getByLabelText('Họ Tên Người Đại Diện Pháp Lý'), 'Nguyen Van A');
-    await user.type(within(dialog).getByLabelText('Số Điện Thoại Trực Vận Hành'), '0900000000');
-    await user.type(within(dialog).getByLabelText('Email tài khoản Customer / nhận hóa đơn'), 'customer@example.com');
-    await user.type(within(dialog).getByLabelText('Địa chỉ doanh nghiệp'), 'Hà Nội');
+    for (const [label, value] of [
+      ['Mã Số Thuế (MST) Doanh Nghiệp', '0312345678'],
+      ['Tên Doanh Nghiệp / Chủ Gian Hàng', 'Công ty thử'],
+      ['Họ Tên Người Đại Diện Pháp Lý', 'Nguyen Van A'],
+      ['Số Điện Thoại Trực Vận Hành', '0900000000'],
+      ['Email tài khoản Customer / nhận hóa đơn', 'customer@example.com'],
+      ['Địa chỉ doanh nghiệp', 'Hà Nội'],
+    ]) {
+      await user.click(within(dialog).getByLabelText(label));
+      await user.paste(value);
+    }
     await user.click(within(dialog).getByText(/Lưu & Tạo Hồ Sơ Khách Hàng/));
 
     await waitFor(() => expect(createCustomer).toHaveBeenCalledWith(expect.objectContaining({

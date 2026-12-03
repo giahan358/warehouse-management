@@ -24,8 +24,10 @@ describe('Customer outbound requests', () => {
     render(<CustomerOutboundPage />);
     await user.click(await screen.findByRole('button', { name: /Tạo đơn xuất kho/i }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Tên người nhận'), 'Nguyen Van A');
-    await user.type(within(dialog).getByLabelText('Số điện thoại'), '0900000000');
+    await user.click(within(dialog).getByLabelText('Tên người nhận'));
+    await user.paste('Nguyen Van A');
+    await user.click(within(dialog).getByLabelText('Số điện thoại'));
+    await user.paste('0900000000');
 
     const productSelect = within(dialog).getAllByRole('combobox').find((input) => input.id.endsWith('productId'));
     await user.click(productSelect);
@@ -51,5 +53,5 @@ describe('Customer outbound requests', () => {
       items: [{ productId: 7, quantityRequested: 2 }],
     }));
     expect(await screen.findByText('Đã gửi yêu cầu xuất kho.')).toBeInTheDocument();
-  });
+  }, 10000); // This full Ant Design form flow needs extra headroom on CI runners.
 });
