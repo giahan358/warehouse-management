@@ -45,7 +45,7 @@ Các mẫu PDF phục vụ hóa đơn dịch vụ theo kỳ, phiếu nhập theo
 
 ### Chạy test backend trên Windows
 
-Hướng dẫn deploy **Railway BE + MySQL / Vercel FE**, email Brevo HTTP và ảnh Supabase private: xem [`docs/DEPLOY_RAILWAY_VERCEL.md`](docs/DEPLOY_RAILWAY_VERCEL.md). Cấu hình cloud được chọn riêng trong Docker; local vẫn dùng SMTP và thư mục upload hiện tại.
+Hướng dẫn deploy **Railway BE + MySQL / Vercel FE**, email Gmail API qua HTTPS và ảnh Supabase private: xem [`docs/DEPLOY_RAILWAY_VERCEL.md`](docs/DEPLOY_RAILWAY_VERCEL.md). Cấu hình cloud được chọn riêng trong Docker; local vẫn dùng SMTP và thư mục upload hiện tại. Cấp quyền gửi Gmail bằng `node backend/scripts/gmail-authorize.mjs`; thông tin riêng được lưu vào `backend/.env.gmail` đã được Git bỏ qua.
 
 `docs/warehouse_db.sql` là bản tạo DB đầy đủ, đã gộp migration đến `20261203_03`. Với DB mới hoặc DB test có thể tạo lại, chỉ nạp file này một lần, không chạy thêm các migration đã gộp. File này xóa và tạo lại bảng cùng dữ liệu mẫu. Các file trong `docs/migrations` vẫn được giữ để nâng cấp DB đang dùng; chỉ áp dụng những migration chưa chạy.
 
