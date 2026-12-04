@@ -14,6 +14,8 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 @Configuration
 @ConditionalOnProperty(name = "app.google.oauth-enabled", havingValue = "true")
 public class GoogleOAuth2ClientConfig {
+    @Value("${app.google.redirect-uri:}")
+    private String redirectUri = "";
     @Bean
     public ClientRegistrationRepository clientRegistrationRepository(
             @Value("${app.google.client-id}") String clientId,
@@ -26,7 +28,7 @@ public class GoogleOAuth2ClientConfig {
                 .clientSecret(clientSecret)
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                .redirectUri(redirectUri.isBlank() ? "{baseUrl}/login/oauth2/code/{registrationId}" : redirectUri)
                 .scope(List.of("email", "profile"))
                 .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
                 .tokenUri("https://oauth2.googleapis.com/token")

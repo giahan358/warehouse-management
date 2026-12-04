@@ -45,6 +45,8 @@ Các mẫu PDF phục vụ hóa đơn dịch vụ theo kỳ, phiếu nhập theo
 
 ### Chạy test backend trên Windows
 
+Hướng dẫn deploy **Railway BE + MySQL / Vercel FE**, email Brevo HTTP và ảnh Supabase private: xem [`docs/DEPLOY_RAILWAY_VERCEL.md`](docs/DEPLOY_RAILWAY_VERCEL.md). Cấu hình cloud được chọn riêng trong Docker; local vẫn dùng SMTP và thư mục upload hiện tại.
+
 `docs/warehouse_db.sql` là bản tạo DB đầy đủ, đã gộp migration đến `20261203_03`. Với DB mới hoặc DB test có thể tạo lại, chỉ nạp file này một lần, không chạy thêm các migration đã gộp. File này xóa và tạo lại bảng cùng dữ liệu mẫu. Các file trong `docs/migrations` vẫn được giữ để nâng cấp DB đang dùng; chỉ áp dụng những migration chưa chạy.
 
 Với DB cũ có tồn kho lưu mã BIN/Rack chưa nằm trong danh mục, chạy `docs/migrations/20261203_03__register_existing_inventory_locations.sql`. Migration chỉ đăng ký các vị trí đang được tồn kho tham chiếu trong zone hoạt động; không chuyển hàng và không kích hoạt lại vị trí đã bị vô hiệu hóa.
