@@ -190,7 +190,7 @@ class Be1ControllerCoverageTest {
         InboundReceiptController controller = new InboundReceiptController(receipts, notifications);
         InboundReceiptDetailResponse receipt = new InboundReceiptDetailResponse(
                 11L, "IN-11", 5L, "Customer", null, null, null, null, null, null,
-                null, null, null, null, null, null, null, List.of());
+                null, null, null, null, null, null, null, List.of(), null, null, null);
         when(receipts.create(any(), any(), any())).thenReturn(receipt);
         when(receipts.confirm(11L, "42")).thenReturn(receipt);
 

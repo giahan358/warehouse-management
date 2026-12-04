@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Drawer, Spin, message } from 'antd'
-import { ExportOutlined, HistoryOutlined, ImportOutlined, PrinterOutlined, SwapOutlined, WarningOutlined } from '@ant-design/icons'
+import { ExportOutlined, HistoryOutlined, ImportOutlined, SwapOutlined, WarningOutlined } from '@ant-design/icons'
 import inventoryApi from '../../api/inventoryApi'
 import PopupHeader, { drawerStyles } from '../common/PopupHeader'
 import { formatNumber } from '../../utils/formatCurrency'
@@ -34,10 +34,9 @@ export default function StockHistoryDrawer({ open, item, onClose }) {
   return (
     <Drawer open={open} onClose={onClose} width={480} styles={drawerStyles}
       title={item && <PopupHeader icon={<HistoryOutlined />} title={<span className="mono-link" style={{ fontSize: 15 }}>{item.sku}</span>}
-        subtitle="Thẻ Kho & Lịch Sử Biến Động Tồn (Stock Card)" />}
+        subtitle="Thẻ Kho & Lịch Sử Biến Động Tồn" />}
       footer={
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <Button icon={<PrinterOutlined />} onClick={() => message.info('Đang xuất Thẻ Kho PDF...')}>In Thẻ Kho PDF</Button>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <Button type="primary" onClick={onClose}>Đóng Lại</Button>
         </div>
       }>

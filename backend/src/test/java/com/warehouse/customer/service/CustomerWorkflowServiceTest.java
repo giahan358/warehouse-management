@@ -43,15 +43,15 @@ class CustomerWorkflowServiceTest {
     }
 
     @Test
-    void createContractRequiresCapacityAndValidDateRange() {
+    void createContractRejectsInvalidPackage() {
         when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(3L))).thenReturn(1);
 
-        assertThrows(BusinessException.class, () -> service.createContract(3L, Map.of(), "owner@example.com"));
+        assertThrows(BusinessException.class, () -> service.createContract(3L, Map.of("servicePackage", "INVALID"), "owner@example.com"));
         assertThrows(
                 BusinessException.class,
                 () -> service.createContract(
                         3L,
-                        Map.of("capacityM3", 100, "startDate", "2026-02-01", "endDate", "2026-01-31"),
+                        Map.of("servicePackage", "PREMIUM"),
                         "owner@example.com"));
         verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
@@ -75,7 +75,7 @@ class CustomerWorkflowServiceTest {
         assertEquals(9L, result.get("id"));
         verify(jdbc).update(
                 eq("UPDATE customers SET service_package=?,capacity_m3=? WHERE id=?"),
-                eq("STANDARD"), eq(120), eq(3L));
+                eq("STANDARD"), eq(new java.math.BigDecimal("100")), eq(3L));
     }
 
     @Test
@@ -88,8 +88,10 @@ class CustomerWorkflowServiceTest {
                 .thenReturn(10L);
         Map<String, Object> oldContract = Map.of(
                 "id", 8L,
-                "end_date", Date.valueOf(LocalDate.now().minusDays(1)),
-                "service_package", "PREMIUM",
+                "status", "ACTIVE",
+                "start_date", Date.valueOf(LocalDate.now().minusMonths(11)),
+                "end_date", Date.valueOf(LocalDate.now().plusDays(15)),
+                "service_package", "PRO",
                 "capacity_m3", 500,
                 "tariff_id", 6L);
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(
@@ -98,33 +100,27 @@ class CustomerWorkflowServiceTest {
         Map<String, Object> renewed = service.renew(3L, 8L, Map.of(), "owner@example.com");
 
         assertEquals(10L, renewed.get("id"));
-        verify(jdbc).update(eq("UPDATE customer_contracts SET status='RENEWED' WHERE id=?"), eq(8L));
-        verify(jdbc).update(
+        verify(jdbc, never()).update(
                 eq("UPDATE customers SET service_package=?,capacity_m3=? WHERE id=?"),
-                eq("PREMIUM"), eq(500), eq(3L));
+                any(), any(), eq(3L));
     }
 
     @Test
-    void renewAcceptsStringDateAndExplicitTermLength() {
+    void renewRejectsExpiredContractEvenWhenClientSuppliesDates() {
         when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(3L))).thenReturn(1);
-        when(jdbc.queryForObject(
-                        eq("SELECT id FROM customer_contracts WHERE contract_code=?"),
-                        eq(Long.class),
-                        any(Object[].class)))
-                .thenReturn(10L);
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(
                 List.of(Map.of(
                         "id", 8L,
+                        "status", "ACTIVE",
+                        "start_date", "2024-02-01",
                         "end_date", "2025-01-31",
                         "service_package", "STANDARD",
                         "capacity_m3", 100)),
                 List.of(Map.of("id", 10L, "status", "ACTIVE")));
 
-        service.renew(3L, 8L, Map.of("startDate", "2025-02-01", "months", 6), "owner@example.com");
-
-        verify(jdbc).update(
-                eq("UPDATE customers SET service_package=?,capacity_m3=? WHERE id=?"),
-                eq("STANDARD"), eq(100), eq(3L));
+        assertThrows(BusinessException.class, () -> service.renew(3L, 8L,
+                Map.of("startDate", "2025-02-01", "months", 6), "owner@example.com"));
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
 
     @Test

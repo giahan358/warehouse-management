@@ -14,6 +14,17 @@ vi.mock('../../api/inboundApi', () => ({ default: { getAsnDetail: vi.fn() } }))
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks() })
 
 describe('inbound/outbound document download controls', () => {
+  it('shows saved picking quantities without manual inputs or shortage reporting', () => {
+    render(<OrderDetailModal order={{ id: 'OUT-1', orderId: 1, status: 'PICKING', items: [
+      { itemId: 1, sku: 'SKU-1', name: 'Hộp giấy', qty: 27, actual: 27, avail: 0, unit: 'hộp', bin: 'ZA-R01-S01-B01' },
+    ] }} onClose={vi.fn()} />)
+    expect(screen.getAllByText('27 hộp')).toHaveLength(2)
+    expect(screen.getByText(/Số lượng đã soạn: ĐỦ HÀNG/)).toBeInTheDocument()
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lưu' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Báo thiếu hàng thực tế' })).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Ghi chú')).not.toBeInTheDocument()
+  })
   it('downloads an inbound receipt without a parent callback and translates CONFIRMED', async () => {
     vi.mocked(inboundApi.getAsnDetail).mockResolvedValue({
       id: 'NK-TEST', receiptId: 3, status: 'CONFIRMED', dockLabel: 'CONFIRMED',

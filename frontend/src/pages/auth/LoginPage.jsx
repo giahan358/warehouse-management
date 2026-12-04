@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Form, Input, message } from 'antd'
 import {
   IdcardOutlined, LockOutlined, LoginOutlined, SafetyCertificateOutlined,
-  StopOutlined, ClusterOutlined,
+  ClusterOutlined,
 } from '@ant-design/icons'
 import { Navigate, useNavigate } from 'react-router-dom'
 import authApi from '../../api/internalAuthApi'
@@ -67,7 +67,7 @@ export default function LoginPage() {
       <div style={{ background: '#fff', border: '1px solid #e5eeff', borderRadius: 12, padding: 32, boxShadow: '0 4px 16px rgba(11,28,48,.06)' }}>
         <div className="eyebrow" style={{ color: '#0057c2' }}><ClusterOutlined /> Hệ thống quản trị & vận hành kho trung ương</div>
         <h1 style={{ margin: '8px 0 4px', fontSize: 26, fontWeight: 600 }}>Cổng Đăng Nhập Nội Bộ</h1>
-        <div className="text-muted" style={{ fontSize: 14, marginBottom: 16 }}>Xác thực danh tính số LogiStorage WMS Enterprise Cluster</div>
+       
 
         <div style={{ background: '#eff4ff', borderRadius: 10, padding: 6, marginBottom: 16 }}>
           <div style={{ background: '#fff', borderRadius: 8, padding: '8px 0', textAlign: 'center', color: '#0057c2', fontWeight: 500, boxShadow: '0 1px 3px rgba(11,28,48,.08)' }}>
@@ -102,9 +102,6 @@ export default function LoginPage() {
           </Button>
         </Form>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, background: '#eff4ff', borderRadius: 8, padding: '10px 14px', marginTop: 24, fontSize: 12 }}>
-          <span style={{ color: '#ba1a1a' }}><StopOutlined /> Khóa tự động sau {5} lần nhập sai</span>
-        </div>
 
         {null}
       </div>

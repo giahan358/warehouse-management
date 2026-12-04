@@ -285,7 +285,7 @@ class ProductServiceImplTest {
         var captor = org.mockito.ArgumentCaptor.forClass(Product.class);
         verify(productRepository).saveAndFlush(captor.capture());
         org.assertj.core.api.Assertions.assertThat(captor.getValue().getSku()).matches("SKU-2-[A-F0-9]{32}");
-        for (String unit : java.util.List.of("m3", "m³", "chuyến", "kỳ")) {
+        for (String unit : java.util.List.of("m3", "m³", "chuyến", "kỳ", "bộ", "Bộ", "pallet", "PALLET")) {
             BusinessException error = assertThrows(BusinessException.class, () -> service.create("admin@example.com", "ADMIN",
                     new ProductRequest(2L, null, null, "Product", null, null, unit, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN)));
             assertEquals("INVALID_PRODUCT_UNIT", error.getCode());

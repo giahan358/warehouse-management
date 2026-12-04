@@ -23,7 +23,7 @@ export const accountsMock = [
     email: 'staffbao@example.com',
     password: 'Staff@123',
     role: 'STAFF',
-    org: 'Đội Vận Hành Hub Tân Bình',
+    org: 'Đội Vận Hành Kho SGU',
   },
   {
     id: 'USR-CUS-108',

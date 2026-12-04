@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, DatePicker, Drawer, Form, InputNumber, Select, message } from 'antd'
+import { Alert, Button, DatePicker, Drawer, Form, InputNumber, Select, message } from 'antd'
 import { CheckCircleOutlined, FileAddOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import customerApi from '../../api/customerApi'
@@ -7,14 +7,16 @@ import invoiceApi from '../../api/invoiceApi'
 import PopupHeader, { drawerStyles } from '../common/PopupHeader'
 import { formatCurrency } from '../../utils/formatCurrency'
 import tariffApi from '../../api/tariffApi'
+import servicePlanApi from '../../api/servicePlanApi'
 
 const FEE_LINES = [
-  { name: 'qtyStorage', priceName: 'priceStorage', serviceType: 'STORAGE', label: 'Thuê kho (m³/ngày):', itemName: 'Thuê dung tích lưu kho sàn', unit: 'm³', placeholder: 'Số m³' },
-  { name: 'qtyInbound', priceName: 'priceInbound', serviceType: 'INBOUND', label: 'Nâng hạ xe cont Inbound:', itemName: 'Phí xe nâng & Dỡ hàng Cont Inbound', unit: 'xe', placeholder: 'Số lượt xe' },
-  { name: 'qtyPacking', priceName: 'pricePacking', serviceType: 'OUTBOUND', label: 'Đóng gói dán tem Outbound:', itemName: 'Phí hoàn tất đóng gói & In tem Outbound', unit: 'kiện', placeholder: 'Số kiện' },
+  { name: 'qtyStorage', priceName: 'priceStorage', serviceType: 'STORAGE', planFee: 'monthlyFee', label: 'Thuê kho theo gói:', itemName: 'Phí thuê kho tháng', unit: 'tháng', placeholder: '1 tháng' },
+  { name: 'qtyInbound', priceName: 'priceInbound', serviceType: 'INBOUND', planFee: 'inboundFee', label: 'Xử lý nhập hàng:', itemName: 'Phí xử lý nhập hàng', unit: 'đơn vị', placeholder: 'Số lượng nhập' },
+  { name: 'qtyPacking', priceName: 'pricePacking', serviceType: 'OUTBOUND', planFee: 'outboundFee', label: 'Xử lý xuất hàng:', itemName: 'Phí xử lý xuất hàng', unit: 'đơn vị', placeholder: 'Số lượng xuất' },
 ]
 
 const VAT_RATE = 8
+const EMPTY_VALUES = {}
 const feeGridStyle = {
   display: 'grid',
   gridTemplateColumns: '150px 100px minmax(230px, 1fr) 140px 160px',
@@ -23,8 +25,7 @@ const feeGridStyle = {
 }
 
 const initialValues = () => ({
-  fromDate: dayjs().startOf('month'),
-  toDate: dayjs().endOf('month'),
+  periodMonth: dayjs(),
 })
 
 // Drawer "Lập hóa đơn cước dịch vụ mới" — POST /invoices
@@ -33,15 +34,43 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
   const [customers, setCustomers] = useState([])
   const [submitting, setSubmitting] = useState(false)
   const [tariffs, setTariffs] = useState([])
+  const [plans, setPlans] = useState([])
+  const [billingPlan, setBillingPlan] = useState(null)
+  const [billingLoading, setBillingLoading] = useState(false)
+  const periodMonth = Form.useWatch('periodMonth', form)
+  const customerId = Form.useWatch('customerId', form)
+  const selectedCustomer = customers.find(row => row.id === customerId)
+  const selectedPlan = billingPlan ?? plans.find(row => row.code === (selectedCustomer?.servicePackage ?? selectedCustomer?.plan))
+  const billingDate = periodMonth?.startOf('month').format('YYYY-MM-DD')
+  useEffect(() => {
+    if (!open || !customerId || !billingDate) return
+    let active = true
+    setBillingLoading(true)
+    servicePlanApi.forBilling(customerId, billingDate).then(plan => { if (active) setBillingPlan(plan) })
+      .catch(() => { if (active) { setBillingPlan(null); message.error('Không tải được gói áp dụng cho tháng tính phí.') } })
+      .finally(() => { if (active) setBillingLoading(false) })
+    return () => { active = false }
+  }, [open, customerId, billingDate])
+  useEffect(() => { if (open) servicePlanApi.getAll().then(setPlans).catch(() => message.error('Không tải được gói dịch vụ.')) }, [open])
+  useEffect(() => {
+    if (!open || !selectedPlan) return
+    const defaults = {}
+    for (const line of FEE_LINES) {
+      const fee = selectedPlan[line.planFee]
+      defaults[`${line.name}TariffId`] = fee?.tariffId
+      defaults[line.priceName] = fee ? Number(fee.unitPrice) : undefined
+      defaults[line.name] = line.serviceType === 'STORAGE' && fee ? 1 : 0
+    }
+    form.setFieldsValue(defaults)
+  }, [open, customerId, selectedPlan, form])
 
-  useEffect(() => { customerApi.getAll({ page: 0, size: 100 }).then(setCustomers); tariffApi.getAll({ status: 'ACTIVE', page: 0, size: 100 }).then(setTariffs).catch(() => setTariffs([])) }, [])
+  useEffect(() => { if (open) { customerApi.getAll({ page: 0, size: 100 }).then(setCustomers).catch(() => message.error('Không tải được danh sách khách hàng.')); tariffApi.getAll({ status: 'ACTIVE', page: 0, size: 100 }).then(setTariffs).catch(() => setTariffs([])) } }, [open])
 
   useEffect(() => {
     if (open && defaultCustomerId) form.setFieldsValue({ customerId: defaultCustomerId })
   }, [open, defaultCustomerId, form])
 
-  const values = Form.useWatch([], form) ?? {}
-  const fromDate = Form.useWatch('fromDate', form)
+  const values = Form.useWatch([], form) ?? EMPTY_VALUES
   const { subtotal, vat, total } = useMemo(() => {
     const sub = FEE_LINES.reduce((s, l) => s + (values[l.name] || 0) * (values[l.priceName] || 0), 0)
     const v = Math.round(sub * VAT_RATE / 100)
@@ -58,6 +87,10 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
       message.warning('Vui lòng nhập ít nhất một hạng mục phí lớn hơn 0')
       return
     }
+    if (!v.periodMonth) {
+      message.warning('Chọn tháng cần lập hóa đơn')
+      return
+    }
     const customer = customers.find((c) => c.id === v.customerId)
     setSubmitting(true)
     try {
@@ -65,10 +98,10 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
         customerId: v.customerId,
         customerName: customer?.name,
         tax: customer?.tax,
-        fromDate: v.fromDate.format('YYYY-MM-DD'),
-        toDate: v.toDate.format('YYYY-MM-DD'),
+        fromDate: v.periodMonth.startOf('month').format('YYYY-MM-DD'),
+        toDate: v.periodMonth.endOf('month').format('YYYY-MM-DD'),
         vatRate: VAT_RATE,
-        items: FEE_LINES.map((l) => ({ name: l.itemName, unit: l.unit, quantity: v[l.name] || 0, unitPrice: v[l.priceName] ?? 0, tariffId: v[`${l.name}TariffId`] }))
+        items: FEE_LINES.map((l) => ({ name: l.itemName, unit: tariffs.find(row => row.id === v[`${l.name}TariffId`])?.unit ?? l.unit, quantity: v[l.name] || 0, unitPrice: v[l.priceName] ?? 0, tariffId: v[`${l.name}TariffId`] }))
           .filter((i) => i.quantity > 0),
       })
       message.success(`Đã phát hành hóa đơn ${row.id}`)
@@ -93,7 +126,7 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button onClick={onClose}>Hủy bỏ</Button>
-          <Button type="primary" loading={submitting} onClick={handleSubmit}>Phát hành Hóa đơn</Button>
+          <Button type="primary" loading={submitting} disabled={billingLoading || !billingPlan} onClick={handleSubmit}>Phát hành Hóa đơn</Button>
         </div>
       }
     >
@@ -102,22 +135,13 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
           <Select placeholder="Chọn khách hàng B2B" showSearch optionFilterProp="label"
             options={customers.filter((c) => c.account !== 'LOCKED').map((c) => ({ value: c.id, label: `${c.name} (${c.id})` }))} />
         </Form.Item>
+        {selectedCustomer && <Alert type="info" showIcon style={{ marginBottom: 16 }}
+          title={`Gói kỳ cước ${selectedPlan?.code ?? selectedCustomer.plan} · ${selectedPlan?.capacityM3 ?? selectedCustomer.capacity} m³`}
+          description={selectedPlan?.monthlyFee ? 'Đã gợi ý phí thuê một tháng và biểu phí nhập/xuất. Nhập số lượng sử dụng thực tế trước khi phát hành.' : 'Chưa có phí thuê tháng phù hợp. Cấu hình biểu phí hoặc nhập đơn giá đã thống nhất với khách hàng.'} />}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Form.Item name="fromDate" label="Từ ngày tính phí" rules={[{ required: true, message: 'Chọn ngày bắt đầu' }]}>
-            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="toDate" label="Đến ngày chốt biểu phí" dependencies={['fromDate']}
-            rules={[
-              { required: true, message: 'Chọn ngày chốt' },
-              ({ getFieldValue }) => ({
-                validator: (_, d) => (!d || !getFieldValue('fromDate') || !d.isBefore(getFieldValue('fromDate'), 'day')
-                  ? Promise.resolve() : Promise.reject(new Error('Phải sau ngày bắt đầu'))),
-              }),
-            ]}>
-            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} disabledDate={(d) => !!fromDate && d.isBefore(fromDate, 'day')} />
-          </Form.Item>
-        </div>
+        <Form.Item name="periodMonth" label="Tháng tính phí" rules={[{ required: true, message: 'Chọn tháng tính phí' }]}>
+          <DatePicker picker="month" format="MM/YYYY" style={{ width: '100%' }} />
+        </Form.Item>
 
         <div style={{ background: '#eff4ff', borderRadius: 8, padding: 16, marginBottom: 16, overflowX: 'auto' }}>
           <div style={{ fontWeight: 600, marginBottom: 12 }}>Hạng Mục Biểu Phí Dịch Vụ Cấu Thành</div>
@@ -128,10 +152,15 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
             <div key={l.name} style={{ ...feeGridStyle, alignItems: 'center', marginBottom: 12 }}>
               <span style={{ fontWeight: 500 }}>{l.label}</span>
               <Form.Item name={l.name} noStyle>
-                <InputNumber min={0} precision={0} placeholder={l.placeholder} style={{ width: '100%' }} />
+                <InputNumber min={l.serviceType === 'STORAGE' ? 1 : 0} max={l.serviceType === 'STORAGE' ? 1 : undefined}
+                  precision={0} placeholder={l.placeholder} style={{ width: '100%' }} disabled={l.serviceType === 'STORAGE'} />
               </Form.Item>
               <Form.Item name={`${l.name}TariffId`} noStyle>
-                <Select allowClear placeholder="Chọn biểu phí" style={{ width: '100%', minWidth: 0 }} options={tariffs.filter((tariff) => (tariff.service_type ?? tariff.serviceType) === l.serviceType).map((tariff) => ({ value: tariff.id, label: `${tariff.code} · ${tariff.unit_price ?? tariff.unitPrice}` }))}
+                <Select allowClear placeholder="Chọn biểu phí" style={{ width: '100%', minWidth: 0 }} options={tariffs.filter(tariff => {
+                  const pack = tariff.service_package ?? tariff.servicePackage
+                  return (tariff.service_type ?? tariff.serviceType) === l.serviceType && (!pack || pack === selectedPlan?.code)
+                    && (l.serviceType !== 'STORAGE' || ['tháng', 'month'].includes(tariff.unit?.toLowerCase()))
+                }).map((tariff) => ({ value: tariff.id, label: `${tariff.code} · ${tariff.unit_price ?? tariff.unitPrice}/${tariff.unit}` }))}
                   onChange={(id) => { const tariff = tariffs.find((row) => row.id === id); if (tariff) form.setFieldValue(l.priceName, Number(tariff.unit_price ?? tariff.unitPrice)) }} />
               </Form.Item>
               <Form.Item name={l.priceName} noStyle>

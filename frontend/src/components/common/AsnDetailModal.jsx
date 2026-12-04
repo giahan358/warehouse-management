@@ -64,6 +64,10 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
       <div className="text-muted" style={{ marginBottom: 12 }}>
         Khách hàng: {asn ? `${asn.customer} (${asn.customerCode})` : '...'}
       </div>
+      <div style={{ marginBottom: 12 }}>
+        Người kiểm đếm & xác nhận: <b>{asn?.confirmedByName || (asn?.confirmedBy ? `Tài khoản #${asn.confirmedBy}` : 'Chưa xác nhận')}</b>
+        {asn?.confirmedByRole && <span> · {enumLabel(asn.confirmedByRole)}</span>}
+      </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, background: '#eff4ff', padding: 12, borderRadius: 8, marginBottom: 16 }}>
         <div>
@@ -77,7 +81,7 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
         </div>
         <div>
           <div style={label}>Quy mô lô hàng</div>
-          <b>{asn ? `${asn.palletCount} Pallet (Tổng ${formatNumber(asn.totalPackages)} kiện)` : '--'}</b>
+          <b>{asn ? `Tổng ${formatNumber(asn.totalPackages)} kiện` : '--'}</b>
           <div style={{ color: '#006767', fontWeight: 600, fontSize: 12 }}>{asn?.weightNote}</div>
         </div>
       </div>
@@ -86,7 +90,7 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
         <b>Danh sách hàng hóa khai báo theo ASN</b>
         <span className="text-muted">{asn?.lines.length ?? 0} SKU khai báo</span>
       </div>
-      <Table rowKey="sku" size="small" loading={loading} columns={columns} dataSource={asn?.lines ?? []} pagination={false} scroll={{ x: 760 }} />
+      <Table rowKey="sku" size="small" loading={loading} columns={columns} dataSource={asn?.lines ?? []} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 760 }} />
 
       {!readOnly && <div style={{ marginTop: 16, padding: 8, background: '#e6f0ff', borderRadius: 8, fontSize: 13 }}>
         <InfoCircleOutlined style={{ color: '#0057c2' }} /> Bước tiếp theo: tìm SKU trong phiếu, nhập số lượng thực đếm và ghi nhận chênh lệch nếu có.

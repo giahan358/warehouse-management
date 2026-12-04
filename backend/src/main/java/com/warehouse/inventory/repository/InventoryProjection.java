@@ -31,6 +31,8 @@ public interface InventoryProjection {
 
     BigDecimal getAvailable();
 
+    BigDecimal getOccupiedVolumeM3();
+
     String getStockStatus();
 
     LocalDate getExpiryDate();

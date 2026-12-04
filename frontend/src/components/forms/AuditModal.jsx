@@ -81,11 +81,11 @@ export default function AuditModal({ open, onClose, onChanged }) {
         <Form.Item noStyle shouldUpdate={(a,b)=>a.scope!==b.scope}>{({getFieldValue})=>getFieldValue('scope')==='ZONE'&&<Form.Item name="zoneId" rules={[{required:true}]}><Select placeholder="Chọn zone" style={{width:170}} options={zones.map(z=>({value:z.id,label:`${z.zoneCode} · ${z.name}`}))}/></Form.Item>}</Form.Item>
         <Button type="primary" loading={submitting} onClick={create}>Tạo phiếu</Button>
       </Form>
-      <Table rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={{pageSize:8}} size="small" />
+      <Table rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
     </Modal>
     <Modal open={!!detail} onCancel={()=>setDetail(null)} title={detail?.audit_code ?? 'Chi tiết kiểm kê'} width={850} footer={<Button onClick={()=>setDetail(null)}>Đóng</Button>}>
       <div style={{marginBottom:12}}>{detail?.name} · {enumLabel(detail?.status)}</div>
-      <Table rowKey="itemId" columns={itemColumns} dataSource={detail?.items ?? []} pagination={{pageSize:10}} size="small" />
+      <Table rowKey="itemId" columns={itemColumns} dataSource={detail?.items ?? []} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
     </Modal>
   </>
 }

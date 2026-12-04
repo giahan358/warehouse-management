@@ -9,8 +9,8 @@ export default function AuthLayout() {
           <ContainerOutlined />
         </div>
         <div style={{ lineHeight: 1.2 }}>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>LOGIX<span style={{ color: '#0057c2' }}>WMS</span></div>
-          <div className="text-muted">Enterprise Cloud OS</div>
+          <div style={{ fontWeight: 700, fontSize: 16 }}>LOGI<span style={{ color: '#0057c2' }}>STORAGE</span></div>
+          
         </div>
       </header>
 
@@ -19,9 +19,7 @@ export default function AuthLayout() {
       </main>
 
       <footer style={{ textAlign: 'center', padding: '0 24px 24px' }}>
-        <div className="text-muted" style={{ marginTop: 4 }}>
-          Hệ thống chỉ dùng cho mục đích tác nghiệp nội bộ. Mọi quyền được bảo lưu bởi Tổng Công ty Dịch vụ Kho vận Thông minh LogiStorage Việt Nam.
-        </div>
+      
       </footer>
     </div>
   )

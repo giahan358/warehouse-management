@@ -48,9 +48,14 @@ class InboundReceiptServiceImplTest {
             mock(InventoryMovementRecorder.class),
             mock(InvoiceRepository.class));
 
-    @Test
-    void confirmAddsOnlyGoodReceivedQuantityToInventory() {
-        InboundReceipt receipt = receivingReceipt();
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = com.warehouse.common.enums.UserRole.class, names = {"ADMIN", "WAREHOUSE_STAFF"})
+    void confirmAddsOnlyGoodReceivedQuantityToInventory(com.warehouse.common.enums.UserRole role) {
+        InboundReceipt receipt = new InboundReceipt();
+        org.springframework.test.util.ReflectionTestUtils.setField(receipt, "id", 4L);
+        receipt.setCustomerId(2L);
+        receipt.setReceiptCode("NK-TEST-4");
+        receipt.setStatus(InboundStatus.RECEIVING);
         InboundReceiptItem item = new InboundReceiptItem();
         item.setProductId(15L);
         item.setExpectedQuantity(new BigDecimal("200"));
@@ -68,14 +73,20 @@ class InboundReceiptServiceImplTest {
         when(inventoryRepository.findByCustomerIdAndProductId(2L, 15L)).thenReturn(Optional.of(existingInventory));
         User staff = new User();
         staff.setId(21L);
+        staff.setFullName("Nguyễn Văn Kiểm");
+        staff.setRole(role);
         when(userRepository.findByEmailIgnoreCase("staff@example.com")).thenReturn(Optional.of(staff));
+        when(userRepository.findById(21L)).thenReturn(Optional.of(staff));
         InboundReceiptItemProjection itemView = countedItemView();
         when(itemRepository.findItemViews(4L)).thenReturn(List.of(itemView));
         Customer customer = new Customer();
         customer.setBusinessName("Warehouse Customer");
         when(customerRepository.findById(2L)).thenReturn(Optional.of(customer));
 
-        service.confirm(4L, "staff@example.com");
+        var response = service.confirm(4L, "staff@example.com");
+        assertEquals(21L, response.confirmedBy());
+        assertEquals("Nguyễn Văn Kiểm", response.confirmedByName());
+        assertEquals(role.name(), response.confirmedByRole());
 
         verify(inventoryRepository).addReceivedQuantity(
                 eq(2L),

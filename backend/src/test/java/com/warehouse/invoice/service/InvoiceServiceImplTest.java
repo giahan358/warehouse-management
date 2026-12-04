@@ -276,6 +276,20 @@ class InvoiceServiceImplTest {
     }
 
     @Test
+    void invoiceCannotUseAPriceRestrictedToAnotherCustomerPackage() throws Exception {
+        Customer customer = customerWithId(7L, null);
+        customer.setServicePackage(com.warehouse.common.enums.ServicePackage.STANDARD);
+        when(customers.findById(7L)).thenReturn(Optional.of(customer));
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(Object[].class)))
+                .thenReturn(List.of(Map.of("unit_price", new BigDecimal("10.00"), "service_package", "PRO")));
+
+        assertThrows(BusinessException.class, () -> service.create(createRequest(
+                null, null, null, null, new InvoiceLineRequest("Storage", BigDecimal.ONE, "month",
+                        new BigDecimal("10.00"), 4L, null))));
+        verify(invoices, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
     void createsTariffSnapshotAndAuditsAuthorizedPriceOverride() throws Exception {
         Customer customer = customerWithId(7L, 70L);
         OutboundOrder order = new OutboundOrder();

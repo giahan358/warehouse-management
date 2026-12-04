@@ -71,6 +71,23 @@ public class EmailService {
         return sendAndRecord(customer, order, actorEmail, subject, content);
     }
 
+    /** Sends delivery confirmation in its own transaction after the status commits. */
+    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    public EmailNotificationResponse sendOutboundDeliveredNotification(Long orderId) {
+        OutboundOrder order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn xuất", orderId));
+        Customer customer = customer(order.getCustomerId());
+        String subject = "Đơn xuất kho " + order.getOrderCode() + " đã giao hàng thành công";
+        String content = "Xin chào " + customer.getBusinessName() + ",\n\n"
+                + "Đơn hàng " + order.getOrderCode() + " đã được xác nhận giao hàng thành công.\n"
+                + "Người nhận: " + order.getRecipientName() + "\n"
+                + "Địa chỉ giao hàng: " + (order.getDeliveryAddress() == null ? "Chưa cập nhật" : order.getDeliveryAddress()) + "\n"
+                + "Đơn vị vận chuyển: " + (order.getCarrier() == null ? "Chưa cập nhật" : order.getCarrier()) + "\n"
+                + "Mã vận đơn: " + (order.getTrackingCode() == null ? "Chưa cập nhật" : order.getTrackingCode()) + "\n\n"
+                + "Cảm ơn quý khách đã sử dụng dịch vụ kho.\n";
+        return sendAndRecord(customer, order, null, subject, content);
+    }
+
     /** Sends the same outbound notification on an administrator/staff request. */
     @Transactional
     public EmailNotificationResponse sendOutboundOrderManually(Long orderId, String actorEmail) {
@@ -89,7 +106,12 @@ public class EmailService {
                 + "Nội dung: " + invoice.getDescription() + "\n"
                 + "Số tiền: " + invoice.getTotalAmount() + " VND\n"
                 + "Ngày đến hạn: " + invoice.getDueDate() + "\n"
-                + "Trạng thái: " + invoice.getStatus() + "\n";
+                + "Trạng thái: " + (invoice.getStatus() == null ? "Chưa cập nhật" : switch (invoice.getStatus()) {
+                    case UNPAID -> "Chưa thanh toán";
+                    case PAID -> "Đã thanh toán";
+                    case OVERDUE -> "Quá hạn";
+                    case CANCELLED -> "Đã hủy";
+                }) + "\n";
         return sendAndRecord(customer, null, actorEmail, subject, content);
     }
 

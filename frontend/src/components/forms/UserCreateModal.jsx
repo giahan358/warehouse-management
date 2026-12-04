@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import servicePlanApi from '../../api/servicePlanApi'
 import { Button, Form, Input, InputNumber, Modal, Select, message } from 'antd'
 import {
   BankOutlined, CheckCircleOutlined, IdcardOutlined, SafetyCertificateOutlined,
@@ -12,8 +13,7 @@ import { enumLabel } from '../../utils/enumLabels'
 
 const required = (msg) => [{ required: true, message: msg }]
 const passwordRules = [...required('Nhập mật khẩu'), { min: 8, max: 72, message: 'Mật khẩu phải từ 8 đến 72 ký tự' }]
-const internalEmailRules = [...required('Nhập email công vụ'), { type: 'email', message: 'Email không hợp lệ' },
-  { pattern: /@logistorage\.vn$/i, message: 'Phải dùng email @logistorage.vn' }]
+const internalEmailRules = [...required('Nhập email'), { type: 'email', message: 'Email không hợp lệ' }]
 
 const ROLE_CARDS = [
   { value: ROLES.CUSTOMER, icon: <ShopOutlined />, title: 'Khách hàng', desc: 'Doanh nghiệp gửi hàng B2B', color: '#0057c2' },
@@ -51,18 +51,21 @@ const Band = ({ icon, title, badge }) => (
 
 const grid = (cols) => ({ display: 'grid', gridTemplateColumns: cols, columnGap: 12 })
 
-// Modal "Tạo tài khoản mới & cấp quyền hệ thống" — POST /users
+// Modal "Tạo tài khoản mới & cấp quyền hệ thống"
 export default function UserCreateModal({ open, onClose, onCreated }) {
   const [form] = Form.useForm()
   const [submitting, setSubmitting] = useState(false)
   const [servicePackageOptions, setServicePackageOptions] = useState([])
+  const [plans, setPlans] = useState([])
+  useEffect(() => {
+    if (open) servicePlanApi.getAll().then(setPlans).catch(() => setPlans([]))
+  }, [open])
   const [loadingServicePackages, setLoadingServicePackages] = useState(false)
   const role = Form.useWatch('role', form) ?? ROLES.CUSTOMER
 
   useEffect(() => {
     if (!open) return
-    setLoadingServicePackages(true)
-    metaApi.getOptions()
+    Promise.resolve().then(() => { setLoadingServicePackages(true); return metaApi.getOptions() })
       .then((options) => setServicePackageOptions((options?.servicePackages ?? []).map((value) => ({ value, label: enumLabel(value) }))))
       .catch(() => setServicePackageOptions([]))
       .finally(() => setLoadingServicePackages(false))
@@ -97,8 +100,7 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
   return (
     <Modal open={open} onCancel={onClose} width={720} centered afterClose={() => form.resetFields()}
       styles={{ ...modalStyles, body: { ...modalStyles.body, maxHeight: '68vh', overflowY: 'auto' } }}
-      title={<PopupHeader icon={<UserAddOutlined />} title="Tạo tài khoản mới"
-        subtitle={<span>Nhân viên kho: <b className="mono" style={{ color: '#0057c2' }}>POST /api/v1/users</b> · Customer: <b className="mono" style={{ color: '#0057c2' }}>POST /api/v1/auth/register</b> + <b className="mono" style={{ color: '#0057c2' }}>POST /api/v1/customers</b></span>} />}
+      title={<PopupHeader icon={<UserAddOutlined />} title="Tạo tài khoản mới" />}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="text-muted"><SafetyCertificateOutlined style={{ color: '#006767' }} /> Thông tin sẽ được mã hóa và xác thực RBAC</span>
@@ -115,7 +117,7 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
 
         {role === ROLES.CUSTOMER ? (
           <>
-          <Band icon={<BankOutlined />} title="Hồ sơ khách hàng doanh nghiệp" badge="POST /api/v1/customers" />
+          <Band icon={<BankOutlined />} title="Hồ sơ khách hàng doanh nghiệp" />
             <div style={grid('1fr 1fr')}>
               <Form.Item name="email" label="Email đăng nhập" rules={[...required('Nhập email'), { type: 'email', message: 'Email không hợp lệ' }]}>
                 <Input placeholder="corp.lead@company.vn" />
@@ -142,11 +144,14 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
             </div>
             <div style={grid('1fr 1fr')}>
               <Form.Item name="servicePlan" label="Gói dịch vụ hợp đồng" rules={required('Chọn gói dịch vụ')}>
-                <Select options={servicePackageOptions} loading={loadingServicePackages} />
+                <Select options={servicePackageOptions} loading={loadingServicePackages} onChange={code => {
+                  const plan = plans.find(row => row.code === code)
+                  if (plan) form.setFieldValue('capacityM3', Number(plan.capacityM3))
+                }} />
               </Form.Item>
-              <Form.Item label="Dung tích kho đăng ký (m³)">
+              <Form.Item label="Dung tích kho đăng ký (m³)" extra="Dung tích tự động theo gói dịch vụ, không nhập tùy ý.">
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <Form.Item name="capacityM3" noStyle><InputNumber min={0} precision={2} style={{ width: '100%' }} placeholder="Nhập dung tích m³" /></Form.Item>
+                  <Form.Item name="capacityM3" noStyle><InputNumber disabled min={0} precision={2} style={{ width: '100%' }} placeholder="Tự điền theo gói dịch vụ" /></Form.Item>
                   <span className="chip" style={{ padding: '4px 10px' }}>m³</span>
                 </div>
               </Form.Item>
@@ -162,8 +167,8 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
               <Form.Item name="fullName" label="Họ và tên nhân sự" rules={required('Nhập họ tên')}>
                 <Input placeholder="Nguyễn Văn A" />
               </Form.Item>
-              <Form.Item name="email" label="Email công vụ (@logistorage.vn)" rules={internalEmailRules}>
-                <Input placeholder="staff.ten@logistorage.vn" />
+              <Form.Item name="email" label="Email nhân sự" rules={internalEmailRules}>
+                <Input placeholder="staff@example.com" />
               </Form.Item>
               <Form.Item name="password" label="Mật khẩu khởi tạo" rules={passwordRules}>
                 <Input.Password placeholder="Mật khẩu ít nhất 8 ký tự" />

@@ -201,6 +201,40 @@ class ProductServiceCoverageTest {
     }
 
     @Test
+    void dimensionsCannotChangeDuringActiveOperationsEvenWhenVolumeIsUnchanged() {
+        ProductProjection current = mock(ProductProjection.class);
+        when(current.getCustomerId()).thenReturn(2L);
+        Product product = existingProduct();
+        product.setLengthCm(BigDecimal.TEN);
+        product.setWidthCm(BigDecimal.TEN);
+        product.setHeightCm(BigDecimal.TEN);
+        when(productRepository.findProductViewById(12L)).thenReturn(Optional.of(current));
+        when(customerRepository.findLockedById(2L)).thenReturn(Optional.of(customerWithCapacity("100")));
+        when(productRepository.findLockedById(12L)).thenReturn(Optional.of(product));
+        when(productRepository.countActiveOperations(12L)).thenReturn(1L);
+        var error = assertThrows(BusinessException.class, () -> service.update(12L, "admin@example.com", "ADMIN",
+                updateRequest(new BigDecimal("20"), new BigDecimal("5"), BigDecimal.TEN, null, null)));
+        assertEquals("PRODUCT_DIMENSIONS_LOCKED", error.getCode());
+        verify(productRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void unchangedDimensionsStillAllowOtherProductEditsWithStock() {
+        ProductProjection current = mock(ProductProjection.class);
+        when(current.getCustomerId()).thenReturn(2L);
+        Product product = existingProduct();
+        product.setLengthCm(BigDecimal.TEN);
+        product.setWidthCm(BigDecimal.TEN);
+        product.setHeightCm(BigDecimal.TEN);
+        mockUpdateLookups(current, product, customerWithCapacity("100"), 5L);
+        ProductProjection updated = responseProjection();
+        when(productRepository.findProductViewById(12L)).thenReturn(Optional.of(current), Optional.of(updated));
+        service.update(12L,"admin@example.com","ADMIN",updateRequest(new BigDecimal("10.00"),BigDecimal.TEN,BigDecimal.TEN,null,null));
+        verify(productRepository, never()).countActiveOperations(12L);
+        verify(productRepository).saveAndFlush(product);
+    }
+
+    @Test
     void updateRejectsVolumeChangeThatExceedsCustomerCapacity() {
         ProductProjection current = mock(ProductProjection.class);
         when(current.getCustomerId()).thenReturn(2L);

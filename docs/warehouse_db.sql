@@ -1,4 +1,6 @@
--- Full database snapshot, including all 7 migrations through 20261130_04.
+-- Full database snapshot, including every migration through 20261203_03.
+-- Demo data completed on 2026-12-04. Import into an empty/disposable database only.
+-- Demo EMAIL accounts use SguDemo@2026; replace these accounts before public use.
 -- For a NEW or DISPOSABLE database: this script resets tables and sample data.
 -- Run this file alone; do not reapply the bundled migrations after importing it.
 -- Existing databases: apply only pending files in docs/migrations in filename order.
@@ -25,6 +27,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS customers;
+DROP TABLE IF EXISTS customer_plan_change_requests;
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS inventory;
 DROP TABLE IF EXISTS inbound_receipts;
@@ -1006,3 +1009,219 @@ FROM (
     UNION ALL SELECT 'C', 'ZC-R01-S02-B01', 'R01', 'S02', 'B01'
 ) AS sample
 JOIN warehouse_zones zone ON zone.zone_code = sample.zone_code;
+
+-- =====================================================================
+-- Bundled migration: 20261203_01__monthly_service_plan_prices.sql
+-- =====================================================================
+-- Default monthly package prices: 50,000 VND per m3 of package capacity.
+-- Apply to the existing database after the earlier migrations.
+-- Re-running this migration does not duplicate or overwrite an existing tariff.
+INSERT INTO service_tariffs
+    (code, name, service_type, service_package, unit, unit_price, effective_from, status)
+SELECT defaults.code, defaults.name, 'STORAGE', defaults.service_package, 'tháng',
+       defaults.unit_price, '2026-12-03', 'ACTIVE'
+FROM (
+    SELECT 'PLAN-STANDARD-MONTH-50K' AS code, 'Thuê kho STANDARD (100 m³)' AS name,
+           'STANDARD' AS service_package, 5000000.00 AS unit_price
+    UNION ALL
+    SELECT 'PLAN-PRO-MONTH-50K', 'Thuê kho PRO (500 m³)', 'PRO', 25000000.00
+    UNION ALL
+    SELECT 'PLAN-ENTERPRISE-MONTH-50K', 'Thuê kho ENTERPRISE (1.500 m³)', 'ENTERPRISE', 75000000.00
+) AS defaults
+WHERE NOT EXISTS (SELECT 1 FROM service_tariffs existing WHERE existing.code = defaults.code);
+
+-- =====================================================================
+-- Bundled migration: 20261203_02__customer_plan_change_requests.sql
+-- =====================================================================
+-- Customer-requested mid-contract plan upgrades (no general audit log).
+CREATE TABLE IF NOT EXISTS customer_plan_change_requests (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    customer_id BIGINT NOT NULL,
+    requested_package VARCHAR(20) NOT NULL,
+    previous_package VARCHAR(20) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    requested_by BIGINT NOT NULL,
+    requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    effective_date DATE NULL,
+    decided_by BIGINT NULL,
+    decided_at DATETIME NULL,
+    PRIMARY KEY (id),
+    KEY ix_plan_change_status_date (status, effective_date),
+    KEY ix_plan_change_customer_status (customer_id, status),
+    CONSTRAINT fk_plan_change_customer FOREIGN KEY (customer_id) REFERENCES customers(id),
+    CONSTRAINT fk_plan_change_requested_by FOREIGN KEY (requested_by) REFERENCES users(id),
+    CONSTRAINT fk_plan_change_decided_by FOREIGN KEY (decided_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- =====================================================================
+-- Snapshot-only demo data completion (not an upgrade migration).
+-- =====================================================================
+-- These statements configure only the sample data from THIS reset script.
+-- Do not copy this section into an existing production database.
+-- NULL remains intentional for pending events, absent tokens, no-expiry goods,
+-- optional tariff overrides, removed bank/pallet fields, and open-ended tariffs.
+START TRANSACTION;
+
+-- The old fake Google IDs cannot be used with real Google OAuth. Demo accounts
+-- use email/password instead; real Google accounts are created by the OAuth flow.
+UPDATE users
+SET password_hash = '$2a$10$yq0FpjoOsqrISZsF/WLCD.WHpBwWO5rPgOo6FaEIECUPRBZu1DZkG',
+    google_id = NULL, login_method = 'EMAIL', email_verified = TRUE
+WHERE id IN (1,2,3,4,5);
+
+-- Fixed package capacities must match ServicePackage.defaultCapacityM3().
+UPDATE customers c JOIN users u ON u.id = c.user_id
+SET c.capacity_m3 = CASE c.service_package
+        WHEN 'STANDARD' THEN 100 WHEN 'PRO' THEN 500 WHEN 'ENTERPRISE' THEN 1500 END,
+    c.billing_email = u.email,
+    c.bank_name = NULL, c.bank_account_number = NULL, c.bank_account_holder = NULL
+WHERE c.id IN (1,2,3);
+
+-- Working demo zones, including locations for inventory seeded above.
+UPDATE warehouse_zones
+SET name = CASE zone_code
+        WHEN 'A' THEN 'Kho SGU - Khu thường'
+        WHEN 'B' THEN 'Kho SGU - Khu điện tử'
+        WHEN 'C' THEN 'Kho SGU - Khu mát' END,
+    capacity_m3 = CASE zone_code WHEN 'C' THEN 500 ELSE 1000 END,
+    storage_condition = CASE zone_code
+        WHEN 'A' THEN 'Khô ráo, nhiệt độ thường'
+        WHEN 'B' THEN 'Khô ráo, tránh ẩm và va đập'
+        WHEN 'C' THEN 'Bảo quản mát 2–8°C' END,
+    status = 'ACTIVE', created_by = 1, updated_by = 1
+WHERE zone_code IN ('A','B','C');
+
+INSERT INTO warehouse_zone_categories (zone_id,category)
+SELECT z.id, sample.category FROM warehouse_zones z
+JOIN (
+    SELECT 'A' AS code, 'PACKAGING' AS category
+    UNION ALL SELECT 'A','OTHER'
+    UNION ALL SELECT 'A','FASHION'
+    UNION ALL SELECT 'B','ELECTRONIC'
+    UNION ALL SELECT 'C','COSMETIC'
+    UNION ALL SELECT 'C','PHARMA'
+) sample ON sample.code = z.zone_code;
+
+UPDATE products p JOIN warehouse_zones z
+    ON z.zone_code = CASE WHEN p.category = 'ELECTRONIC' THEN 'B' ELSE 'A' END
+SET p.preferred_zone_id = z.id,
+    p.weight_kg = CASE p.id WHEN 1 THEN 2.500 WHEN 2 THEN 0.250
+        WHEN 3 THEN 6.000 WHEN 4 THEN 0.500 WHEN 5 THEN 1.200 END,
+    p.master_carton_description = CASE p.id
+        WHEN 1 THEN 'Một thùng giấy theo đơn vị lưu kho'
+        WHEN 2 THEN 'Một hộp carton theo đơn vị lưu kho'
+        WHEN 3 THEN 'Một thùng chai nhựa 500 ml'
+        WHEN 4 THEN 'Một gói túi đóng gói'
+        WHEN 5 THEN 'Một hộp router, bảo vệ chống va đập' END,
+    p.is_fragile = (p.category = 'ELECTRONIC'),
+    p.min_stock_quantity = 100, p.max_stock_quantity = 5000
+WHERE p.id IN (1,2,3,4,5);
+
+UPDATE transport_vehicles
+SET vehicle_type = CASE plate_number
+        WHEN '51D-894.22' THEN 'Xe tải 2.5 tấn'
+        WHEN '29C-774.19' THEN 'Xe tải 3.5 tấn'
+        WHEN '51D-892.44' THEN 'Xe tải 1.5 tấn' END,
+    carrier_name = 'Vận tải SGU (mẫu)',
+    capacity_tons = CASE plate_number
+        WHEN '51D-894.22' THEN 2.50 WHEN '29C-774.19' THEN 3.50
+        WHEN '51D-892.44' THEN 1.50 END
+WHERE plate_number IN ('51D-894.22','29C-774.19','51D-892.44');
+UPDATE transport_vehicles SET carrier_name = 'Vận tải SGU'
+WHERE carrier_name = 'Vận tải Tân Bình';
+
+UPDATE inbound_receipts r JOIN transport_vehicles v ON v.id = r.vehicle_id
+SET r.vehicle_type = v.vehicle_type,
+    r.time_slot = CASE WHEN HOUR(r.expected_at) < 12 THEN 'MORNING' ELSE 'AFTERNOON' END;
+UPDATE inbound_receipts SET dock_code = 'D-01' WHERE id = 1;
+UPDATE inbound_receipts SET dock_code = 'D-02' WHERE id = 3;
+UPDATE outbound_orders SET note = CASE id
+    WHEN 1 THEN 'Đơn mẫu đã giao và đã xác nhận thu COD'
+    WHEN 2 THEN 'Đơn mẫu đang chờ lấy hàng; đã dành 5 thùng từ tồn kho' END
+WHERE id IN (1,2);
+
+-- Monthly invoice periods are complete calendar months and do not overlap.
+-- Historical amounts are retained; the 50k/m3 plan prices start on 2026-12-03.
+UPDATE invoices SET period_start = '2026-10-01', period_end = '2026-10-31',
+    due_date = '2026-11-15' WHERE id IN (1,2);
+UPDATE invoices SET invoice_code = 'INV-202611-AP01',
+    description = 'Phí dịch vụ kho tháng 11/2026',
+    period_start = '2026-11-01', period_end = '2026-11-30',
+    due_date = '2026-12-15', created_at = '2026-12-01 08:00:00' WHERE id = 3;
+UPDATE invoices SET due_date = '2026-10-15' WHERE id = 4;
+UPDATE payments SET transaction_ref = vnp_txn_ref
+WHERE transaction_ref IS NULL AND payment_method = 'VNPAY';
+
+UPDATE service_tariffs SET created_by = 1
+WHERE code LIKE 'DEMO-%' OR code LIKE 'PLAN-%-MONTH-50K';
+UPDATE service_tariffs SET status = 'ACTIVE'
+WHERE code IN ('DEMO-INBOUND-UNIT','DEMO-OUTBOUND-UNIT');
+
+-- One current 12-month contract per customer, linked to the monthly plan rate.
+-- Dates follow the deployment year so the seed remains usable for a later demo.
+INSERT INTO customer_contracts
+    (customer_id,contract_code,service_package,capacity_m3,tariff_id,
+     start_date,end_date,status,signed_at,created_by,note)
+SELECT c.id, CONCAT('DEMO-HD-',c.customer_code), c.service_package, c.capacity_m3, t.id,
+       MAKEDATE(YEAR(CURRENT_DATE),1),
+       DATE_SUB(DATE_ADD(MAKEDATE(YEAR(CURRENT_DATE),1),INTERVAL 12 MONTH),INTERVAL 1 DAY),
+       'ACTIVE', TIMESTAMP(MAKEDATE(YEAR(CURRENT_DATE),1),'09:00:00'), c.user_id,
+       'Hợp đồng mẫu 12 tháng; phí thuê theo tháng, phí nhập/xuất tính riêng'
+FROM customers c JOIN service_tariffs t
+    ON t.code COLLATE utf8mb4_unicode_ci
+       = CONCAT('PLAN-',c.service_package,'-MONTH-50K') COLLATE utf8mb4_unicode_ci
+WHERE c.id IN (1,2,3);
+
+COMMIT;
+
+-- =====================================================================
+-- Bundled migration: 20261203_03__register_existing_inventory_locations.sql
+-- =====================================================================
+-- Register legacy locations already referenced by inventory.
+-- Does not move stock or reactivate locations/zones.
+INSERT IGNORE INTO warehouse_locations (location_code,zone_id,rack_code,shelf_code,bin_code,status)
+SELECT DISTINCT UPPER(TRIM(i.location_code)), z.id,
+       SUBSTRING_INDEX(SUBSTRING_INDEX(UPPER(TRIM(i.location_code)),'-',2),'-',-1),
+       SUBSTRING_INDEX(SUBSTRING_INDEX(UPPER(TRIM(i.location_code)),'-',3),'-',-1),
+       SUBSTRING_INDEX(UPPER(TRIM(i.location_code)),'-',-1),
+       'ACTIVE'
+FROM inventory i
+JOIN warehouse_zones z
+  ON z.zone_code COLLATE utf8mb4_unicode_ci
+     = SUBSTRING(UPPER(TRIM(i.location_code)),2,1) COLLATE utf8mb4_unicode_ci
+WHERE z.status='ACTIVE'
+  AND UPPER(TRIM(i.location_code)) REGEXP '^Z[A-Z]-[A-Z][0-9]{2}-S[0-9]{2}-B[0-9]{2}$';
+
+-- Complete location foreign keys after registering the legacy sample BIN/Rack.
+UPDATE inventory i JOIN warehouse_locations l
+    ON l.location_code COLLATE utf8mb4_unicode_ci = i.location_code COLLATE utf8mb4_unicode_ci
+SET i.zone_id = l.zone_id;
+
+-- Reconstruct the sample stock history without claiming that pending inbound
+-- or outbound events have already happened. Unexplained initial stock is an
+-- explicit OPENING_BALANCE, rather than a fabricated confirmed receipt.
+INSERT INTO inventory_movements
+    (customer_id,product_id,inventory_id,movement_type,quantity_delta,
+     quantity_before,quantity_after,location_to,reference_type,reference_id,actor_user_id,note,occurred_at)
+SELECT i.customer_id,i.product_id,i.id,'INBOUND',ri.actual_quantity,0,ri.actual_quantity,
+       ri.location_code,'INBOUND_RECEIPT',r.id,r.confirmed_by,'Nhập kho mẫu đã xác nhận',r.received_at
+FROM inbound_receipts r JOIN inbound_receipt_items ri ON ri.receipt_id=r.id
+JOIN inventory i ON i.customer_id=r.customer_id AND i.product_id=ri.product_id
+WHERE r.id=1 AND r.status='CONFIRMED';
+
+INSERT INTO inventory_movements
+    (customer_id,product_id,inventory_id,movement_type,quantity_delta,
+     quantity_before,quantity_after,location_from,reference_type,reference_id,note,occurred_at)
+SELECT i.customer_id,i.product_id,i.id,'OUTBOUND',-oi.quantity_actual,
+       i.quantity+oi.quantity_actual,i.quantity,i.location_code,'OUTBOUND_ORDER',o.id,
+       'Xuất kho mẫu đã giao thành công',o.created_at
+FROM outbound_orders o JOIN outbound_order_items oi ON oi.order_id=o.id
+JOIN inventory i ON i.customer_id=o.customer_id AND i.product_id=oi.product_id
+WHERE o.id=1 AND o.status='DELIVERED';
+
+INSERT INTO inventory_movements
+    (customer_id,product_id,inventory_id,movement_type,quantity_delta,
+     quantity_before,quantity_after,location_to,reference_type,reference_id,note,occurred_at)
+SELECT i.customer_id,i.product_id,i.id,'OPENING_BALANCE',i.quantity,0,i.quantity,
+       i.location_code,'INVENTORY',i.id,'Số dư đầu kỳ từ dữ liệu mẫu, không phải phiếu nhập đang chờ',i.updated_at
+FROM inventory i WHERE i.id IN (3,4,5);

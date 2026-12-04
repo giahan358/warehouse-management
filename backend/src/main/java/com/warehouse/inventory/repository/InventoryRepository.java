@@ -59,6 +59,7 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                            i.quantity AS onHand,
                            i.allocated_quantity AS allocated,
                            i.quantity - i.allocated_quantity AS available,
+                           i.quantity * p.volume_m3 AS occupiedVolumeM3,
                            CASE
                              WHEN i.quantity - i.allocated_quantity <= 0 THEN 'OUT_OF_STOCK'
                              WHEN i.expiry_date IS NOT NULL AND i.expiry_date <= DATE_ADD(CURRENT_DATE, INTERVAL 20 DAY) THEN 'NEAR_EXPIRY'
@@ -193,6 +194,7 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                            i.quantity AS onHand,
                            i.allocated_quantity AS allocated,
                            i.quantity - i.allocated_quantity AS available,
+                           i.quantity * p.volume_m3 AS occupiedVolumeM3,
                            CASE
                              WHEN i.quantity - i.allocated_quantity <= 0 THEN 'OUT_OF_STOCK'
                              WHEN i.expiry_date IS NOT NULL AND i.expiry_date <= DATE_ADD(CURRENT_DATE, INTERVAL 20 DAY) THEN 'NEAR_EXPIRY'

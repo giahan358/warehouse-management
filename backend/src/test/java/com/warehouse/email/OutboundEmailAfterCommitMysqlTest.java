@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @EnabledIfSystemProperty(named = "mysql.integration.url", matches = "jdbc:mysql:.*warehouse_db_test.*")
 @SpringBootTest(properties = {
         "app.jwt.secret=test-secret-that-is-long-enough-for-hs256",
+        "spring.mail.username=warehouse@example.test",
         "app.google.oauth-enabled=false"
 })
 class OutboundEmailAfterCommitMysqlTest {
@@ -28,6 +29,8 @@ class OutboundEmailAfterCommitMysqlTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private OutboundOrderService outboundOrderService;
     @Autowired private PlatformTransactionManager transactionManager;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private org.springframework.mail.javamail.JavaMailSender mailSender;
 
     private String email;
     private String customerCode;
@@ -95,5 +98,46 @@ class OutboundEmailAfterCommitMysqlTest {
                 "SELECT status FROM outbound_orders WHERE id = ?", String.class, orderId));
         assertEquals(0, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM email_notifications WHERE outbound_order_id = ?", Integer.class, orderId));
+    }
+
+    @Test
+    void successfulDeliverySendsOneEmailAfterCommitAndRejectsRepeatedConfirmation() {
+        jdbc.update("UPDATE outbound_orders SET status='IN_DELIVERY' WHERE id=?", orderId);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.executeWithoutResult(status -> {
+            outboundOrderService.markDelivered(orderId);
+            org.mockito.Mockito.verifyNoInteractions(mailSender);
+        });
+        assertEquals("DELIVERED", jdbc.queryForObject("SELECT status FROM outbound_orders WHERE id=?",String.class,orderId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM email_notifications WHERE outbound_order_id=? AND status='SENT'",Integer.class,orderId));
+        var mail = org.mockito.ArgumentCaptor.forClass(org.springframework.mail.SimpleMailMessage.class);
+        org.mockito.Mockito.verify(mailSender).send(mail.capture());
+        assertEquals(email, mail.getValue().getTo()[0]);
+        org.junit.jupiter.api.Assertions.assertTrue(mail.getValue().getSubject().contains("đã giao hàng thành công"));
+        org.junit.jupiter.api.Assertions.assertThrows(com.warehouse.common.exception.BusinessException.class,
+                () -> outboundOrderService.markDelivered(orderId));
+        org.mockito.Mockito.verifyNoMoreInteractions(mailSender);
+    }
+
+    @Test
+    void rolledBackDeliveryDoesNotSendEmail() {
+        jdbc.update("UPDATE outbound_orders SET status='IN_DELIVERY' WHERE id=?", orderId);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            outboundOrderService.markDelivered(orderId);
+            status.setRollbackOnly();
+        });
+        assertEquals("IN_DELIVERY",jdbc.queryForObject("SELECT status FROM outbound_orders WHERE id=?",String.class,orderId));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM email_notifications WHERE outbound_order_id=?",Integer.class,orderId));
+        org.mockito.Mockito.verifyNoInteractions(mailSender);
+    }
+
+    @Test
+    void smtpFailureIsRecordedWithoutRevertingSuccessfulDelivery() {
+        jdbc.update("UPDATE outbound_orders SET status='IN_DELIVERY' WHERE id=?", orderId);
+        org.mockito.Mockito.doThrow(new org.springframework.mail.MailSendException("SMTP unavailable"))
+                .when(mailSender).send(org.mockito.ArgumentMatchers.any(org.springframework.mail.SimpleMailMessage.class));
+        outboundOrderService.markDelivered(orderId);
+        assertEquals("DELIVERED",jdbc.queryForObject("SELECT status FROM outbound_orders WHERE id=?",String.class,orderId));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM email_notifications WHERE outbound_order_id=? AND status='FAILED'",Integer.class,orderId));
     }
 }

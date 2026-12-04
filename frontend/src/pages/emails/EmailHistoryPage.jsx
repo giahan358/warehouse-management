@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Drawer, Input, Select, Space, Table, Tag, message } from 'antd'
 import { ReloadOutlined, SearchOutlined, MailOutlined } from '@ant-design/icons'
 import emailApi from '../../api/emailApi'
+import { displayEmailContent } from '../../utils/emailContent'
 import PageHeader from '../../components/common/PageHeader'
 import { formatDateTime } from '../../utils/formatDate'
 
@@ -21,7 +22,7 @@ export default function EmailHistoryPage() {
   const [customerId, setCustomerId] = useState('')
   const [orderId, setOrderId] = useState('')
   const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState(10)
+  const pageSize = 10
   const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
 
@@ -79,7 +80,7 @@ export default function EmailHistoryPage() {
       <div className="card-flat" style={{ padding: 0 }}>
         <div style={{ padding: 16 }}><b><MailOutlined /> Lịch sử thông báo <span className="chip">{total} email</span></b></div>
         <Table rowKey="id" loading={loading} columns={columns} dataSource={rows} scroll={{ x: 1000 }}
-          pagination={{ current: page + 1, pageSize, total, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: (count) => `Tổng cộng ${count} email`, onChange: (current, size) => { setPage(current - 1); setPageSize(size) }, style: { padding: '0 16px' } }} />
+          pagination={{ current: page + 1, pageSize, total, showSizeChanger: false, showTotal: (count) => `Tổng cộng ${count} email`, onChange: (current) => setPage(current - 1), style: { padding: '0 16px' } }} />
       </div>
       <Drawer open={!!detail} onClose={() => setDetail(null)} width={560} title="Chi tiết email" loading={detailLoading}>
         {detail && <Space direction="vertical" size={12} style={{ width: '100%' }}>
@@ -88,7 +89,7 @@ export default function EmailHistoryPage() {
           <div><b>Trạng thái:</b> <Tag color={STATUS[detail.status]?.color}>{STATUS[detail.status]?.label ?? detail.status}</Tag></div>
           <div><b>Thời gian gửi:</b> {formatDateTime(detail.sentAt ?? detail.createdAt)}</div>
           {detail.errorMessage && <div><b>Lỗi gửi:</b> {detail.errorMessage}</div>}
-          <div><b>Nội dung:</b><pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{detail.content || '—'}</pre></div>
+          <div><b>Nội dung:</b><pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{displayEmailContent(detail.content)}</pre></div>
         </Space>}
       </Drawer>
     </div>

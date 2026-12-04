@@ -1,7 +1,7 @@
 export const planOptions = [
-  { value: 'STANDARD', label: 'STANDARD (dưới 200 m³)' },
-  { value: 'PRO', label: 'PRO (200–1.000 m³)' },
-  { value: 'ENTERPRISE', label: 'ENTERPRISE (trên 1.000 m³)' },
+  { value: 'STANDARD', label: 'STANDARD' },
+  { value: 'PRO', label: 'PRO' },
+  { value: 'ENTERPRISE', label: 'ENTERPRISE' },
 ]
 
 export const skuCategoryOptions = [
@@ -14,7 +14,7 @@ export const skuCategoryOptions = [
   { value: 'OTHER', label: 'Khác' },
 ]
 
-export const uomOptions = ['cái', 'chiếc', 'chai', 'hộp', 'thùng', 'gói', 'kiện', 'bộ', 'pallet']
+export const uomOptions = ['cái', 'chiếc', 'chai', 'hộp', 'thùng', 'gói', 'kiện']
   .map((l) => ({ value: l, label: l }))
 
 export const storageZoneOptions = [
@@ -30,7 +30,7 @@ export const relocationZoneOptions = [
 ]
 
 export const auditZoneOptions = [
-  { value: 'ALL', label: 'Toàn bộ kho Tân Bình' },
+  { value: 'ALL', label: 'Toàn bộ kho SGU' },
   { value: 'A', label: 'Zone A - Hàng Khô & Tiêu Dùng' },
   { value: 'B', label: 'Zone B - Linh Kiện & ESD Safe' },
   { value: 'C', label: 'Zone C - Kho Mát & Dược Phẩm (2°C - 8°C)' },
@@ -58,7 +58,7 @@ export const shiftOptions = [
 export const permissionScopes = {
   CUSTOMER: [
     { key: 'inbound', label: 'Xem và tạo phiếu Nhập kho (Inbound Gate)', checked: true },
-    { key: 'inventory', label: 'Xem thông tin tồn kho và tình trạng Pallet (Chỉ hàng của doanh nghiệp mình)', checked: true },
+    { key: 'inventory', label: 'Xem thông tin tồn kho (Chỉ hàng của doanh nghiệp mình)', checked: true },
     { key: 'payment', label: 'Thanh toán hóa đơn phí lưu kho qua cổng VNPay', checked: true },
     { key: 'internal', label: 'Truy cập hệ thống quản trị nội bộ hoặc điều chuyển hàng (Chỉ dành cho Staff/Admin)', checked: false, disabled: true },
   ],

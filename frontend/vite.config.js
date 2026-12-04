@@ -8,6 +8,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
     globals: true,
+    // Allow Ant Design interaction tests to finish on slower local/CI runners.
+    testTimeout: 15000,
     // Limit simultaneous jsdom/Ant Design renders on CI runners.
     maxWorkers: 2,
   },

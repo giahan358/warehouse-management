@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Button, Drawer, Form, Input, Modal, Select, Spin, Tabs, Tag, message } from 'antd'
+import { Button, Drawer, Spin, Tabs, Tooltip } from 'antd'
 import {
   CheckCircleFilled, ClockCircleFilled, EditOutlined,
-  FileDoneOutlined, FileTextOutlined, IdcardOutlined, AccountBookOutlined, UserOutlined, AppstoreOutlined, ShopOutlined,
+  FileDoneOutlined, FileTextOutlined, AccountBookOutlined, AppstoreOutlined, ShopOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import customerApi from '../../api/customerApi'
@@ -21,10 +21,7 @@ const Row = ({ k, v }) => (
 
 const Legend = ({ color, children }) => <span className="legend"><i style={{ background: color }} />{children}</span>
 
-function ContractTab({ d, onContactsChanged }) {
-  const [contactOpen, setContactOpen] = useState(false)
-  const [contactSaving, setContactSaving] = useState(false)
-  const [contactForm] = Form.useForm()
+function ContractTab({ d }) {
   const { capacity: cap, contract: c } = d
   const pct = cap.total ? ((cap.stored + cap.reserved) / cap.total) * 100 : 0
   const remain = c.expiresAt ? dayjs(c.expiresAt).diff(dayjs(), 'day') : null
@@ -50,36 +47,8 @@ function ContractTab({ d, onContactsChanged }) {
           <span style={{ color: remain != null && remain < 0 ? '#ba1a1a' : undefined }}>
             {formatDate(c.expiresAt)}{remain == null ? '' : ` (${remain < 0 ? 'Đã hết hạn' : `Còn ${remain} ngày`})`}
           </span>} />
-        <Row k="Đơn giá thuê cơ bản:" v={c.unitPrice == null ? '—' : `${formatCurrency(c.unitPrice)} / m³ / tháng`} />
         <Row k="Kỳ hạn sao kê phí:" v={c.cycle} />
       </PopupSection>
-
-      <PopupSection title="Nhân Sự Ủy Quyền Nhận/Xuất Hàng" extra={<><span className="chip">{d.authorized.length} nhân sự</span> <Button size="small" type="link" onClick={() => setContactOpen(true)}>Thêm liên hệ</Button></>} style={{ marginBottom: 0 }}>
-        {d.authorized.map((p) => (
-          <div key={p.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#eff4ff', borderRadius: 8, padding: '8px 12px', marginBottom: 8 }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ fontSize: 20, color: '#0057c2' }}>{p.primary ? <IdcardOutlined /> : <UserOutlined />}</span>
-              <div style={{ lineHeight: 1.3 }}>
-                <b>{p.name}</b>
-                <div className="text-muted">{p.title} • SĐT: {p.phone}</div>
-              </div>
-            </div>
-            <Tag style={{ margin: 0 }}>{enumLabel(p.right)}</Tag>
-          </div>
-        ))}
-      </PopupSection>
-      <Modal open={contactOpen} title="Thêm người được ủy quyền" confirmLoading={contactSaving} onCancel={() => setContactOpen(false)} onOk={async () => {
-        try { const values = await contactForm.validateFields(); setContactSaving(true); await customerApi.createAuthorizedContact(d.id, values); message.success('Đã thêm người được ủy quyền'); setContactOpen(false); contactForm.resetFields(); onContactsChanged?.() }
-        catch (error) { if (error?.errorFields) return; message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? 'Không lưu được liên hệ') }
-        finally { setContactSaving(false) }
-      }}>
-        <Form form={contactForm} layout="vertical">
-          <Form.Item name="fullName" label="Họ tên" rules={[{ required: true }]}><Input maxLength={150} /></Form.Item>
-          <Form.Item name="phone" label="Số điện thoại" rules={[{ required: true }]}><Input maxLength={30} /></Form.Item>
-          <Form.Item name="title" label="Chức danh"><Input maxLength={100} /></Form.Item>
-          <Form.Item name="permissionType" label="Quyền thao tác" rules={[{ required: true }]}><Select options={[{ value: 'RECEIVE', label: 'Nhận hàng' }, { value: 'DISPATCH', label: 'Gửi hàng' }, { value: 'BOTH', label: 'Nhận và gửi hàng' }]} /></Form.Item>
-        </Form>
-      </Modal>
     </>
   )
 }
@@ -119,7 +88,7 @@ function LocationTab({ d }) {
               <span className="chip" style={{ background: '#dce9ff' }}>{s.floors}</span>
             </div>
             <div className="text-muted" style={{ margin: '6px 0' }}>{s.desc}</div>
-            <b className="mono">Chiếm {formatNumber(s.m3)} m³ ({formatNumber(s.pallets)} Pallets)</b>
+            <b className="mono">Chiếm {formatNumber(s.m3)} m³</b>
           </div>
         ))}
       </div>
@@ -145,10 +114,23 @@ export default function CustomerDetailDrawer({ open, customer, onClose, onCreate
   }, [open, customer])
 
   const items = detail && [
-    { key: 'contract', label: <span><FileDoneOutlined /> Hợp Đồng & Dung Lượng</span>, children: <ContractTab d={detail} onContactsChanged={() => customerApi.getDetail(customer.id).then(setDetail)} /> },
+    { key: 'contract', label: <span><FileDoneOutlined /> Hợp Đồng & Dung Lượng</span>, children: <ContractTab d={detail} /> },
     { key: 'history', label: <span><AccountBookOutlined /> Lịch Sử Phí & Giao Dịch</span>, children: <HistoryTab d={detail} /> },
     { key: 'location', label: <span><AppstoreOutlined /> Vị Trí Lưu Kho (Zone/Bay)</span>, children: <LocationTab d={detail} /> },
   ]
+  const contract = detail?.contract
+  const today = dayjs().startOf('day')
+  const renewalStart = contract?.startDate ? dayjs(contract.startDate).add(11, 'month').startOf('day') : null
+  const contractEnd = contract?.endDate ? dayjs(contract.endDate).endOf('day') : null
+  const hasOutstandingDebt = Number(detail?.debt ?? customer?.debt ?? 0) > 0
+  const inRenewalWindow = Boolean(contract?.status === 'ACTIVE' && renewalStart && contractEnd
+    && !today.isBefore(renewalStart, 'day') && !today.isAfter(contractEnd, 'day'))
+  const renewalDisabled = loading || hasOutstandingDebt || !inRenewalWindow || detail?.renewalScheduled
+  const renewalDisabledReason = detail?.renewalScheduled ? 'Đã gia hạn cho kỳ hợp đồng kế tiếp.' : hasOutstandingDebt
+    ? `Còn công nợ ${formatCurrency(customer.debt)}; cần thanh toán trước khi gia hạn.`
+    : !inRenewalWindow
+      ? 'Chỉ có thể gia hạn trong tháng cuối của hợp đồng đang hoạt động.'
+      : ''
 
   return (
     <Drawer open={open} onClose={onClose} width={640} styles={drawerStyles}
@@ -161,7 +143,10 @@ export default function CustomerDetailDrawer({ open, customer, onClose, onCreate
           <Button onClick={onClose}>Đóng bảng xem</Button>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button type="primary" style={{ background: '#006767' }} icon={<AccountBookOutlined />} onClick={() => onCreateInvoice?.(customer)}>Lập Hóa Đơn Cước</Button>
-            <Button type="primary" icon={<EditOutlined />} onClick={() => onRenew?.(customer)}>Gia Hạn Hợp Đồng</Button>
+            <Tooltip title={renewalDisabled ? renewalDisabledReason : `Gia hạn thêm 12 tháng sau ngày ${formatDate(contract?.endDate)}`}>
+              <span><Button type="primary" icon={<EditOutlined />} disabled={renewalDisabled}
+                onClick={() => onRenew?.({ ...customer, debt: detail?.debt, contract, contracts: detail?.contracts })}>Gia Hạn Hợp Đồng</Button></span>
+            </Tooltip>
           </div>
         </div>
       }>

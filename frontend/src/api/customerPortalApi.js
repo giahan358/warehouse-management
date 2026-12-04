@@ -1,5 +1,6 @@
 import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
 import { clearAccessToken } from './authToken'
+import servicePlanApi from './servicePlanApi'
 import {
   customerPortalMock,
   filterCustomerMockRows,
@@ -23,14 +24,13 @@ function getPage(response) {
   if (!page || typeof page !== 'object' || !Array.isArray(page.content)) {
     throw new Error('Dữ liệu phân trang trả về không đúng định dạng.')
   }
-  const meta = body?.meta && typeof body.meta === 'object'
-    ? body.meta
-    : {
-      page: page.page,
-      size: page.size,
-      totalElements: page.totalElements,
-      totalPages: page.totalPages,
-    }
+  const meta = {
+    ...body?.meta,
+    page: page.page ?? body?.meta?.page ?? 0,
+    size: page.size ?? body?.meta?.size ?? page.content.length,
+    totalElements: page.totalElements ?? body?.meta?.totalElements ?? page.content.length,
+    totalPages: page.totalPages ?? body?.meta?.totalPages ?? 1,
+  }
 
   return {
     items: page.content,
@@ -365,7 +365,14 @@ export const customerApi = {
     },
     create: async (payload) => {
       if (!USE_MOCK) return unwrap(await axiosClient.post('/customers/me', payload))
-      Object.assign(customerPortalMock.profile, payload, { servicePackage: 'PRO', capacityM3: 250 })
+      const servicePackage = payload.servicePackage ?? 'STANDARD'
+      const selected = (await servicePlanApi.getAll()).find(row => row.code === servicePackage)
+      if (!selected) throw new Error('Gói dịch vụ không hợp lệ.')
+      const start = new Date()
+      const end = new Date(start)
+      end.setFullYear(end.getFullYear() + 1)
+      Object.assign(customerPortalMock.profile, payload, { servicePackage, capacityM3: selected.capacityM3,
+        contractStartDate: start.toISOString().slice(0, 10), contractEndDate: end.toISOString().slice(0, 10) })
       return mockResolve(customerPortalMock.profile)
     },
     update: async (payload) => {

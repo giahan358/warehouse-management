@@ -2,13 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Col, Input, InputNumber, Modal, Row, Select, Steps, Table, Tag, Upload, message } from 'antd'
 import {
   CheckCircleOutlined, ExclamationCircleOutlined, FilterOutlined, InfoCircleOutlined,
-  LockOutlined, PlusOutlined, PlusSquareOutlined, SaveOutlined,
+  LockOutlined, SaveOutlined,
   SkinOutlined, TableOutlined, UploadOutlined, CarOutlined, EnvironmentOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useParams } from 'react-router-dom'
 import inboundApi from '../../api/inboundApi'
 import inboundAttachmentApi from '../../api/inboundAttachmentApi'
-import warehouseLocationApi from '../../api/warehouseLocationApi'
 
 import PageHeader from '../../components/common/PageHeader'
 import Loading from '../../components/common/Loading'
@@ -18,16 +17,18 @@ import { APPEARANCE_OPTIONS } from '../../constants/statuses'
 import { enumLabel } from '../../utils/enumLabels'
 import { formatNumber } from '../../utils/formatCurrency'
 import { formatDateTime } from '../../utils/formatDate'
+import { formatCountingNote } from '../../utils/inboundCountingNote'
 
 const isCounted = (l) => l.actual !== null && l.actual !== undefined
 const diffOf = (l) => (isCounted(l) ? l.actual - l.expected : 0)
 const isAbnormal = (l) => diffOf(l) !== 0 || l.damaged > 0
-const needsReport = (l) => isAbnormal(l) && !l.note?.trim()
 const pad = (n) => String(n).padStart(2, '0')
 
 function DiffTag({ line }) {
   if (!isCounted(line)) return <Tag style={{ margin: 0 }}>Chưa đếm</Tag>
   const d = diffOf(line)
+  if (d === 0 && line.damaged > 0) return <Tag color="error" icon={<ExclamationCircleOutlined />}
+    style={{ margin: 0, whiteSpace: 'normal' }}>Đủ số lượng · Có hàng hỏng</Tag>
   if (d === 0) return <Tag color="cyan" icon={<CheckCircleOutlined />} style={{ margin: 0 }}>Khớp 100%</Tag>
   if (d < 0) return <Tag color="error" style={{ margin: 0 }}>{d} {line.unit.toLowerCase()} (Thiếu/Lỗi)</Tag>
   return <Tag color="warning" style={{ margin: 0 }}>+{d} {line.unit.toLowerCase()} (Dư)</Tag>
@@ -39,16 +40,20 @@ export default function InboundDetailPage() {
 
   const [receipt, setReceipt] = useState(null)
   const [lines, setLines] = useState([])
-  const [warehouseLocations, setWarehouseLocations] = useState([])
   const [loading, setLoading] = useState(true)
   const [activeSku, setActiveSku] = useState(null)
   const [onlyAbnormal, setOnlyAbnormal] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [entryOpen, setEntryOpen] = useState(false)
+  const [reportSku, setReportSku] = useState(null)
+  const [reportDrafts, setReportDrafts] = useState({})
+  const [reportSaving, setReportSaving] = useState(false)
+  const [reportFiles, setReportFiles] = useState([])
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const [reportLoading, setReportLoading] = useState(false)
   const [discrepancyReport, setDiscrepancyReport] = useState(null)
-  const [, setSubmitting] = useState(false) 
+  const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -64,28 +69,17 @@ export default function InboundDetailPage() {
 
   useEffect(() => { load() }, [load])
 
-  useEffect(() => {
-    let active = true
-    warehouseLocationApi.getLocations({ activeOnly: true })
-      .then((rows) => { if (active) setWarehouseLocations(rows) })
-      .catch((error) => message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? 'Không tải được danh mục vị trí BIN/Rack'))
-    return () => { active = false }
-  }, [])
-
   const patchLine = useCallback((sku, patch) => {
     setLines((ls) => ls.map((l) => (l.sku === sku ? { ...l, ...patch } : l)))
+    setReportDrafts(current => { const next = { ...current }; delete next[sku]; return next })
   }, [])
-
-  const addQty = (sku, n) => {
-    setLines((ls) => ls.map((l) => (l.sku === sku ? { ...l, actual: (l.actual ?? 0) + n } : l)))
-  }
 
   // ===== Tổng hợp =====
   const stats = useMemo(() => {
     const expected = lines.reduce((s, l) => s + l.expected, 0)
     const counted = lines.reduce((s, l) => s + (l.actual ?? 0), 0)
     const damaged = lines.reduce((s, l) => s + (l.damaged ?? 0), 0)
-    const shortage = Math.min(counted - expected, 0)
+    const shortage = -lines.reduce((sum, line) => sum + Math.max(line.expected - (line.actual ?? 0), 0), 0)
     const countedLines = lines.filter(isCounted).length
     const pct = expected ? Math.min((counted / expected) * 100, 100) : 0
     return { expected, counted, damaged, shortage, countedLines, pct, abnormal: lines.filter(isAbnormal).length }
@@ -93,65 +87,117 @@ export default function InboundDetailPage() {
 
   const allCounted = lines.length > 0 && stats.countedLines === lines.length
   const canCount = receipt?.status === 'RECEIVING'
+  const reportLine = lines.find((line) => line.sku === reportSku)
 
-  const quickAdd = (n) => {
-    if (!activeSku) return message.warning('Hãy tìm và chọn SKU trong phiếu trước')
-    addQty(activeSku, n)
-  }
-  const activeLine = lines.find((l) => l.sku === activeSku)
-  const boxQty = activeLine?.packSize ?? 10
+  useEffect(() => {
+    if (!entryOpen || !reportLine?.itemId) {
+      setReportFiles([])
+      return
+    }
+    let active = true
+    setReportFiles([])
+    inboundAttachmentApi.getAll(id, reportLine.itemId)
+      .then((rows) => { if (active) setReportFiles(rows.map((row) => ({ uid: String(row.id), id: row.id, name: row.originalFileName, status: 'done' }))) })
+      .catch(() => { if (active) setReportFiles([]) })
+    return () => { active = false }
+  }, [id, reportLine?.itemId, entryOpen])
 
   // ===== Lưu tạm & xác nhận =====
-  const buildPayload = () => ({
+  const buildPayload = (drafts = reportDrafts) => ({
     items: lines.map((l) => ({
       itemId: l.itemId,
-      actualQuantity: l.actual,
-      damagedQuantity: l.damaged,
-      locationCode: l.bin && l.bin !== '—' ? l.bin : undefined,
-      note: [l.appearance && l.appearance !== 'OK' ? `Tình trạng: ${l.appearance}` : '', l.note].filter(Boolean).join(' — ') || undefined,
+      actualQuantity: l.actual == null ? null : l.actual - (drafts[l.sku]?.damaged ?? l.damaged ?? 0),
+      damagedQuantity: drafts[l.sku]?.damaged ?? l.damaged,
+      note: formatCountingNote(drafts[l.sku]?.appearance ?? l.appearance, drafts[l.sku]?.note ?? l.note),
     })),
   })
 
-  const hasValidLocations = () => {
-    const invalidLine = lines.find((line) => line.bin && line.bin !== '—' && !/^Z[A-Z]-[A-Z0-9]+(?:-[A-Z0-9]+)*$/i.test(line.bin.trim()))
-    if (!invalidLine) return true
-    message.error(`Vị trí của ${invalidLine.sku} sai định dạng. Dùng dạng ZA-R04-S02-B12.`)
-    return false
+  const applyAssignedLocations = (savedResult) => {
+    const savedItems = Array.isArray(savedResult) ? savedResult : savedResult?.items ?? []
+    const assigned = new Map(savedItems.map((item) => [item.itemId, item.locationCode]))
+    if (!assigned.size) return
+    setLines((current) => current.map((line) => assigned.has(line.itemId)
+      ? { ...line, bin: assigned.get(line.itemId) || '—' }
+      : line))
   }
 
   const saveDraft = async () => {
-    if (!hasValidLocations()) return
     try {
-      await inboundApi.saveDraft(id, buildPayload())
-      message.success('Đã lưu tạm phiếu kiểm đếm')
+      const savedResult = await inboundApi.saveDraft(id, buildPayload())
+      applyAssignedLocations(savedResult)
+      message.success('Đã lưu tạm; vị trí lưu kho được phân bổ tự động.')
     } catch (error) {
       message.error(error?.response?.data?.message ?? 'Không lưu được kết quả kiểm đếm')
     }
   }
 
-  const requestConfirm = useCallback(() => {
-    const invalidLine = lines.find((line) => line.bin && line.bin !== '—' && !/^Z[A-Z]-[A-Z0-9]+(?:-[A-Z0-9]+)*$/i.test(line.bin.trim()))
-    if (invalidLine) return message.error(`Vị trí của ${invalidLine.sku} sai định dạng. Dùng dạng ZA-R04-S02-B12.`)
-    const missingLocation = lines.find((line) => !line.bin || line.bin === '—')
-    if (missingLocation) return message.error(`Chọn vị trí BIN/Rack cho ${missingLocation.sku} trước khi xác nhận nhập kho.`)
-    if (!allCounted) {
-      return message.error('409 RECEIPT_NOT_FULLY_COUNTED: còn dòng SKU chưa được kiểm đếm')
+  const startDiscrepancyReport = useCallback((sku) => {
+    const discrepant = lines.filter(isAbnormal)
+    const drafts = Object.fromEntries(discrepant.map((line) => [line.sku, {
+      appearance: line.appearance ?? 'OK',
+      damaged: line.damaged ?? 0,
+      note: line.note ?? '',
+    }]))
+    setReportDrafts(drafts)
+    setReportSku(sku && drafts[sku] ? sku : discrepant[0]?.sku ?? null)
+    setEntryOpen(true)
+  }, [lines])
+
+  const saveDiscrepancyTemporary = async () => {
+    if (!reportSku) return
+    const selectedLine = lines.find((line) => line.sku === reportSku)
+    const selectedDraft = reportDrafts[reportSku]
+    if (!selectedLine || !selectedDraft?.note?.trim()) {
+      message.error('Nhập ghi chú biên bản cho mặt hàng đang chọn trước khi lưu tạm')
+      return
     }
-    const missing = lines.find(needsReport)
-    if (missing) {
-      setEditing(missing)
-      return message.error(`Dòng ${missing.sku} bị lệch/hư hỏng: cần ghi chú biên bản trước khi xác nhận`)
+    if (selectedDraft.damaged > selectedLine.actual) return message.error('Số hàng hỏng vượt tổng số thực đếm')
+    setReportSaving(true)
+    try {
+      const saved = await inboundApi.saveDraft(id, buildPayload(reportDrafts))
+      applyAssignedLocations(saved)
+      setLines((current) => current.map((line) => {
+        const draft = reportDrafts[line.sku]
+        return draft ? { ...line, appearance: draft.appearance, damaged: draft.damaged, note: draft.note.trim() } : line
+      }))
+      message.success(`Đã lưu tạm biên bản cho ${selectedLine.name}. Chọn mặt hàng lệch tiếp theo.`)
+    } catch (error) {
+      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không lưu được biên bản tạm')
+    } finally {
+      setReportSaving(false)
+    }
+  }
+
+  const requestConfirm = useCallback(() => {
+    if (!allCounted) {
+      return message.error('Còn mặt hàng chưa được kiểm đếm')
+    }
+    const discrepant = lines.filter(isAbnormal)
+    if (discrepant.length) {
+      startDiscrepancyReport()
+      return
     }
     setConfirmOpen(true)
-  }, [allCounted, lines])
+  }, [allCounted, lines, startDiscrepancyReport])
 
   const doConfirm = async () => {
+    const invalid = lines.find(line => (reportDrafts[line.sku]?.damaged ?? line.damaged ?? 0) > (line.actual ?? 0))
+    if (invalid) return message.error(`Số hàng hỏng của ${invalid.name} vượt tổng số thực đếm`)
+    const missing = lines.find((line) => isAbnormal(line) && !reportDrafts[line.sku]?.note?.trim() && !line.note?.trim())
+    if (missing) {
+      message.error(`Cần ghi chú chênh lệch cho ${missing.name} trước khi xác nhận`)
+      setConfirmOpen(false)
+      startDiscrepancyReport(missing.sku)
+      return
+    }
     setSubmitting(true)
     try {
       // Số lượng trong bảng được giữ ở state cục bộ; lưu toàn bộ kết quả trước khi chốt tồn kho.
-      await inboundApi.saveCounting(id, buildPayload())
+      const savedResult = await inboundApi.saveCounting(id, buildPayload())
+      applyAssignedLocations(savedResult)
       await inboundApi.confirmReceipt(id)
-      message.success(`Đã xác nhận nhập kho ${receipt?.id ?? id}: +${formatNumber(stats.counted)} vào tồn kho khả dụng`)
+      const damaged = lines.reduce((sum, line) => sum + (reportDrafts[line.sku]?.damaged ?? line.damaged ?? 0), 0)
+      message.success(`Đã xác nhận nhập kho ${receipt?.id ?? id}: +${formatNumber(stats.counted - damaged)} vào tồn kho khả dụng`)
       navigate('/staff/inbound')
     } catch (e) {
       const code = e?.response?.data?.error?.code ?? e?.response?.data?.code
@@ -168,6 +214,7 @@ export default function InboundDetailPage() {
     } finally {
       setSubmitting(false)
       setConfirmOpen(false)
+      setEntryOpen(false)
     }
   }
 
@@ -194,6 +241,8 @@ export default function InboundDetailPage() {
   if (loading || !receipt) return <Loading />
 
   const visibleLines = onlyAbnormal ? lines.filter(isAbnormal) : lines
+  const allDiscrepanciesReported = lines.filter(isAbnormal).every((line) =>
+    reportDrafts[line.sku]?.note?.trim() || line.note?.trim())
 
   const columns = [
     {
@@ -222,34 +271,23 @@ export default function InboundDetailPage() {
             disabled={!canCount}
             aria-label={`Số lượng thực đếm ${l.sku}`}
           />
-          <span className="text-muted">{l.unit}</span>
+            <span className="text-muted">{l.unit}</span>
         </span>
       ),
     },
     { title: 'CHÊNH LỆCH', width: 170, align: 'center', render: (_, l) => <DiffTag line={l} /> },
     {
       title: 'VỊ TRÍ BIN/RACK', width: 210,
-      render: (_, l) => <Select
-        allowClear
-        showSearch
-        optionFilterProp="label"
-        value={l.bin === '—' ? undefined : l.bin}
-        placeholder="Chọn BIN/Rack"
-        notFoundContent="Chưa có vị trí BIN/Rack hoạt động"
-        disabled={!canCount}
-        aria-label={`Vị trí BIN/Rack ${l.sku}`}
-        options={warehouseLocations.map((location) => ({
-          value: location.locationCode,
-          label: `${location.locationCode} · Zone ${location.zoneCode}`,
-        }))}
-        onChange={(locationCode) => patchLine(l.sku, { bin: locationCode ?? '—' })}
-      />,
+      render: (_, l) => l.bin && l.bin !== '—'
+        ? <span className="mono">{l.bin}</span>
+        : <span className="text-muted">Tự động phân bổ khi tiếp nhận</span>,
     },
     {
       title: 'THAO TÁC', width: 110, align: 'center',
       render: (_, l) => (
         <Button size="small" type={isAbnormal(l) ? 'primary' : 'default'} danger={isAbnormal(l)}
-          icon={isAbnormal(l) ? <ExclamationCircleOutlined /> : <InfoCircleOutlined />} onClick={() => setEditing(l)}>
+          icon={isAbnormal(l) ? <ExclamationCircleOutlined /> : <InfoCircleOutlined />}
+          onClick={() => isAbnormal(l) && canCount ? startDiscrepancyReport(l.sku) : setEditing(l)}>
           Chi tiết
         </Button>
       ),
@@ -265,14 +303,14 @@ export default function InboundDetailPage() {
           <div style={{ display: 'flex', gap: 8 }}>
             {receipt.status === 'CONFIRMED' ? (
               <Button icon={<InfoCircleOutlined />} onClick={openDiscrepancyReport}>Biên bản chênh lệch</Button>
-            ) : (
+            ) : canCount ? (
               <>
                 <Button icon={<SaveOutlined />} onClick={saveDraft}>Lưu tạm</Button>
                 <Button type="primary" icon={<LockOutlined />} onClick={requestConfirm}>
-                  Xác nhận nhập kho & Cập nhật tồn kho (Idempotent)
+                  Xác nhận nhập kho & Cập nhật tồn kho
                 </Button>
               </>
-            )}
+            ) : null}
           </div>
         }
       />
@@ -298,6 +336,11 @@ export default function InboundDetailPage() {
             <div className="text-muted">Thời gian tạo phiếu</div>
             <b className="mono">{formatDateTime(receipt.createdAt)}</b>
           </Col>
+          <Col xs={24}>
+            <div className="text-muted">Người kiểm đếm & xác nhận phiếu</div>
+            <b>{receipt.confirmedByName || (receipt.confirmedBy ? `Tài khoản #${receipt.confirmedBy}` : 'Chưa xác nhận')}</b>
+            {receipt.confirmedByRole && <span> · {enumLabel(receipt.confirmedByRole)}</span>}
+          </Col>
         </Row>
         <Steps
           size="small" style={{ marginTop: 16 }} current={2}
@@ -305,7 +348,7 @@ export default function InboundDetailPage() {
             { title: 'Chờ tiếp nhận (Đã duyệt PO)' },
             { title: 'Đang tiếp nhận tại Dock' },
             { title: 'Đang kiểm đếm thực tế' },
-            { title: 'Chốt @Transactional Commit' },
+            { title: 'Hoàn tất nhập kho' },
           ]}
         />
       </div>
@@ -321,10 +364,6 @@ export default function InboundDetailPage() {
               placeholder="Tìm và chọn SKU trong phiếu để kiểm đếm"
               options={lines.map((line) => ({ value: line.sku, label: `${line.sku} · ${line.name}` }))}
             />
-            <div style={{ display: 'flex', gap: 8, marginTop: 16, alignItems: 'center' }}>
-              <Button icon={<PlusOutlined />} disabled={!canCount} onClick={() => quickAdd(1)}>+1 Kiểm đếm nhanh</Button>
-              <Button icon={<PlusSquareOutlined />} disabled={!canCount} onClick={() => quickAdd(boxQty)}>+{boxQty} (Nguyên thùng)</Button>
-            </div>
           </div>
         </Col>
         <Col xs={24} lg={10}>
@@ -366,7 +405,7 @@ export default function InboundDetailPage() {
           </Button>
         </div>
         <Table
-          rowKey="sku" columns={columns} dataSource={visibleLines} pagination={false} scroll={{ x: 1000 }}
+          rowKey="sku" columns={columns} dataSource={visibleLines} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1000 }}
           rowClassName={(l) => (isAbnormal(l) ? 'row-danger' : l.sku === activeSku ? 'row-active' : '')}
           onRow={(l) => ({ onClick: () => setActiveSku(l.sku) })}
         />
@@ -382,15 +421,84 @@ export default function InboundDetailPage() {
         onSave={(sku, patch) => { patchLine(sku, patch); setEditing(null) }}
       />
 
+      <Modal
+        open={entryOpen}
+        title="Ghi nhận chênh lệch kiểm đếm"
+        width={680}
+        onCancel={() => setEntryOpen(false)}
+        okText="Lưu và xác nhận nhập kho"
+        cancelText="Đóng"
+        footer={[
+          <Button key="close" onClick={() => setEntryOpen(false)}>Đóng</Button>,
+          <Button key="draft" icon={<SaveOutlined />} loading={reportSaving} onClick={saveDiscrepancyTemporary}>Lưu tạm mặt hàng này</Button>,
+          <Button key="finish" type="primary" loading={submitting} disabled={!allDiscrepanciesReported}
+            onClick={doConfirm}>Lưu cuối cùng & xác nhận nhập kho</Button>,
+        ]}
+      >
+        <div style={{ marginBottom: 12 }}>
+          <div className="text-muted" style={{ marginBottom: 6 }}>Chọn mặt hàng bị lệch để ghi biên bản từng dòng</div>
+          <Select
+            showSearch optionFilterProp="label" value={reportSku ?? undefined}
+            onChange={setReportSku} style={{ width: '100%' }}
+            options={lines.filter(isAbnormal).map((line) => ({ value: line.sku, label: `${line.name} · ${line.sku} · lệch ${formatNumber(diffOf(line))} ${line.unit}` }))}
+          />
+        </div>
+        {(() => {
+          const line = lines.find((item) => item.sku === reportSku)
+          const draft = reportDrafts[reportSku]
+          if (!line || !draft) return <div className="text-muted">Phiếu không còn dòng lệch cần ghi nhận.</div>
+          const difference = diffOf(line)
+          const missingNote = !draft.note?.trim()
+          return <>
+            <div style={{ background: '#fff4f2', borderRadius: 8, padding: 12, marginBottom: 12 }}>
+              <b>{line.name}</b><div className="mono text-muted">{line.sku}</div>
+              <div style={{ marginTop: 6 }}>Dự kiến: <b>{formatNumber(line.expected)}</b> · Thực đếm: <b>{formatNumber(line.actual)}</b> · Chênh lệch: <b style={{ color: '#ba1a1a' }}>{formatNumber(difference)} {line.unit}</b></div>
+            </div>
+            <div className="text-muted" style={{ marginBottom: 4 }}>Tình trạng ngoại quan</div>
+            <Select style={{ width: '100%', marginBottom: 12 }} value={draft.appearance} options={APPEARANCE_OPTIONS}
+              disabled={!canCount}
+              onChange={(appearance) => setReportDrafts((current) => ({ ...current, [reportSku]: { ...current[reportSku], appearance } }))} />
+            {(draft.appearance !== 'OK' || draft.damaged > 0) && <>
+              <div className="text-muted">Số hàng hư hỏng trong tổng số thực đếm</div>
+              <InputNumber aria-label={`Số hàng hư hỏng ${line.sku}`} min={0} max={line.actual ?? 0}
+                value={draft.damaged} disabled={!canCount} style={{ width: '100%', marginBottom: 12 }}
+                onChange={(value) => setReportDrafts(current => ({ ...current, [reportSku]: { ...current[reportSku], damaged: value ?? 0 } }))} />
+            </>}
+            <div className="text-muted" style={{ marginBottom: 4 }}>Ghi chú & biên bản {missingNote && <span style={{ color: '#ba1a1a' }}>(bắt buộc)</span>}</div>
+            <Input.TextArea rows={4} value={draft.note}
+              onChange={(event) => setReportDrafts((current) => ({ ...current, [reportSku]: { ...current[reportSku], note: event.target.value } }))}
+              placeholder="Mô tả số lượng thiếu/thừa hoặc tình trạng hàng thực tế." />
+            <div style={{ marginTop: 12 }}>
+              <Upload listType="picture" multiple fileList={reportFiles} customRequest={async ({ file, onSuccess, onError }) => {
+                try {
+                  const row = await inboundAttachmentApi.upload(id, line.itemId, file)
+                  onSuccess(row)
+                  setReportFiles((current) => current.map((entry) => entry.uid === file.uid
+                    ? { ...entry, id: row.id, name: row.originalFileName, status: 'done' } : entry))
+                } catch (error) { onError(error); message.error(error?.response?.data?.message ?? 'Không tải được file') }
+              }} onChange={({ fileList }) => setReportFiles(fileList)} onRemove={async (file) => {
+                if (file.id) await inboundAttachmentApi.remove(id, line.itemId, file.id)
+                return true
+              }} onDownload={(file) => file.id && inboundAttachmentApi.download(id, line.itemId, file.id, file.name)}>
+                <Button icon={<UploadOutlined />}>Đính kèm ảnh hiện trường</Button>
+              </Upload>
+            </div>
+          </>
+        })()}
+        <div className="text-muted" style={{ marginTop: 12 }}>
+          Các dòng đã lưu tạm vẫn được giữ trên phiếu. Chọn dòng kế tiếp, ghi chú và lưu tạm; khi đã ghi đủ các dòng lệch, nhấn “Lưu cuối cùng & xác nhận nhập kho”.
+        </div>
+      </Modal>
+
       <ConfirmModal
         open={confirmOpen}
         title="Xác nhận nhập kho?"
         content={
           <div>
-            <p>Hệ thống sẽ cập nhật tồn kho cho <b>{receipt.customer}</b> trong một transaction duy nhất.</p>
+            <p>Hệ thống sẽ cập nhật tồn kho cho <b>{receipt.customer}</b>.</p>
             <ul style={{ margin: 0, paddingLeft: 18 }}>
               <li>Cộng vào tồn kho khả dụng: <b>{formatNumber(stats.counted - stats.damaged)} cái</b></li>
-              <li>Hàng hư hỏng chuyển khu cách ly QA: <b>{stats.damaged} cái</b></li>
+              <li>Hàng hư hỏng không cộng tồn khả dụng: <b>{stats.damaged} cái</b></li>
               <li>Thiếu so với ASN: <b>{Math.abs(stats.shortage)} cái</b></li>
             </ul>
             <p style={{ marginTop: 8, color: '#ba1a1a' }}>Không thể hoàn tác số lượng sau khi chốt giao dịch.</p>
@@ -413,12 +521,12 @@ export default function InboundDetailPage() {
         <Table
           rowKey="itemId"
           loading={reportLoading}
-          pagination={false}
+          pagination={{ pageSize: 10, showSizeChanger: false }}
           dataSource={discrepancyReport?.items ?? []}
           columns={[
             { title: 'SKU / SẢN PHẨM', render: (_, item) => <><b>{item.sku}</b><div className="text-muted">{item.productName}</div></> },
             { title: 'DỰ KIẾN', dataIndex: 'expectedQuantity', align: 'right', render: (value) => formatNumber(value) },
-            { title: 'THỰC TẾ', dataIndex: 'actualQuantity', align: 'right', render: (value) => value == null ? '—' : formatNumber(value) },
+            { title: 'THỰC TẾ', dataIndex: 'actualQuantity', align: 'right', render: (value, item) => value == null ? '—' : formatNumber(Number(value) + Number(item.damagedQuantity ?? 0)) },
             { title: 'HƯ HỎNG', dataIndex: 'damagedQuantity', align: 'right', render: (value) => formatNumber(value) },
             { title: 'CHÊNH LỆCH', dataIndex: 'variance', align: 'right', render: (value) => value == null ? '—' : formatNumber(value) },
             { title: 'GHI CHÚ', dataIndex: 'note' },
@@ -470,10 +578,12 @@ function LineDetailModal({ line, receiptId, readOnly = false, onClose, onSave })
       <Select style={{ width: '100%', marginBottom: 12 }} value={form.appearance} options={APPEARANCE_OPTIONS}
         disabled={readOnly}
         onChange={(appearance) => setForm((f) => ({ ...f, appearance }))} />
-      <div className="text-muted" style={{ marginBottom: 4 }}>Số lượng hư hỏng / móp méo</div>
+      {(form.appearance !== 'OK' || form.damaged > 0) && <>
+      <div className="text-muted" style={{ marginBottom: 4 }}>Số hàng hư hỏng trong tổng số thực đếm</div>
       <InputNumber min={0} max={line.actual ?? undefined} precision={0} style={{ width: '100%', marginBottom: 12 }} value={form.damaged}
         disabled={readOnly}
         onChange={(damaged) => setForm((f) => ({ ...f, damaged: damaged ?? 0 }))} />
+      </>}
       <div className="text-muted" style={{ marginBottom: 4 }}>Ghi chú & biên bản {mustReport && <span style={{ color: '#ba1a1a' }}>(bắt buộc)</span>}</div>
       <Input.TextArea rows={3} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
         disabled={readOnly}

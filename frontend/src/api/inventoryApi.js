@@ -22,7 +22,7 @@ const normalizeInventory = (row) => ({
   status: row.stockStatus === 'OUT_OF_STOCK' ? 'OUT' : row.stockStatus === 'NEAR_EXPIRY' ? 'EXPIRING' : row.stockStatus ?? (toNumber(row.onHand) === 0 ? 'OUT' : 'SAFE'),
   received: row.lastInboundAt ? new Date(row.lastInboundAt).toLocaleDateString('vi-VN') : '—',
   note: row.expiryDate ? `Hạn sử dụng: ${new Date(`${row.expiryDate}T00:00:00`).toLocaleDateString('vi-VN')}` : '',
-  volume: row.volumeM3 == null ? null : toNumber(row.volumeM3),
+  occupiedVolumeM3: row.occupiedVolumeM3 == null ? null : toNumber(row.occupiedVolumeM3),
 })
 
 async function getLiveInventory(params) {

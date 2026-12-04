@@ -68,6 +68,18 @@ class InventoryMysqlQueryTest {
             assertEquals(2, firstPage.getTotalPages());
             assertEquals(2, firstPage.getContent().size());
 
+            for (var row : firstPage.getContent()) {
+                var expectedVolume = row.getOnHand().multiply(new BigDecimal("0.01"));
+                assertEquals(0, expectedVolume.compareTo(row.getOccupiedVolumeM3()));
+                var detail = inventoryRepository.findInventoryViewById(row.getInventoryId()).orElseThrow();
+                assertEquals(0, expectedVolume.compareTo(detail.getOccupiedVolumeM3()));
+            }
+
+            // Reserved goods still occupy physical space in the warehouse.
+            var reserved = inventoryRepository.searchInventory(fixture.customerId(), null, "OUT_OF_STOCK", "A",
+                    org.springframework.data.domain.PageRequest.of(0, 10)).getContent().get(0);
+            assertEquals(0, new BigDecimal("0.05").compareTo(reserved.getOccupiedVolumeM3()));
+
             mockMvc.perform(get("/api/v1/inventory")
                             .param("customerId", fixture.customerId().toString())
                             .param("stockStatus", "near_expiry")
@@ -80,7 +92,8 @@ class InventoryMysqlQueryTest {
                     .andExpect(jsonPath("$.data.size").value(2))
                     .andExpect(jsonPath("$.data.totalElements").value(1))
                     .andExpect(jsonPath("$.data.totalPages").value(1))
-                    .andExpect(jsonPath("$.data.content[0].stockStatus").value("NEAR_EXPIRY"));
+                    .andExpect(jsonPath("$.data.content[0].stockStatus").value("NEAR_EXPIRY"))
+                    .andExpect(jsonPath("$.data.content[0].occupiedVolumeM3").value(1.01));
         } finally {
             deleteFixture(fixture);
         }

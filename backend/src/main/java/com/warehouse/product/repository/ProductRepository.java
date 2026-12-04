@@ -31,6 +31,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                            p.length_cm AS lengthCm,
                            p.width_cm AS widthCm,
                            p.height_cm AS heightCm,
+                           (EXISTS (SELECT 1 FROM inventory si WHERE si.product_id=p.id AND (si.quantity>0 OR si.allocated_quantity>0))
+                            OR EXISTS (SELECT 1 FROM inbound_receipt_items ri JOIN inbound_receipts r ON r.id=ri.receipt_id
+                                       WHERE ri.product_id=p.id AND r.status IN ('SCHEDULED','RECEIVING'))
+                            OR EXISTS (SELECT 1 FROM outbound_order_items oi JOIN outbound_orders o ON o.id=oi.order_id
+                                       WHERE oi.product_id=p.id AND o.status IN ('PENDING','PREPARING','PACKED','IN_DELIVERY'))) AS dimensionsLocked,
                            p.volume_m3 AS volumeM3,
                            p.weight_kg AS weightKg,
                            p.units_per_pallet AS unitsPerPallet,
@@ -116,6 +121,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                            p.length_cm AS lengthCm,
                            p.width_cm AS widthCm,
                            p.height_cm AS heightCm,
+                           (EXISTS (SELECT 1 FROM inventory si WHERE si.product_id=p.id AND (si.quantity>0 OR si.allocated_quantity>0))
+                            OR EXISTS (SELECT 1 FROM inbound_receipt_items ri JOIN inbound_receipts r ON r.id=ri.receipt_id
+                                       WHERE ri.product_id=p.id AND r.status IN ('SCHEDULED','RECEIVING'))
+                            OR EXISTS (SELECT 1 FROM outbound_order_items oi JOIN outbound_orders o ON o.id=oi.order_id
+                                       WHERE oi.product_id=p.id AND o.status IN ('PENDING','PREPARING','PACKED','IN_DELIVERY'))) AS dimensionsLocked,
                            p.volume_m3 AS volumeM3,
                            p.weight_kg AS weightKg,
                            p.units_per_pallet AS unitsPerPallet,

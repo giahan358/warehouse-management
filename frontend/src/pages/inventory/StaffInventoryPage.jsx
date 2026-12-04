@@ -79,12 +79,11 @@ export default function StaffInventoryPage() {
     { title: 'VỊ TRÍ BIN/RACK', dataIndex: 'bin', render: (v) => <span className="mono" style={{ fontSize: 12 }}>{v}</span> },
     { title: 'ĐVT', dataIndex: 'unit', align: 'center', render: (v) => <span className="chip">{v}</span> },
     { title: 'TỒN THỰC TẾ (ON-HAND)', dataIndex: 'onHand', align: 'right', render: (v) => <b style={{ color: v === 0 ? '#ba1a1a' : undefined }}>{formatNumber(v)}</b> },
-    { title: 'TẠM GIỮ (ALLOCATED)', dataIndex: 'allocated', align: 'right', render: (v) => <span className="text-muted">{formatNumber(v)}</span> },
     {
       title: 'TỒN KHẢ DỤNG (AVAILABLE)', align: 'right',
       render: (_, r) => <b style={{ color: getStockStatus(r) === 'OUT' ? '#ba1a1a' : '#0057c2' }}>{formatNumber(getAvailable(r))}</b>,
     },
-    { title: 'THỂ TÍCH (M³)', dataIndex: 'volume', align: 'right', render: (v) => v == null ? '—' : Number(v).toFixed(1) },
+    { title: 'DUNG TÍCH ĐANG CHỨA (M³)', dataIndex: 'occupiedVolumeM3', align: 'right', render: (v) => v == null ? '—' : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 9 }) },
     { title: 'TÌNH TRẠNG', align: 'center', render: (_, r) => <StatusTag map={STAFF_STOCK_STATUS} status={getStockStatus(r)} /> },
   ]
 
@@ -146,7 +145,7 @@ export default function StaffInventoryPage() {
         </div>
         <Table
           rowKey="sku" loading={loading} columns={columns} dataSource={filtered} scroll={{ x: 1200 }}
-          pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: (t) => `Tổng cộng: ${t} mặt hàng tồn kho` }}
+          pagination={{ pageSize: 10, showSizeChanger: false, showTotal: (t) => `Tổng cộng: ${t} mặt hàng tồn kho` }}
           footer={() => <span className="text-muted">Cập nhật gần nhất: {formatDateTime(updatedAt)}</span>}
         />
       </div>

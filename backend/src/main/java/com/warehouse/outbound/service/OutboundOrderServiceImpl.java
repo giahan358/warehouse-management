@@ -313,7 +313,9 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         OutboundOrder order = lockOrder(id);
         requireStatus(order, OutboundStatus.IN_DELIVERY);
         order.setStatus(OutboundStatus.DELIVERED);
-        return detail(orderRepository.save(order), customerName(order.getCustomerId()), itemRepository.findByOrderIdOrderById(id));
+        order = orderRepository.save(order);
+        eventPublisher.publishEvent(new OutboundDeliveredEvent(order.getId()));
+        return detail(order, customerName(order.getCustomerId()), itemRepository.findByOrderIdOrderById(id));
     }
 
     /** Marks a returned shipment and records COD as returned when COD applies. */

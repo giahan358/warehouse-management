@@ -203,7 +203,7 @@ export default function StaffInboundSchedulePage() {
 
         <Table
           rowKey="id" loading={loading} columns={columns} dataSource={filtered} scroll={{ x: 1000 }}
-          pagination={{ pageSize: 20, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showQuickJumper: true }}
+          pagination={{ pageSize: 10, showSizeChanger: false, showQuickJumper: true }}
           footer={() => (
             <div className="text-muted" style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
               <span>● Tổng cộng: <b>{filtered.length} lượt xe</b></span>

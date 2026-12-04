@@ -165,14 +165,14 @@ export default function InvoiceListPage() {
           <span className="text-muted">Dữ liệu giao dịch từ backend</span>
         </div>
         <Table rowKey="id" loading={loading} columns={columns} dataSource={filteredRows}
-          pagination={{ total: filteredRows.length, pageSize: 10, showSizeChanger: true, showTotal: (t) => `Tổng cộng ${t} hóa đơn phát sinh`, style: { padding: '0 16px' } }} />
+          pagination={{ total: filteredRows.length, pageSize: 10, showSizeChanger: false, showTotal: (t) => `Tổng cộng ${t} hóa đơn phát sinh`, style: { padding: '0 16px' } }} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, marginTop: 16 }}>
         <div className="card-flat">
           <b><ThunderboltOutlined style={{ color: '#006767' }} /> Giao dịch VNPay gần đây</b>
           <div className="text-muted" style={{ marginBottom: 8 }}>Danh sách giao dịch từ backend; trạng thái được đối soát qua callback VNPay.</div>
-          <Table size="small" rowKey={(r) => `${r.time}-${r.txn}`} pagination={false} dataSource={ipnLogs} columns={[
+          <Table size="small" rowKey={(r) => `${r.time}-${r.txn}`} pagination={{ pageSize: 10, showSizeChanger: false }} dataSource={ipnLogs} columns={[
             { title: 'THỜI GIAN', dataIndex: 'time', render: (v) => <span className="mono">{v}</span> },
             { title: 'TXNREF', dataIndex: 'txn', render: (v,r) => <Button type="link" onClick={() => setRecordTarget({path:'/payments/'+r.paymentId,title:'Chi tiết giao dịch'})}>{v}</Button> },
             { title: 'RSPCODE', dataIndex: 'label', render: (v, r) => <b className="mono" style={{ color: r.code === '00' ? '#389e0d' : '#ba1a1a' }}>{v}</b> },
@@ -188,6 +188,9 @@ export default function InvoiceListPage() {
       <InvoiceDetailDrawer open={detail.open} invoice={detail.invoice}
         onClose={() => setDetail((d) => ({ ...d, open: false }))} />
       <TariffManagementModal open={tariffsOpen} onClose={() => setTariffsOpen(false)} />
+      <ConfirmModal open={!!cancelTarget} title="Hủy hóa đơn"
+        content={`Xác nhận hủy hóa đơn ${cancelTarget?.id ?? ''}?`}
+        onOk={cancelInvoice} onCancel={() => setCancelTarget(null)} />
     </div>
   )
 }

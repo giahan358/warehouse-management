@@ -26,7 +26,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 class CustomerServiceImplTest {
     private final CustomerRepository customerRepository = mock(CustomerRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
-    private final CustomerServiceImpl service = new CustomerServiceImpl(customerRepository, userRepository);
+    private final CustomerServiceImpl service = new CustomerServiceImpl(customerRepository, userRepository, mock(ServicePlanService.class));
 
     @Test
     void rejectsAttachingCustomerProfileToStaffAccount() {
@@ -62,7 +62,7 @@ class CustomerServiceImplTest {
     }
 
     @Test
-    void defaultsNewProfileToStandardPackageAndZeroCapacity() {
+    void defaultsNewProfileToStandardPackageAndConfiguredCapacity() {
         User customerUser = new User();
         customerUser.setId(9L);
         customerUser.setRole(UserRole.CUSTOMER);
@@ -79,7 +79,7 @@ class CustomerServiceImplTest {
         verify(customerRepository).saveAndFlush(captor.capture());
         assertEquals("Business", captor.getValue().getBusinessName());
         assertEquals(ServicePackage.STANDARD, captor.getValue().getServicePackage());
-        assertEquals(BigDecimal.ZERO, captor.getValue().getCapacityM3());
+        assertEquals(new BigDecimal("100"), captor.getValue().getCapacityM3());
     }
 
     @Test

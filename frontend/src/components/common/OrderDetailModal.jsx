@@ -1,6 +1,5 @@
-import { Button, Input, InputNumber, Modal, Table, Tag } from 'antd'
-import { useEffect, useState } from 'react'
-import { CheckCircleOutlined, CloseCircleOutlined, PlayCircleOutlined, WarningOutlined, SaveOutlined } from '@ant-design/icons'
+import { Button, Modal, Table, Tag } from 'antd'
+import { CheckCircleOutlined, CloseCircleOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import StatusTag from './StatusTag'
 import { FULFILLMENT_STATUS } from '../../constants/statuses'
 import { enumLabel } from '../../utils/enumLabels'
@@ -8,17 +7,11 @@ import DocumentPdfButton from './DocumentPdfButton'
 
 const label = { fontSize: 11, color: '#727786', textTransform: 'uppercase' }
 
-export default function OrderDetailModal({ order, onClose, onStart, onShortage, onSaveActualQuantity, reportMode = false }) {
-  const [actualValues, setActualValues] = useState({})
-  const [notes, setNotes] = useState({})
-  useEffect(() => {
-    setActualValues(Object.fromEntries((order?.items ?? []).map((item) => [item.itemId, item.actual ?? item.qty])))
-    setNotes(Object.fromEntries((order?.items ?? []).map((item) => [item.itemId, item.note ?? ''])))
-  }, [order])
+export default function OrderDetailModal({ order, onClose, onStart, reportMode = false }) {
   const items = order?.items ?? []
-  const enough = items.every((i) => i.avail >= i.qty)
+  const itemEnough = (item) => order?.status === 'PENDING' ? item.avail >= item.qty : (item.actual ?? 0) >= item.qty
+  const enough = items.every(itemEnough)
   const totalQty = items.reduce((s, i) => s + i.qty, 0)
-  const canReport = order?.status === 'PICKING' && !reportMode
 
   const columns = [
     {
@@ -28,27 +21,14 @@ export default function OrderDetailModal({ order, onClose, onStart, onShortage, 
     { title: 'VỊ TRÍ BIN/RACK', dataIndex: 'bin', render: (v) => <span className="code-chip">{v}</span> },
     { title: 'SL YÊU CẦU (REQ)', dataIndex: 'qty', align: 'center', render: (v, r) => <b>{v} {r.unit}</b> },
     {
-      title: 'TỒN KHẢ DỤNG (AVAIL)', dataIndex: 'avail', align: 'center',
-      render: (v, r) => <b style={{ color: v >= r.qty ? '#006767' : '#ba1a1a' }}>{v} {r.unit}</b>,
+      title: order?.status === 'PENDING' ? 'TỒN CÓ THỂ XUẤT' : 'TỒN KHẢ DỤNG CÒN LẠI', dataIndex: 'avail', align: 'center',
+      render: (v, r) => <b>{v} {r.unit}</b>,
     },
     {
       title: 'ĐỐI SOÁT', align: 'center',
-      render: (_, r) => (r.avail >= r.qty ? <Tag color="success">Đủ</Tag> : <Tag color="error">Thiếu</Tag>),
+      render: (_, r) => (itemEnough(r) ? <Tag color="success">Đủ</Tag> : <Tag color="error">Thiếu</Tag>),
     },
-    ...(order?.status === 'PICKING' && !reportMode ? [{
-      title: 'SL THỰC SOẠN', width: 190,
-      render: (_, r) => <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <InputNumber min={0} max={r.qty} precision={0} value={actualValues[r.itemId]}
-          onChange={(value) => setActualValues((values) => ({ ...values, [r.itemId]: value }))} />
-        <Button size="small" icon={<SaveOutlined />} disabled={actualValues[r.itemId] == null}
-          onClick={async () => {
-            try { await onSaveActualQuantity?.(r, actualValues[r.itemId], notes[r.itemId] ?? '') }
-            catch { /* parent displays the API error */ }
-          }}>Lưu</Button>
-        <Input aria-label="Ghi chú số lượng thực soạn" placeholder="Ghi chú" value={notes[r.itemId]}
-          onChange={(event) => setNotes((values) => ({ ...values, [r.itemId]: event.target.value }))} />
-      </div>,
-    }] : []),
+    { title: 'SL THỰC SOẠN', align: 'center', render: (_, r) => <b>{r.actual == null ? '—' : `${r.actual} ${r.unit}`}</b> },
   ]
 
   return (
@@ -65,11 +45,6 @@ export default function OrderDetailModal({ order, onClose, onStart, onShortage, 
       }
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>
-            {canReport && (
-              <Button danger icon={<WarningOutlined />} onClick={onShortage}>Báo thiếu hàng thực tế</Button>
-            )}
-          </span>
           <span style={{ display: 'inline-flex', gap: 8 }}>
             <Button onClick={onClose}>Đóng</Button>
             {order && <DocumentPdfButton resource="outbound-orders" id={order.orderId} filename={`phieu-xuat-${order.id}.pdf`} />}
@@ -94,12 +69,12 @@ export default function OrderDetailModal({ order, onClose, onStart, onShortage, 
               <div className="mono text-muted">Đơn vị vận chuyển: {enumLabel(order.carrier)} (Mã: {order.tracking})</div>
             </div>
             <div>
-              <div style={label}>Trạng thái & Kiểm tra tồn khả dụng</div>
+              <div style={label}>Trạng thái & Kiểm tra số lượng</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <StatusTag map={FULFILLMENT_STATUS} status={order.status} />
                 {enough
-                  ? <span style={{ color: '#006767', fontWeight: 500 }}><CheckCircleOutlined /> Tồn khả dụng (hệ thống): ĐỦ HÀNG</span>
-                  : <span style={{ color: '#ba1a1a', fontWeight: 500 }}><CloseCircleOutlined /> Tồn khả dụng (hệ thống): THIẾU HÀNG</span>}
+                  ? <span style={{ color: '#006767', fontWeight: 500 }}><CheckCircleOutlined /> {order.status === 'PENDING' ? 'Tồn có thể xuất' : 'Số lượng đã soạn'}: ĐỦ HÀNG</span>
+                  : <span style={{ color: '#ba1a1a', fontWeight: 500 }}><CloseCircleOutlined /> {order.status === 'PENDING' ? 'Tồn có thể xuất' : 'Số lượng đã soạn'}: CHƯA ĐỦ</span>}
               </div>
               {order.dock && <div className="text-muted">Dock xuất dự kiến: {order.dock}</div>}
             </div>
@@ -109,7 +84,7 @@ export default function OrderDetailModal({ order, onClose, onStart, onShortage, 
             <b>{reportMode ? 'Danh sách hàng bàn giao' : 'Danh sách SKU & Đối soát tồn khả dụng trước khi xuất'}</b>
             <span className="text-muted mono">Tổng: {String(items.length).padStart(2, '0')} SKU ({String(totalQty).padStart(2, '0')} đơn vị)</span>
           </div>
-          <Table rowKey={(item) => item.itemId ?? item.sku} size="small" columns={columns} dataSource={items} pagination={false} scroll={{ x: 840 }} />
+          <Table rowKey={(item) => item.itemId ?? item.sku} size="small" columns={columns} dataSource={items} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 840 }} />
         </>
       )}
     </Modal>

@@ -32,12 +32,6 @@ export default function ZoneManagementModal({ open, onClose, onChanged }) {
     } catch (e) { message.error(e?.response?.data?.error?.message ?? e.message ?? 'Không lưu được zone') }
     finally { setSaving(false) }
   }
-  const toggle = async (row) => {
-    try {
-      await warehouseZoneApi.setZoneStatus(row.id, row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')
-      message.success('Đã cập nhật trạng thái zone'); await load(); onChanged?.()
-    } catch (e) { message.error(e?.response?.data?.error?.message ?? e.message ?? 'Không cập nhật được zone') }
-  }
 
   return <Modal open={open} onCancel={onClose} width={900} title="Cấu hình zone và sức chứa" footer={<Button onClick={onClose}>Đóng</Button>}>
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(250px, 0.8fr) minmax(0, 1.5fr)', gap: 20 }}>
@@ -49,11 +43,11 @@ export default function ZoneManagementModal({ open, onClose, onChanged }) {
         <Form.Item name="allowedCategories" label="Danh mục hàng phù hợp"><Select mode="multiple" allowClear options={skuCategoryOptions.map((option) => ({ value: option.value, label: option.label }))} /></Form.Item>
         <Space><Button type="primary" htmlType="submit" loading={saving}>{editing ? 'Lưu thay đổi' : 'Thêm zone'}</Button>{editing && <Button onClick={reset}>Hủy sửa</Button>}</Space>
       </Form>
-      <Table size="small" rowKey="id" loading={loading} dataSource={rows} pagination={{ pageSize: 6 }} columns={[
+      <Table size="small" rowKey="id" loading={loading} dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} columns={[
         { title: 'Zone', render: (_, r) => <><b>{r.zoneCode}</b><div className="text-muted">{r.name}</div></> },
         { title: 'Đã dùng / Sức chứa', render: (_, r) => `${Number(r.usedM3 ?? 0).toLocaleString('vi-VN')} / ${Number(r.capacityM3).toLocaleString('vi-VN')} m³` },
         { title: 'Trạng thái', render: (_, r) => <Tag color={r.status === 'ACTIVE' ? 'green' : 'default'}>{enumLabel(r.status)}</Tag> },
-        { title: 'Thao tác', render: (_, r) => <Space><Button size="small" onClick={() => edit(r)}>Sửa</Button><Button size="small" onClick={() => toggle(r)}>{r.status === 'ACTIVE' ? 'Ngừng' : 'Kích hoạt'}</Button></Space> },
+        { title: 'Thao tác', render: (_, r) => <Button size="small" onClick={() => edit(r)}>Sửa</Button> },
       ]} />
     </div>
   </Modal>

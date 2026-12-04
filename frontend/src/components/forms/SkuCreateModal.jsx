@@ -113,7 +113,7 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
         </div>
       }>
       <Form form={form} layout="vertical"
-        initialValues={{ uom: 'chai', fragile: false, unitsPerPallet: 48 }}>
+        initialValues={{ uom: 'chai', fragile: false }}>
         <PopupSection icon={<ShopOutlined />} title="1. THÔNG TIN CƠ BẢN & CHỦ HÀNG">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>
             <Form.Item name="tenantId" label="Chủ Hàng / Doanh Nghiệp B2B" rules={required('Chọn chủ hàng')}>
@@ -148,12 +148,6 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>
-            <Form.Item name="unitsPerPallet" label="Số đơn vị / pallet" rules={[{ type: 'number', min: 1, message: 'Phải lớn hơn 0' }]}>
-              <InputNumber min={1} precision={0} style={{ width: '100%' }} />
-            </Form.Item>
-            <Form.Item name="palletTiers" label="Số tầng pallet" rules={[{ type: 'number', min: 1, message: 'Phải lớn hơn 0' }]}>
-              <InputNumber min={1} precision={0} style={{ width: '100%' }} />
-            </Form.Item>
             <Form.Item name="masterCarton" label="Hình Thức Đóng Gói Ngoài (Master Carton)" style={{ marginBottom: 0 }}>
               <Input placeholder="Thùng carton 5 lớp dán keo niêm phong QR" />
             </Form.Item>

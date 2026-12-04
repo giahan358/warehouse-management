@@ -16,11 +16,11 @@ import { modalStyles } from '../common/PopupHeader'
 const DOCK_OPTIONS = [
   { value: 'D-01', label: 'Dock D-01 (Khu Hàng nhẹ / Parcel)' },
   { value: 'D-02', label: 'Dock D-02 (Khu Công nghệ & Điện tử)' },
-  { value: 'D-03', label: 'Dock D-03 (Pallet & Hàng cồng kềnh)' },
+  { value: 'D-03', label: 'Dock D-03 (Hàng cồng kềnh)' },
   { value: 'D-Cold', label: 'Dock Lạnh C-01 (Dược phẩm & Mỹ phẩm)' },
 ]
 
-const BASE_UNITS = ['Thùng', 'Kiện', 'Hộp', 'Cuộn', 'Chai', 'Bộ', 'Cái']
+const BASE_UNITS = ['Thùng', 'Kiện', 'Hộp', 'Cuộn', 'Chai', 'Cái']
 
 const GRID = '1.5fr 1.8fr 110px 110px 1.5fr 36px'
 
@@ -123,7 +123,7 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
   })), [products])
 
   const unitOptions = (productUnit) =>
-    [...new Set([productUnit, ...BASE_UNITS].filter(Boolean))].map((u) => ({ value: u, label: u }))
+    [...new Set([productUnit, ...BASE_UNITS].filter((u) => u && !['bộ', 'pallet'].includes(u.trim().toLowerCase())))].map((u) => ({ value: u, label: u }))
 
   const codePrefix = `NK-${(expectedAt ?? dayjs()).format('YYYYMM')}-`
 
@@ -284,7 +284,7 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
                     <span>Tên sản phẩm</span>
                     <span>Đơn vị</span>
                     <span style={{ textAlign: 'right' }}>SL Khai báo</span>
-                    <span>Quy đổi Pallet / Ghi chú</span>
+                    <span>Ghi chú</span>
                     <span />
                   </div>
 
@@ -337,7 +337,7 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
 
                         <Form.Item name={[field.name, 'lineNote']} style={{ marginBottom: 0 }}>
                           <Input size="small" variant="borderless" maxLength={200}
-                            placeholder="VD: ~ 5 Pallet tiêu chuẩn" style={{ fontSize: 12, paddingLeft: 0 }} />
+                            placeholder="Ghi chú cho mặt hàng" style={{ fontSize: 12, paddingLeft: 0 }} />
                         </Form.Item>
 
                         <Button type="text" size="small" aria-label="Xóa dòng SKU"

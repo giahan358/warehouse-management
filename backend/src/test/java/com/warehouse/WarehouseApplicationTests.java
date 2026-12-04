@@ -454,12 +454,13 @@ class WarehouseApplicationTests {
 	void adminCannotReduceCapacityBelowCurrentAndReservedVolume() {
 		CustomerRepository customerRepository = mock(CustomerRepository.class);
 		Customer customer = mock(Customer.class);
+		when(customer.getServicePackage()).thenReturn(com.warehouse.common.enums.ServicePackage.STANDARD);
 		when(customerRepository.findLockedById(2L)).thenReturn(Optional.of(customer));
-		when(customerRepository.sumStoredVolume(2L)).thenReturn(new BigDecimal("2.50"));
+		when(customerRepository.sumStoredVolume(2L)).thenReturn(new BigDecimal("99.50"));
 		when(customerRepository.sumReservedInboundVolume(2L)).thenReturn(BigDecimal.ONE);
 		CustomerServiceImpl service = new CustomerServiceImpl(
 				customerRepository,
-				mock(UserRepository.class));
+				mock(UserRepository.class), mock(com.warehouse.customer.service.ServicePlanService.class));
 
 		BusinessException exception = assertThrows(
 				BusinessException.class,
@@ -473,7 +474,7 @@ class WarehouseApplicationTests {
 								null,
 								null,
 								com.warehouse.common.enums.ServicePackage.STANDARD,
-								new BigDecimal("3.00"),
+								new BigDecimal("100"),
 								null,
 								null,
 								null)));

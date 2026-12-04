@@ -25,6 +25,7 @@ public interface ProductProjection {
     BigDecimal getWidthCm();
 
     BigDecimal getHeightCm();
+    Integer getDimensionsLocked();
 
     BigDecimal getVolumeM3();
 

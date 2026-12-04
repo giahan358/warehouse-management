@@ -87,13 +87,14 @@ class EmailNotificationControllerSecurityTest {
                 .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
     }
 
-    @Test
-    void administratorCanSendOutboundNotificationAndReceivesSuccessEnvelope() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = UserRole.class, names = {"ADMIN", "WAREHOUSE_STAFF"})
+    void internalUserCanSendOutboundNotificationAndReceivesSuccessEnvelope(UserRole role) throws Exception {
         EmailNotificationResponse notification = notification(31L, EmailNotificationStatus.SENT);
         when(emailService.sendOutboundOrderManually(21L, "admin@example.com")).thenReturn(notification);
 
         mvc.perform(post("/api/v1/email-notifications/outbound-orders/21/send")
-                        .with(principal(UserRole.ADMIN, "admin@example.com")))
+                        .with(principal(role, "admin@example.com")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.id").value(31))

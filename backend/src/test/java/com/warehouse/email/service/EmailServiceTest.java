@@ -58,6 +58,7 @@ class EmailServiceTest {
         invoice.setId(12L);
         invoice.setCustomerId(4L);
         invoice.setInvoiceCode("INV-12");
+        invoice.setStatus(com.warehouse.common.enums.InvoiceStatus.UNPAID);
         invoice.setTotalAmount(new BigDecimal("55.00"));
         when(invoices.findById(12L)).thenReturn(Optional.of(invoice));
         when(customers.findById(4L)).thenReturn(Optional.of(customer));
@@ -73,6 +74,8 @@ class EmailServiceTest {
         ArgumentCaptor<SimpleMailMessage> messageCaptor = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(messageCaptor.capture());
         assertEquals("billing@example.com", messageCaptor.getValue().getTo()[0]);
+        org.junit.jupiter.api.Assertions.assertTrue(messageCaptor.getValue().getText().contains("Trạng thái: Chưa thanh toán"));
+        org.junit.jupiter.api.Assertions.assertFalse(messageCaptor.getValue().getText().contains("UNPAID"));
         verify(notifications, org.mockito.Mockito.times(2)).save(any(EmailNotification.class));
     }
 

@@ -54,14 +54,14 @@ export const fulfillmentMock = {
   summary: { pending: 18, preparing: 7, ready: 24, delivering: 86 },
   orders: [
     { id: 'OUT-2024-0012', createdAt: '10:05', customer: 'An Phát Tech Corp', receiver: 'Lê Hoàng Quân', phone: '0903.882.xxx', address: 'Cửa Hàng Boutique 18, TP. Thủ Đức, TP.HCM', itemsLabel: '03 mặt hàng (05 món)', carrier: 'GHN Hỏa Tốc', carrierTone: 'primary', tracking: 'VN892109841GT', speed: 'EXPRESS', status: 'PENDING', shortage: true,
-      urgent: true, slaLeft: '42 phút', contract: 'APT-2023-F09', dock: 'Cửa Xuất D03 • Hub Tân Bình',
+      urgent: true, slaLeft: '42 phút', contract: 'APT-2023-F09', dock: 'Cửa Xuất D03 • Kho SGU',
       items: [
         { sku: 'SKU-ELEC-4091', name: 'Cáp sạc Type-C siêu bền 100W Anker', bin: 'C2-P45', unit: 'cái', qty: 2, avail: 48 },
         { sku: 'SKU-ELEC-8820', name: 'Tai nghe chống ồn không dây Pro V2', bin: 'A4-P12', unit: 'cái', qty: 2, avail: 82 },
         { sku: 'SKU-ACC-0104', name: 'Ốp lưng bảo vệ Silicon MagSafe Black', bin: 'C2-P45', unit: 'cái', qty: 1, avail: 12 },
       ] },
     { id: 'OUT-2024-0015', createdAt: '09:40', customer: 'Việt Cosmetics', receiver: 'Nguyễn Thu Thảo', phone: '0988.112.xxx', address: '120 Hai Bà Trưng, Phường Bến Nghé, Quận 1', itemsLabel: '06 mặt hàng (18 món)', carrier: 'Viettel Post EMS', carrierTone: 'primary', tracking: 'VTP998124501', speed: 'STANDARD', status: 'PICKING', shortage: false,
-      contract: 'VC-2024-B21', dock: 'Cửa Xuất D01 • Hub Tân Bình',
+      contract: 'VC-2024-B21', dock: 'Cửa Xuất D01 • Kho SGU',
       items: [
         { sku: 'SKU-VC-1001', name: 'Kem dưỡng ẩm ban ngày SPF30', bin: 'ZB-C01-S01-B02', unit: 'hộp', qty: 3, avail: 140 },
         { sku: 'SKU-VC-1002', name: 'Sữa rửa mặt dịu nhẹ 150ml', bin: 'ZB-C01-S01-B03', unit: 'chai', qty: 3, avail: 220 },
@@ -71,12 +71,12 @@ export const fulfillmentMock = {
         { sku: 'SKU-VC-1006', name: 'Mặt nạ ngủ cấp ẩm 80g', bin: 'ZB-C02-S01-B05', unit: 'hũ', qty: 3, avail: 75 },
       ] },
     { id: 'OUT-2024-0018', createdAt: '09:12', customer: 'Thời Trang Havico', receiver: 'Đại lý Phân Phối Nam Định', phone: '', address: 'Lô CN-04 KCN Hòa Xá, TP. Nam Định', itemsLabel: '02 thùng carton (40 áo)', carrier: 'Viettel Post Tiết Kiệm', carrierTone: 'primary', tracking: 'VTP771029412', speed: 'STANDARD', status: 'PACKED', shortage: false,
-      contract: 'HV-2024-A07', dock: 'Cửa Xuất D02 • Hub Tân Bình',
+      contract: 'HV-2024-A07', dock: 'Cửa Xuất D02 • Kho SGU',
       items: [
         { sku: 'SKU-HV-3021', name: 'Áo sơ mi Oxford Slim Fit - Navy L', bin: 'ZA-F08-S04-B02', unit: 'áo', qty: 40, avail: 8300 },
       ] },
     { id: 'OUT-2024-0009', createdAt: '08:30', customer: 'An Phát Tech Corp', receiver: 'Phạm Quốc Hùng', phone: '0914.331.xxx', address: 'Tòa nhà Landmark 81, P22, Bình Thạnh', itemsLabel: '01 kiện tiêu chuẩn (2.4kg)', carrier: 'GHN', carrierTone: 'gray', tracking: 'VN442019941GT', speed: 'EXPRESS', status: 'HANDED_OVER', shortage: false,
-      contract: 'APT-2023-F09', dock: 'Cửa Xuất D03 • Hub Tân Bình',
+      contract: 'APT-2023-F09', dock: 'Cửa Xuất D03 • Kho SGU',
       items: [
         { sku: 'SKU-AP-4412', name: 'Module Cảm biến siêu âm HC-SR04 Pro', bin: 'ZB-E01-S01-B04', unit: 'hộp', qty: 1, avail: 75 },
       ] },

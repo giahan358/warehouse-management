@@ -18,6 +18,14 @@ class OutboundEmailListenerTest {
     @Mock private EmailService emailService;
 
     @Test
+    void deliveryEmailFailureDoesNotUndoTheDeliveredOrder() {
+        var listener = new OutboundEmailListener(emailService);
+        doThrow(new IllegalStateException("mail unavailable")).when(emailService).sendOutboundDeliveredNotification(21L);
+        assertDoesNotThrow(() -> listener.onOrderDelivered(new com.warehouse.outbound.service.OutboundDeliveredEvent(21L)));
+        verify(emailService).sendOutboundDeliveredNotification(21L);
+    }
+
+    @Test
     void notificationRunsAfterCommitAndMailFailureDoesNotThrowBackToCaller() {
         OutboundEmailListener listener = new OutboundEmailListener(emailService);
         doThrow(new IllegalStateException("mail failure"))

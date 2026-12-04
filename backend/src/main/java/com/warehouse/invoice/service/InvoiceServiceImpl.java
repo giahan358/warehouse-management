@@ -120,6 +120,26 @@ public class InvoiceServiceImpl implements InvoiceService {
                 && request.periodStart().isAfter(request.periodEnd())) {
             throw badRequest("periodStart không được sau periodEnd");
         }
+        if ((request.periodStart() == null) != (request.periodEnd() == null)) {
+            throw badRequest("Kỳ hóa đơn cần có cả ngày bắt đầu và ngày kết thúc");
+        }
+        if (request.periodStart() != null && request.outboundOrderId() == null) {
+            YearMonth billingMonth = YearMonth.from(request.periodStart());
+            if (!request.periodStart().equals(billingMonth.atDay(1))
+                    || !request.periodEnd().equals(billingMonth.atEndOfMonth())) {
+                throw badRequest("Hóa đơn cước lưu kho phải áp dụng trọn một tháng dương lịch");
+            }
+            // Serialize invoice creation for this customer so two admins cannot issue
+            // overlapping monthly invoices at the same time.
+            if (jdbc != null) {
+                jdbc.queryForObject("SELECT id FROM customers WHERE id=? FOR UPDATE", Long.class, customer.getId());
+            }
+            if (invoiceRepository.countOverlappingActivePeriods(
+                    customer.getId(), request.periodStart(), request.periodEnd()) > 0) {
+                throw new BusinessException(HttpStatus.CONFLICT, "INVOICE_PERIOD_OVERLAP",
+                        "Khách hàng đã có hóa đơn chưa hủy cho kỳ này hoặc một kỳ bị chồng lấn");
+            }
+        }
         BigDecimal vatRate = request.vatRate() == null ? BigDecimal.ZERO : request.vatRate();
         if (vatRate.compareTo(new BigDecimal("100.00")) > 0) {
             throw badRequest("vatRate không được vượt quá 100%");
@@ -130,7 +150,13 @@ public class InvoiceServiceImpl implements InvoiceService {
             if (!order.getCustomerId().equals(customer.getId())) throw badRequest("Đơn xuất không thuộc khách hàng đã chọn");
         }
         Long actorId = actorEmail == null || jdbc == null ? null : jdbc.queryForObject("SELECT id FROM users WHERE LOWER(email)=LOWER(?)",Long.class,actorEmail);
-        List<InvoiceItem> items = request.items().stream().map(line -> newItem(line, actorId)).toList();
+        boolean monthlyStorageInvoice = request.outboundOrderId() == null && request.periodStart() != null;
+        var billingPackage = monthlyStorageInvoice
+                ? com.warehouse.customer.service.BillingPackageResolver.resolve(jdbc, customer.getId(), request.periodStart(), customer.getServicePackage())
+                : customer.getServicePackage();
+        List<InvoiceItem> items = request.items().stream()
+                .map(line -> newItem(line, actorId, billingPackage, monthlyStorageInvoice,
+                        monthlyStorageInvoice ? request.periodStart() : LocalDate.now(BUSINESS_ZONE))).toList();
         BigDecimal amount = items.stream().map(InvoiceItem::getLineAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
         BigDecimal vatAmount = amount.multiply(vatRate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
@@ -141,7 +167,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setDescription(request.description().trim());
         invoice.setPeriodStart(request.periodStart());
         invoice.setPeriodEnd(request.periodEnd());
-        invoice.setDueDate(request.dueDate());
+        invoice.setDueDate(request.dueDate() != null ? request.dueDate()
+                : request.periodEnd() == null ? null : request.periodEnd().plusDays(15));
         invoice.setAmount(amount);
         invoice.setVatRate(vatRate.setScale(2, RoundingMode.HALF_UP));
         invoice.setVatAmount(vatAmount);
@@ -224,14 +251,20 @@ public class InvoiceServiceImpl implements InvoiceService {
         emailService.sendInvoiceEmail(id, actorEmail);
     }
 
-    private InvoiceItem newItem(InvoiceLineRequest request, Long actorId) {
+    private InvoiceItem newItem(InvoiceLineRequest request, Long actorId,
+            com.warehouse.common.enums.ServicePackage customerPackage, boolean monthlyStorageInvoice, LocalDate tariffDate) {
         InvoiceItem item = new InvoiceItem();
         String description=request.description().trim(); String unit=request.unit().trim(); BigDecimal unitPrice=request.unitPrice();
         if (request.tariffId()!=null) {
             if (jdbc==null) throw badRequest("Không thể xác thực biểu phí trong ngữ cảnh hiện tại");
-            List<java.util.Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM service_tariffs WHERE id=? AND status='ACTIVE' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)",request.tariffId(),LocalDate.now(BUSINESS_ZONE),LocalDate.now(BUSINESS_ZONE));
+            List<java.util.Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM service_tariffs WHERE id=? AND status='ACTIVE' AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)",request.tariffId(),tariffDate,tariffDate);
             if(rows.isEmpty()) throw badRequest("Biểu phí không tồn tại, đã ngừng hoặc ngoài thời gian hiệu lực");
             var tariff=rows.get(0); BigDecimal tariffPrice=(BigDecimal)tariff.get("unit_price");
+            if (monthlyStorageInvoice && "STORAGE".equals(tariff.get("service_type"))
+                    && request.quantity().compareTo(BigDecimal.ONE) != 0)
+                throw badRequest("Phí thuê kho được lập theo đúng một tháng trên mỗi hóa đơn");
+            if (tariff.get("service_package") != null && !tariff.get("service_package").equals(customerPackage.name()))
+                throw badRequest("Biểu phí không áp dụng cho gói dịch vụ của khách hàng");
             if(request.unitPrice().compareTo(tariffPrice)!=0 && (request.overrideReason()==null||request.overrideReason().isBlank()))
                 throw badRequest("Cần ghi lý do khi đơn giá khác biểu phí");
             item.setTariffId(request.tariffId()); item.setTariffCodeSnapshot((String)tariff.get("code"));
