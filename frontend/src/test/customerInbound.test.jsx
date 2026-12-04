@@ -11,7 +11,10 @@ afterEach(() => {
 });
 
 describe('Customer inbound scheduling', () => {
-  it('submits a valid inbound schedule with the expected API payload', async () => {
+  it.each([
+    ['09:30', 'MORNING'],
+    ['14:30', 'AFTERNOON'],
+  ])('derives the delivery slot from %s when submitting', async (time, timeSlot) => {
     const user = userEvent.setup();
     vi.spyOn(customerApi.inbound, 'getList').mockResolvedValue({ items: [], meta: { totalElements: 0 } });
     vi.spyOn(customerApi.inbound, 'getStatusCounts').mockResolvedValue({});
@@ -25,8 +28,9 @@ describe('Customer inbound scheduling', () => {
     render(<CustomerInboundPage />);
     await user.click(await screen.findByRole('button', { name: /Tạo phiếu nhập/i }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Ca giao xe')).not.toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText('Ngày giờ dự kiến'), {
-      target: { value: '2026-12-10T09:30' },
+      target: { value: `2026-12-10T${time}` },
     });
 
     const productSelect = within(dialog).getAllByRole('combobox').find((input) => input.id.endsWith('productId'));
@@ -36,8 +40,8 @@ describe('Customer inbound scheduling', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Gửi đăng ký' }));
 
     await waitFor(() => expect(createReceipt).toHaveBeenCalledWith(expect.objectContaining({
-      expectedAt: '2026-12-10T09:30:00',
-      timeSlot: 'MORNING',
+      expectedAt: `2026-12-10T${time}:00`,
+      timeSlot,
       items: [{ productId: 7, expectedQuantity: 5 }],
     })));
     expect(await screen.findByText('Đã gửi đăng ký lịch nhập kho.')).toBeInTheDocument();

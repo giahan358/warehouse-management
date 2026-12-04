@@ -87,8 +87,11 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
                                            WHERE inv.customer_id = c.id AND inv.status = 'UNPAID') THEN 'UNPAID'
                              ELSE 'PAID'
                            END AS feeStatus,
-                           (SELECT COALESCE(SUM(inv.total_amount), 0)
+                           (SELECT COALESCE(SUM(CASE WHEN inv.total_amount > COALESCE(paid.paid_amount, 0)
+                                 THEN inv.total_amount - COALESCE(paid.paid_amount, 0) ELSE 0 END), 0)
                               FROM invoices inv
+                              LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid_amount FROM payments
+                                         WHERE status = 'SUCCESS' GROUP BY invoice_id) paid ON paid.invoice_id = inv.id
                              WHERE inv.customer_id = c.id AND inv.status IN ('UNPAID', 'OVERDUE')) AS outstandingDebt
                     FROM customers c
                     JOIN users u ON u.id = c.user_id
@@ -174,8 +177,11 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
                                            WHERE inv.customer_id = c.id AND inv.status = 'UNPAID') THEN 'UNPAID'
                              ELSE 'PAID'
                            END AS feeStatus,
-                           (SELECT COALESCE(SUM(inv.total_amount), 0)
+                           (SELECT COALESCE(SUM(CASE WHEN inv.total_amount > COALESCE(paid.paid_amount, 0)
+                                 THEN inv.total_amount - COALESCE(paid.paid_amount, 0) ELSE 0 END), 0)
                               FROM invoices inv
+                              LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid_amount FROM payments
+                                         WHERE status = 'SUCCESS' GROUP BY invoice_id) paid ON paid.invoice_id = inv.id
                              WHERE inv.customer_id = c.id AND inv.status IN ('UNPAID', 'OVERDUE')) AS outstandingDebt,
                            (SELECT COALESCE(SUM(iri.expected_quantity * p.volume_m3), 0)
                               FROM inbound_receipt_items iri
@@ -222,8 +228,11 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
                                            WHERE inv.customer_id = c.id AND inv.status = 'UNPAID') THEN 'UNPAID'
                              ELSE 'PAID'
                            END AS feeStatus,
-                           (SELECT COALESCE(SUM(inv.total_amount), 0)
+                           (SELECT COALESCE(SUM(CASE WHEN inv.total_amount > COALESCE(paid.paid_amount, 0)
+                                 THEN inv.total_amount - COALESCE(paid.paid_amount, 0) ELSE 0 END), 0)
                               FROM invoices inv
+                              LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid_amount FROM payments
+                                         WHERE status = 'SUCCESS' GROUP BY invoice_id) paid ON paid.invoice_id = inv.id
                              WHERE inv.customer_id = c.id AND inv.status IN ('UNPAID', 'OVERDUE')) AS outstandingDebt,
                            (SELECT COALESCE(SUM(iri.expected_quantity * p.volume_m3), 0)
                               FROM inbound_receipt_items iri

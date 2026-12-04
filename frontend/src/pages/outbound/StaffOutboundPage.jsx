@@ -1,9 +1,9 @@
 import OutboundActions from '../../components/forms/OutboundActions'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Input, InputNumber, Modal, Select, Table, message } from 'antd'
+import { Button, Input, Modal, Select, Table, message } from 'antd'
 import {
   CarOutlined, CheckSquareOutlined, ClockCircleOutlined, EyeOutlined,
-  InboxOutlined, SearchOutlined, WarningOutlined, ShoppingOutlined, SendOutlined,
+  InboxOutlined, SearchOutlined, ShoppingOutlined, SendOutlined,
 } from '@ant-design/icons'
 import outboundApi from '../../api/outboundApi'
 import metaApi from '../../api/metaApi'
@@ -11,7 +11,7 @@ import PageHeader from '../../components/common/PageHeader'
 import SegmentedBar from '../../components/common/SegmentedBar'
 import StatusTag from '../../components/common/StatusTag'
 import OrderDetailModal from '../../components/common/OrderDetailModal'
-import { FULFILLMENT_NEXT, FULFILLMENT_STATUS, SHORTAGE_REASONS } from '../../constants/statuses'
+import { FULFILLMENT_NEXT, FULFILLMENT_STATUS } from '../../constants/statuses'
 import { enumLabel } from '../../utils/enumLabels'
 
 export default function StaffOutboundPage() {
@@ -19,11 +19,7 @@ export default function StaffOutboundPage() {
   const [summary, setSummary] = useState({ pending: 0, preparing: 0, ready: 0, delivering: 0 })
   const [loading, setLoading] = useState(true)
   const [keyword, setKeyword] = useState('')
-  const [selected, setSelected] = useState([])
-  const [shortageOrder, setShortageOrder] = useState(null)
   const [detailOrder, setDetailOrder] = useState(null)
-  const emptyShortage = { sku: undefined, reason: undefined, quantityActual: undefined, note: '' }
-  const [shortageForm, setShortageForm] = useState(emptyShortage)
   const [trackingOrder, setTrackingOrder] = useState(null)
   const [trackingForm, setTrackingForm] = useState({ carrier: undefined, trackingCode: '' })
   const [carrierOptions, setCarrierOptions] = useState([])
@@ -68,35 +64,6 @@ export default function StaffOutboundPage() {
     }
   }
 
-  const closeShortage = () => { setShortageOrder(null); setShortageForm(emptyShortage) }
-
-  const submitShortage = async () => {
-    const { sku, reason, quantityActual, note } = shortageForm
-    if (!sku || !reason || quantityActual == null) return message.error('Vui lòng chọn SKU, nhập số lượng thực soạn và lý do')
-    if (reason === 'OTHER' && !note.trim()) return message.error('Vui lòng ghi chú chi tiết cho lý do "Khác"')
-    try {
-      const item = shortageOrder.items.find((entry) => entry.sku === sku)
-      await outboundApi.updateActualQuantity(shortageOrder.orderId ?? shortageOrder.id, item.itemId, quantityActual, `${reason}: ${note.trim()}`.trim())
-      message.success(`Đã lưu số lượng thực soạn cho ${sku}`)
-      closeShortage()
-      await load()
-    } catch (error) {
-      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không gửi được báo cáo thiếu hàng')
-    }
-  }
-
-  const saveActualQuantity = async (item, quantityActual, note) => {
-    try {
-      await outboundApi.updateActualQuantity(detailOrder.orderId ?? detailOrder.id, item.itemId, quantityActual, note)
-      setDetailOrder(await outboundApi.getById(detailOrder.orderId ?? detailOrder.id))
-      await load()
-      message.success(`Đã cập nhật số lượng thực soạn của ${item.sku}`)
-    } catch (error) {
-      message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không cập nhật được số lượng thực soạn')
-      throw error
-    }
-  }
-
   const openTracking = async (order) => {
     try {
       const latest = await outboundApi.getById(order.orderId ?? order.id)
@@ -127,7 +94,6 @@ export default function StaffOutboundPage() {
         return (
           <span style={{ display: 'inline-flex', gap: 12, alignItems: 'center' }}>
             <a onClick={() => advance(r)}>Bắt đầu lấy</a>
-            {r.shortage && <a style={{ color: '#ba1a1a' }} onClick={() => setShortageOrder(r)}><WarningOutlined /> Thiếu hàng</a>}
           </span>
         )
       case 'PICKING':
@@ -219,9 +185,8 @@ export default function StaffOutboundPage() {
         </div>
         <Table
           rowKey="id" loading={loading} columns={columns} dataSource={filtered} scroll={{ x: 1200 }}
-          rowSelection={{ selectedRowKeys: selected, onChange: setSelected, getCheckboxProps: (r) => ({ disabled: r.status === 'HANDED_OVER' || r.status === 'IN_DELIVERY' }) }}
           rowClassName={(r) => (r.shortage && r.status === 'PENDING' ? 'row-danger' : '')}
-          pagination={{ pageSize: 10, total: Math.max(summary.pending + summary.preparing + summary.ready, filtered.length), showSizeChanger: false, showTotal: (t) => `Hiển thị ${filtered.length} trong tổng số ${t} đơn chờ xuất` }}
+          pagination={{ pageSize: 10, total: filtered.length, showSizeChanger: false, showTotal: (t, range) => `Hiển thị ${range[0]}–${range[1]} / ${t} đơn chờ xuất` }}
         />
       </div>
 
@@ -234,7 +199,7 @@ export default function StaffOutboundPage() {
           <span className="chip">Tổng: {String(deliveryRows.length).padStart(2, '0')} đơn xuất</span>
         </div>
         <Table
-          style={{ marginTop: 12 }} rowKey="id" size="small" pagination={false} dataSource={deliveryRows} scroll={{ x: 900 }}
+          style={{ marginTop: 12 }} rowKey="id" size="small" pagination={{ pageSize: 10, showSizeChanger: false }} dataSource={deliveryRows} scroll={{ x: 900 }}
           columns={[
             { title: 'MÃ ĐƠN XUẤT', dataIndex: 'id', render: (v) => <span className="mono-link">{v}</span> },
             { title: 'KHÁCH HÀNG / NGƯỜI NHẬN', render: (_, r) => <span>{r.customer} / {r.receiver}</span> },
@@ -256,6 +221,7 @@ export default function StaffOutboundPage() {
               },
             },
             { title: 'MẶT HÀNG', dataIndex: 'itemsLabel', align: 'right' },
+            { title: 'THÔNG BÁO EMAIL', render: (_, r) => <OutboundActions order={r} onDone={load} /> },
           ]}
         />
       </div>
@@ -264,56 +230,7 @@ export default function StaffOutboundPage() {
         order={detailOrder}
         onClose={() => setDetailOrder(null)}
         onStart={async () => { await advance(detailOrder); setDetailOrder(null) }}
-        onShortage={() => { setShortageOrder(detailOrder); setDetailOrder(null) }}
-        onSaveActualQuantity={saveActualQuantity}
       />
-
-      <Modal
-        open={!!shortageOrder}
-        width={520}
-        title={<span style={{ color: '#ba1a1a' }}><WarningOutlined /> Ghi nhận thiếu hàng / Tạm dừng đơn</span>}
-        okText="Gửi báo cáo" cancelText="Hủy bỏ" okButtonProps={{ danger: true }}
-        onOk={submitShortage}
-        onCancel={closeShortage}
-      >
-        <div style={{ background: '#eff4ff', padding: 8, borderRadius: 8, marginBottom: 12 }}>
-          <b>Đơn hàng bị ảnh hưởng:</b> <span className="mono-link">{shortageOrder?.id}</span>
-          <div className="text-muted">
-            Khách hàng: {shortageOrder?.customer}{shortageOrder?.slaLeft && ` • SLA còn lại: ${shortageOrder.slaLeft}`}
-          </div>
-        </div>
-
-        <div style={{ fontWeight: 600, marginBottom: 4 }}>SKU thiếu hàng thực tế tại kệ:</div>
-        <Select
-          style={{ width: '100%', marginBottom: 12 }} placeholder="Chọn SKU"
-          value={shortageForm.sku} onChange={(sku) => setShortageForm((f) => ({ ...f, sku }))}
-          options={(shortageOrder?.items ?? []).map((i) => ({ value: i.sku, label: `${i.sku} (${i.name})` }))}
-        />
-
-        <div style={{ fontWeight: 600, marginBottom: 4 }}>Lý do thiếu hàng tại vị trí kệ:</div>
-        <Select
-          style={{ width: '100%', marginBottom: 12 }} placeholder="Chọn lý do"
-          value={shortageForm.reason} onChange={(reason) => setShortageForm((f) => ({ ...f, reason }))}
-          options={SHORTAGE_REASONS}
-        />
-
-        <div style={{ fontWeight: 600, marginBottom: 4 }}>Số lượng thực soạn:</div>
-        <InputNumber min={0} max={shortageOrder?.items?.find((item) => item.sku === shortageForm.sku)?.qty} precision={0}
-          style={{ width: '100%', marginBottom: 12 }} value={shortageForm.quantityActual}
-          onChange={(quantityActual) => setShortageForm((f) => ({ ...f, quantityActual }))} />
-
-        <div style={{ fontWeight: 600, marginBottom: 4 }}>Ghi chú bổ sung cho bộ phận Điều phối & Kiểm kê:</div>
-        <Input.TextArea
-          rows={3} value={shortageForm.note}
-          onChange={(e) => setShortageForm((f) => ({ ...f, note: e.target.value }))}
-          placeholder="Nhập chi tiết vị trí kệ, tình trạng sản phẩm..."
-        />
-
-        <Alert
-          style={{ marginTop: 12 }} type="warning" showIcon
-          message="Số lượng thực soạn và ghi chú sẽ được lưu vào đơn xuất. Nhân viên kho không sửa trực tiếp tồn kho."
-        />
-      </Modal>
 
       <Modal open={!!trackingOrder} title={`Cập nhật vận đơn & bàn giao ${trackingOrder?.id ?? ''}`}
         okText="Lưu và bàn giao" cancelText="Hủy" onCancel={() => setTrackingOrder(null)} onOk={submitTracking}>

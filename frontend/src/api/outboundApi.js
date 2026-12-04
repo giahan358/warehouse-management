@@ -30,7 +30,12 @@ const normalizeOrder = (order) => ({
 const normalizeDetail = async (order) => {
   const items = await Promise.all((order.items ?? []).map(async (item) => {
     let inventory = null
-    try { inventory = unwrapApi(await axiosClient.get(`/inventory/${item.productId}`)) } catch { /* optional inventory details */ }
+    try {
+      const page = unwrapPage(await axiosClient.get('/inventory', { params: {
+        customerId: order.customerId, keyword: item.sku, page: 0, size: 100,
+      } }))
+      inventory = page.items.find(row => Number(row.productId) === Number(item.productId)) ?? null
+    } catch { /* optional inventory details */ }
     return {
       ...item,
       sku: item.sku,
@@ -39,7 +44,7 @@ const normalizeDetail = async (order) => {
       actual: item.quantityActual == null ? null : toNumber(item.quantityActual),
       unit: item.unit ?? '—',
       bin: inventory?.locationCode ?? '—',
-      avail: toNumber(inventory?.available),
+      avail: toNumber(inventory?.available) + (order.status === 'PENDING' && inventory ? toNumber(item.quantityRequested) : 0),
     }
   }))
   return { ...normalizeOrder(order), contract: '', dock: '—', items }

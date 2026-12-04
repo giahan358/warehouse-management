@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CreditCardOutlined, EyeOutlined, SearchOutlined } from '@ant-design/icons';
+import { CreditCardOutlined, EyeOutlined } from '@ant-design/icons';
 import {
   Button,
   Card,
@@ -170,7 +170,6 @@ export default function InvoicesPage() {
             onSearch={(value) => { setKeyword(value.trim()); setPage(0); }}
             placeholder="Tìm mã hóa đơn..."
             style={{ maxWidth: 350 }}
-            prefix={<SearchOutlined />}
           />
         </div>
         <Tabs activeKey={status} items={tabItems} onChange={(key) => { setStatus(key); setPage(0); }} />
@@ -208,9 +207,9 @@ export default function InvoicesPage() {
               <Descriptions.Item label="Tổng thanh toán">{formatCurrency(selectedInvoice.totalAmount)}</Descriptions.Item>
             </Descriptions>
             <div className="detail-toolbar"><Typography.Title level={5}>Chi tiết phí dịch vụ</Typography.Title></div>
-            <Table rowKey={(item, index) => item.id ?? index} columns={itemColumns} dataSource={selectedInvoice.items || []} pagination={false} size="small" />
+            <Table rowKey={(item, index) => item.id ?? index} columns={itemColumns} dataSource={selectedInvoice.items || []} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
             <div className="detail-toolbar"><Typography.Title level={5}>Giao dịch thanh toán</Typography.Title></div>
-            <Table rowKey={(payment, index) => payment.id ?? index} columns={paymentColumns} dataSource={selectedInvoice.payments || []} pagination={false} size="small" />
+            <Table rowKey={(payment, index) => payment.id ?? index} columns={paymentColumns} dataSource={selectedInvoice.payments || []} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
             {['UNPAID', 'OVERDUE'].includes(selectedInvoice.status) && <div className="modal-footer-action"><Button type="primary" icon={<CreditCardOutlined />} loading={busy} onClick={() => payInvoice(selectedInvoice)}>Thanh toán qua VNPay</Button></div>}
           </>
         )}

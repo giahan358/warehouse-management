@@ -31,7 +31,7 @@ public class DashboardRepository {
             LocalDateTime monthStart, LocalDateTime nextMonthStart) {
         String sql = """
                 SELECT
-                  (SELECT COALESCE(SUM(capacity_m3),0) FROM customers) AS capacityM3,
+                  (SELECT COALESCE(SUM(capacity_m3),0) FROM warehouse_zones WHERE status='ACTIVE') AS capacityM3,
                   (SELECT COALESCE(SUM(i.quantity * p.volume_m3),0) FROM inventory i JOIN products p ON p.id=i.product_id) AS usedM3,
                   (SELECT COUNT(*) FROM customers c JOIN users u ON u.id=c.user_id WHERE u.status='ACTIVE') AS activeCustomers,
                   (SELECT COUNT(*) FROM customers c JOIN users u ON u.id=c.user_id WHERE u.status='LOCKED') AS lockedCustomers,

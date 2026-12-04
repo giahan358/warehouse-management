@@ -40,10 +40,12 @@ public class CustomerServiceImpl implements CustomerService {
 
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
+    private final ServicePlanService plans;
 
-    public CustomerServiceImpl(CustomerRepository customerRepository, UserRepository userRepository) {
+    public CustomerServiceImpl(CustomerRepository customerRepository, UserRepository userRepository, ServicePlanService plans) {
         this.customerRepository = customerRepository;
         this.userRepository = userRepository;
+        this.plans = plans;
     }
 
     @Override
@@ -91,7 +93,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setServicePackage(request.servicePackage() == null
                 ? ServicePackage.STANDARD
                 : request.servicePackage());
-        customer.setCapacityM3(request.capacityM3() == null ? BigDecimal.ZERO : request.capacityM3());
+        customer.setCapacityM3(customer.getServicePackage().defaultCapacityM3());
         customer.setCreatedAt(LocalDateTime.now(BUSINESS_ZONE));
         Customer saved;
         try {
@@ -105,6 +107,7 @@ public class CustomerServiceImpl implements CustomerService {
             }
             throw exception;
         }
+        plans.startContract(saved);
         return findDetails(saved.getId());
     }
 
@@ -118,6 +121,14 @@ public class CustomerServiceImpl implements CustomerService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CustomerResponse update(Long id, UpdateCustomerRequest request) {
         Customer customer = customerRepository.findLockedById(id).orElseThrow(() -> customerNotFound(id));
+        if (!customer.getServicePackage().equals(request.servicePackage())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "PACKAGE_CHANGE_REQUIRES_REVIEW",
+                    "Thay đổi gói cần được duyệt riêng hoặc áp dụng khi gia hạn hợp đồng");
+        }
+        if (request.capacityM3().compareTo(customer.getServicePackage().defaultCapacityM3()) != 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "PACKAGE_CAPACITY_FIXED",
+                    "Dung tích được xác định theo gói dịch vụ và không nhập tùy ý");
+        }
         BigDecimal usedVolume = customerRepository.sumStoredVolume(id);
         BigDecimal reservedVolume = customerRepository.sumReservedInboundVolume(id);
         if (usedVolume.add(reservedVolume).compareTo(request.capacityM3()) > 0) {
@@ -137,9 +148,9 @@ public class CustomerServiceImpl implements CustomerService {
                 request.bankAccountNumber(),
                 request.bankAccountHolder());
         customer.setTaxCode(blankToNull(request.taxCode()));
-        customer.setServicePackage(request.servicePackage());
-        customer.setCapacityM3(request.capacityM3());
+        customer.setCapacityM3(customer.getServicePackage().defaultCapacityM3());
         customerRepository.save(customer);
+        plans.updateContract(customer);
         return findDetails(id);
     }
 
@@ -179,12 +190,13 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setBankName(blankToNull(request.bankName()));
         customer.setBankAccountNumber(blankToNull(request.bankAccountNumber()));
         customer.setBankAccountHolder(blankToNull(request.bankAccountHolder()));
-        // New self-service customer profiles start on the smallest service package.
-        customer.setServicePackage(ServicePackage.STANDARD);
-        customer.setCapacityM3(BigDecimal.valueOf(100));
+        // Capacity is assigned by the server from the selected package.
+        customer.setServicePackage(request.servicePackage() == null ? ServicePackage.STANDARD : request.servicePackage());
+        customer.setCapacityM3(customer.getServicePackage().defaultCapacityM3());
         customer.setCreatedAt(LocalDateTime.now(BUSINESS_ZONE));
         try {
             Customer saved = customerRepository.saveAndFlush(customer);
+            plans.startContract(saved);
             return findDetails(saved.getId());
         } catch (DataIntegrityViolationException exception) {
             if (DatabaseConstraintUtils.isUniqueConstraintViolation(exception, "user_id")) {

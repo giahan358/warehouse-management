@@ -17,7 +17,6 @@ export default function InboundListPage() {
   const navigate = useNavigate()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
-  const [selected, setSelected] = useState([])
   const [range, setRange] = useState('all')
   const [keyword, setKeyword] = useState('')
   const [customer, setCustomer] = useState('all')
@@ -114,7 +113,7 @@ export default function InboundListPage() {
           </Space>
         )
         if (r.status === 'SCHEDULED') return <a onClick={() => setStatus(r.id, 'RECEIVING')}>Bắt đầu nhận</a>
-        return r.status === 'CONFIRMED'
+        return r.status === 'CONFIRMED' || r.status === 'CANCELLED'
           ? <a onClick={() => setDetailReceiptId(r.receiptId ?? r.id)}>Chi tiết</a>
           : <a className="text-muted">Chi tiết</a>
       },
@@ -126,7 +125,7 @@ export default function InboundListPage() {
       <PageHeader
         eyebrow="PORTAL QUẢN TRỊ / VẬN HÀNH KHO / QUẢN LÝ PHIẾU NHẬP KHO (INBOUND)"
         title="Quản lý Nhập kho & Giám sát Tiếp nhận"
-        tag="Kho Tân Bình"
+        tag="Kho SGU"
         extra={<Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Tạo phiếu hẹn ASN hỗ trợ đối tác</Button>}
       />
 
@@ -145,15 +144,13 @@ export default function InboundListPage() {
               <Button key={k} size="small" type={range === k ? 'primary' : 'text'} onClick={() => setRange(k)}>{l}</Button>
             ))}
           </Space>
-          <span className="text-muted">Đã chọn {selected.length}/{rows.length} phiếu hiển thị <a onClick={() => setSelected([])}>Hủy chọn</a></span>
         </div>
       </div>
 
         <Table rowKey="id" loading={loading} columns={columns} dataSource={filteredRows}
-        rowSelection={{ selectedRowKeys: selected, onChange: setSelected }}
         rowClassName={(r) => (r.status === 'CANCELLED' ? 'row-danger' : '')}
         scroll={{ x: 1000 }}
-        pagination={{ total: filteredRows.length, pageSize: 10, showSizeChanger: true, showTotal: (t) => `Tổng cộng ${t} phiếu nhập` }} />
+        pagination={{ total: filteredRows.length, pageSize: 10, showSizeChanger: false, showTotal: (t) => `Tổng cộng ${t} phiếu nhập` }} />
       <AsnCreateModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}

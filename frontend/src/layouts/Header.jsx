@@ -83,7 +83,7 @@ export default function Header() {
       <InternalAccountModal mode={accountMode} onClose={() => setAccountMode(null)} />
       <div style={{ flex: 1 }} />
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#e9eaed', borderRadius: 6, padding: '0 12px', height: 36, fontSize: 13 }}>
-        Kho Tân Bình <BankOutlined style={{ color: '#7b8492' }} />
+        Kho SGU <BankOutlined style={{ color: '#7b8492' }} />
       </span>
       <Dropdown menu={emailMenu} trigger={['click']} onOpenChange={(open) => { if (open) refreshNotifications() }}>
         <span style={{ cursor: 'pointer' }} title={notificationError ? 'Không tải được số thông báo chưa đọc' : `Thông báo chưa đọc: ${unreadCount}`}>

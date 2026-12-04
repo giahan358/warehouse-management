@@ -12,6 +12,7 @@ afterEach(() => {
 describe('Customer outbound requests', () => {
   it('submits self-pickup without delivery address or payment details', async () => {
     const user = userEvent.setup();
+    vi.spyOn(customerApi.profile, 'get').mockResolvedValue(null);
     vi.spyOn(customerApi.outbound, 'getList').mockResolvedValue({ items: [], meta: { totalElements: 0 } });
     vi.spyOn(customerApi.outbound, 'getStatusCounts').mockResolvedValue({});
     vi.spyOn(customerApi.outbound, 'getMyCodOrders').mockResolvedValue({ items: [], meta: { totalElements: 0 } });
@@ -54,4 +55,45 @@ describe('Customer outbound requests', () => {
     }));
     expect(await screen.findByText('Đã gửi yêu cầu xuất kho.')).toBeInTheDocument();
   }, 10000); // This full Ant Design form flow needs extra headroom on CI runners.
+
+  it('prefills recipient details from the current profile and permits edits for another recipient', async () => {
+    mockEmptyOutboundPage();
+    vi.spyOn(customerApi.profile, 'get').mockResolvedValue({
+      legalRepresentative: 'Nguyễn Văn An', businessName: 'Cửa hàng An Phát',
+      phone: '0901111222', address: '10 Nguyễn Trãi, TP.HCM',
+    });
+    const user = userEvent.setup();
+    render(<CustomerOutboundPage />);
+    await user.click(screen.getByRole('button', { name: /Tạo đơn xuất kho/i }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(dialog.getByLabelText('Tên người nhận')).toHaveValue('Nguyễn Văn An'));
+    expect(dialog.getByLabelText('Số điện thoại')).toHaveValue('0901111222');
+    expect(dialog.getByLabelText('Địa chỉ giao hàng')).toHaveValue('10 Nguyễn Trãi, TP.HCM');
+    await user.clear(dialog.getByLabelText('Tên người nhận'));
+    await user.click(dialog.getByLabelText('Tên người nhận'));
+    await user.paste('Người nhận khác');
+    expect(dialog.getByLabelText('Tên người nhận')).toHaveValue('Người nhận khác');
+  }, 20000);
+
+  it('does not overwrite a typed recipient when the profile arrives late', async () => {
+    mockEmptyOutboundPage();
+    let resolveProfile;
+    vi.spyOn(customerApi.profile, 'get').mockImplementation(() => new Promise(resolve => { resolveProfile = resolve; }));
+    const user = userEvent.setup();
+    render(<CustomerOutboundPage />);
+    await user.click(screen.getByRole('button', { name: /Tạo đơn xuất kho/i }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByLabelText('Tên người nhận'));
+    await user.paste('Người nhận riêng');
+    resolveProfile({ legalRepresentative: 'Tên trong hồ sơ', phone: '0901111222', address: 'Địa chỉ hồ sơ' });
+    await waitFor(() => expect(dialog.getByLabelText('Số điện thoại')).toHaveValue('0901111222'));
+    expect(dialog.getByLabelText('Tên người nhận')).toHaveValue('Người nhận riêng');
+  }, 20000);
 });
+
+function mockEmptyOutboundPage() {
+  vi.spyOn(customerApi.outbound, 'getList').mockResolvedValue({ items: [], meta: { totalElements: 0 } });
+  vi.spyOn(customerApi.outbound, 'getStatusCounts').mockResolvedValue({});
+  vi.spyOn(customerApi.outbound, 'getMyCodOrders').mockResolvedValue({ items: [], meta: { totalElements: 0 } });
+  vi.spyOn(customerApi.inventory, 'getList').mockResolvedValue({ items: [], meta: { totalElements: 0 } });
+}

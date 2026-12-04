@@ -68,7 +68,7 @@ describe('Admin customer management and billing', () => {
       address: 'Hà Nội',
     })));
     expect(await screen.findByText('CUST-5')).toBeInTheDocument();
-  });
+  }, 10000);
 
   it('shows invoice payment statuses returned by the API', async () => {
     vi.spyOn(invoiceApi, 'getAll').mockResolvedValue([

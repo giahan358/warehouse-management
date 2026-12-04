@@ -43,7 +43,7 @@ export default function StaffCountingListPage() {
         subtitle="Chọn phiếu ở trạng thái RECEIVING để đếm số lượng thực tế và xác nhận nhập kho."
       />
       <div className="card-flat">
-        <Table rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={false} scroll={{ x: 900 }}
+        <Table rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 900 }}
           locale={{ emptyText: 'Không có phiếu nào đang kiểm đếm' }} />
       </div>
     </div>

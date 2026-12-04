@@ -1,9 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   DeleteOutlined,
   EyeOutlined,
   PlusOutlined,
-  SearchOutlined,
 } from '@ant-design/icons';
 import {
   Button,
@@ -50,7 +49,28 @@ export default function OutboundPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [prefillLoading, setPrefillLoading] = useState(false);
   const [form] = Form.useForm();
+
+  useEffect(() => {
+    if (!createOpen) return;
+    let active = true;
+    setPrefillLoading(true);
+    customerApi.profile.get().then((profile) => {
+      if (!active || !profile) return;
+      const defaults = {
+        recipientName: profile.legalRepresentative?.trim() || profile.businessName || '',
+        recipientPhone: profile.phone || '',
+        deliveryAddress: profile.address || '',
+      };
+      const untouched = Object.fromEntries(Object.entries(defaults).filter(([field]) =>
+        !form.isFieldTouched(field) && !form.getFieldValue(field)));
+      form.setFieldsValue(untouched);
+    }).catch(() => {
+      if (active) message.warning('Không lấy được thông tin hồ sơ. Bạn có thể nhập thông tin người nhận trực tiếp.');
+    }).finally(() => { if (active) setPrefillLoading(false); });
+    return () => { active = false; };
+  }, [createOpen, form]);
 
   const loadOrders = useCallback(
     () => customerApi.outbound.getList({ page, size: pageSize, status: status || undefined, keyword: keyword || undefined }),
@@ -154,7 +174,7 @@ export default function OutboundPage() {
     {
       title: 'Người nhận & Địa chỉ',
       key: 'recipient',
-      render: (_, record) => <div><strong>{record.recipientName}</strong><Typography.Text type="secondary" className="table-subtext">{record.recipientPhone} · {record.carrier === 'SELF_PICKUP' ? 'Nhận tại kho Tân Bình' : record.deliveryAddress || '—'}</Typography.Text></div>,
+      render: (_, record) => <div><strong>{record.recipientName}</strong><Typography.Text type="secondary" className="table-subtext">{record.recipientPhone} · {record.carrier === 'SELF_PICKUP' ? 'Nhận tại kho SGU' : record.deliveryAddress || '—'}</Typography.Text></div>,
     },
     { title: 'Vận chuyển', dataIndex: 'carrier', key: 'carrier', render: (value, record) => <div>{enumLabel(value, 'Chưa chọn')}{record.trackingCode && <span className="customer-tracking-code table-subtext">{record.trackingCode}</span>}</div> },
     { title: 'Số mặt hàng', dataIndex: 'itemCount', key: 'itemCount', render: (value) => formatNumber(value) },
@@ -166,7 +186,7 @@ export default function OutboundPage() {
       render: (_, record) => (
         <Space>
           <Button type="link" icon={<EyeOutlined />} onClick={() => openDetails(record)}>Chi tiết</Button>
-          {record.status === 'PENDING' && <Popconfirm title="Hủy yêu cầu xuất kho?" description="Tồn kho tạm giữ sẽ được giải phóng sau khi hủy thành công." onConfirm={() => cancelOrder(record)}><Button type="link" danger>Hủy</Button></Popconfirm>}
+          {record.status === 'PENDING' && <Popconfirm title="Hủy yêu cầu xuất kho?" description="Số lượng đã dành cho đơn sẽ được giải phóng sau khi hủy thành công." onConfirm={() => cancelOrder(record)}><Button type="link" danger>Hủy</Button></Popconfirm>}
         </Space>
       ),
     },
@@ -203,7 +223,7 @@ export default function OutboundPage() {
     <>
       <CustomerPageHeader
         title="Yêu cầu xuất kho & Giao hàng"
-        subtitle="Tạo yêu cầu xuất các sản phẩm đang lưu kho và theo dõi tiến độ giao hàng."
+
         breadcrumb={['Trang chủ', 'Quản lý xuất kho', 'Yêu cầu xuất kho']}
         action={<><PlusOutlined /> Tạo đơn xuất kho</>}
         onAction={() => { form.resetFields(); setCreateOpen(true); }}
@@ -217,7 +237,6 @@ export default function OutboundPage() {
             onSearch={(value) => { setKeyword(value.trim()); setPage(0); }}
             placeholder="Tìm mã đơn, SĐT, người nhận..."
             style={{ maxWidth: 350 }}
-            prefix={<SearchOutlined />}
           />
           <Select
             value={status || undefined}
@@ -279,7 +298,7 @@ export default function OutboundPage() {
           onValuesChange={(changedValues, allValues) => {
             if (!Object.prototype.hasOwnProperty.call(changedValues, 'carrier')) return;
             if (allValues.carrier === 'SELF_PICKUP') {
-              form.setFieldsValue({ deliveryAddress: undefined, paymentMethod: undefined, codAmount: undefined });
+              form.setFieldsValue({ paymentMethod: undefined, codAmount: undefined });
             } else if (!allValues.paymentMethod) {
               form.setFieldsValue({ paymentMethod: 'VNPAY' });
             }
@@ -287,6 +306,9 @@ export default function OutboundPage() {
           onFinish={submitCreate}
         >
           <Typography.Title level={5}>Thông tin người nhận</Typography.Title>
+          <Typography.Paragraph type="secondary">
+            {prefillLoading ? 'Đang lấy thông tin từ hồ sơ doanh nghiệp…' : 'Thông tin được điền sẵn từ hồ sơ doanh nghiệp. Bạn có thể sửa người nhận, số điện thoại và địa chỉ cho đơn này.'}
+          </Typography.Paragraph>
           <Row gutter={12}>
             <Col xs={24} md={8}><Form.Item name="recipientName" label="Tên người nhận" rules={[{ required: true }]}><Input maxLength={150} /></Form.Item></Col>
             <Col xs={24} md={8}><Form.Item name="recipientPhone" label="Số điện thoại" rules={[{ required: true }]}><Input maxLength={20} /></Form.Item></Col>
@@ -315,7 +337,7 @@ export default function OutboundPage() {
                   {fields.map(({ key, name, ...restField }) => (
                     <Row gutter={8} key={key} align="middle">
                       <Col flex="auto"><Form.Item {...restField} name={[name, 'productId']} rules={[{ required: true, message: 'Chọn sản phẩm.' }]}><Select showSearch optionFilterProp="label" placeholder="Chọn hàng tồn kho" options={(inventory.data?.items || []).map((item) => ({ value: item.productId, label: `${item.sku} · ${item.productName} (khả dụng ${formatNumber(item.available)})` }))} /></Form.Item></Col>
-                      <Col flex="180px"><Form.Item {...restField} name={[name, 'quantityRequested']} rules={[{ required: true }]}><InputNumber min={0.001} precision={3} className="full-width" placeholder="Số lượng xuất" /></Form.Item></Col>
+                      <Col flex="180px"><Form.Item {...restField} name={[name, 'quantityRequested']} rules={[{ required: true, message: 'Nhập số lượng xuất.' }]}><InputNumber min={0.001} precision={3} className="full-width" placeholder="Số lượng xuất" /></Form.Item></Col>
                       <Col><Button danger type="text" icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(name)} /></Col>
                     </Row>
                   ))}
@@ -337,10 +359,10 @@ export default function OutboundPage() {
               <Descriptions.Item label="Người nhận">{selectedOrder.recipientName}</Descriptions.Item>
               <Descriptions.Item label="Điện thoại">{selectedOrder.recipientPhone}</Descriptions.Item>
               <Descriptions.Item label="Vận đơn">{selectedOrder.trackingCode ? <span className="customer-tracking-code">{selectedOrder.trackingCode}</span> : '—'}</Descriptions.Item>
-              <Descriptions.Item label="Địa chỉ" span={3}>{selectedOrder.carrier === 'SELF_PICKUP' ? 'Nhận tại kho Tân Bình' : selectedOrder.deliveryAddress || '—'}</Descriptions.Item>
+              <Descriptions.Item label="Địa chỉ" span={3}>{selectedOrder.carrier === 'SELF_PICKUP' ? 'Nhận tại kho SGU' : selectedOrder.deliveryAddress || '—'}</Descriptions.Item>
             </Descriptions>
             <div className="detail-toolbar"><Typography.Title level={5}>Sản phẩm xuất kho</Typography.Title></div>
-            <Table rowKey={(item) => item.itemId ?? item.productId} columns={orderItemColumns} dataSource={selectedOrder.items || []} pagination={false} size="small" />
+            <Table rowKey={(item) => item.itemId ?? item.productId} columns={orderItemColumns} dataSource={selectedOrder.items || []} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
           </>
         )}
       </Modal>

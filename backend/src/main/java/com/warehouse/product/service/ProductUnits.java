@@ -7,7 +7,7 @@ import org.springframework.http.HttpStatus;
 
 /** Physical stock units, separate from invoice service units such as m3/trip/period. */
 public final class ProductUnits {
-    public static final List<String> VALUES = List.of("cái", "chiếc", "chai", "hộp", "thùng", "gói", "kiện", "bộ", "pallet");
+    public static final List<String> VALUES = List.of("cái", "chiếc", "chai", "hộp", "thùng", "gói", "kiện");
     private ProductUnits() {}
 
     public static void validate(String unit) {

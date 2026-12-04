@@ -1,4 +1,5 @@
 import axiosClient from './internalClient'
+import { parseCountingNote } from '../utils/inboundCountingNote'
 
 
 import { unwrapApi, unwrapPage, toNumber } from './apiResponse'
@@ -26,7 +27,7 @@ export const normalizeReceipt = (receipt) => {
     qty: expected,
     qtyLabel: `${fmtQty(expected)} kiện`,
     declared: expected,
-    actual: receipt.actualTotal == null ? null : toNumber(receipt.actualTotal),
+    actual: receipt.actualTotal == null ? null : toNumber(receipt.actualTotal) + toNumber(receipt.damagedTotal),
     unloaded: receipt.actualTotal == null ? 0 : toNumber(receipt.actualTotal),
     skuCount: receipt.itemCount ?? '—',
     plan: receipt.servicePackage ?? '',
@@ -47,11 +48,11 @@ export const normalizeReceiptDetail = (receipt) => ({
     name: item.productName ?? item.sku,
     unit: item.unit ?? '—',
     expected: toNumber(item.expectedQuantity),
-    actual: item.actualQuantity == null ? null : toNumber(item.actualQuantity),
+    // The API stores accepted and damaged goods separately; the counting table shows their total.
+    actual: item.actualQuantity == null ? null : toNumber(item.actualQuantity) + toNumber(item.damagedQuantity),
     damaged: toNumber(item.damagedQuantity),
     bin: item.locationCode ?? '—',
-    note: item.note ?? '',
-    appearance: 'OK',
+    ...parseCountingNote(item.note),
     thumb: '#e5eeff',
     packLabel: '',
   })),

@@ -25,6 +25,7 @@ function mockCustomerApi(role = 'CUSTOMER') {
   vi.spyOn(axiosClient, 'get').mockImplementation(async (path) => {
     if (path === '/auth/me') return response({ role, fullName: 'Tài khoản', email: 'customer@example.com', customerCode: 'CUST-TEST' });
     if (path === '/customers/me') return response(profile);
+    if (path === '/service-plans/me') return response({ plan: { code: 'STANDARD', capacityM3: 100, contractMonths: 12 }, startDate: null, endDate: null });
     if (path === '/dashboard/customer') return response({
       usedM3: 0,
       capacityM3: 0,

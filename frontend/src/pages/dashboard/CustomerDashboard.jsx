@@ -51,7 +51,6 @@ const inventoryColumns = [
   { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName' },
   { title: 'Mã SKU', dataIndex: 'sku', key: 'sku', render: (value) => <span className="customer-code-link">{value}</span> },
   { title: 'Tồn thực tế', dataIndex: 'onHand', key: 'onHand', render: (value) => formatNumber(value) },
-  { title: 'Tạm giữ', dataIndex: 'allocated', key: 'allocated', render: (value) => formatNumber(value) },
   { title: 'Khả dụng', dataIndex: 'available', key: 'available', render: (value) => formatNumber(value) },
   { title: 'Tình trạng', dataIndex: 'stockStatus', key: 'stockStatus', render: (value) => <CustomerStatusTag status={value} /> },
 ];
@@ -91,7 +90,7 @@ export default function DashboardPage() {
     <>
       <CustomerPageHeader
         title="Tổng quan & Tồn kho của tôi"
-        subtitle="Theo dõi sức khỏe hàng hóa, dung lượng lưu kho và trạng thái các yêu cầu vận hành."
+        
         breadcrumb={['Trang chủ', 'Tổng quan & Tồn kho']}
       />
       <ApiPanel loading={summary.loading} error={summary.error} onRetry={summary.reload}>
@@ -109,7 +108,6 @@ export default function DashboardPage() {
                 </div>
                 <Space className="dashboard-facts" orientation="vertical">
                   <span>Tồn khả dụng: <strong>{formatNumber(summary.data.totalAvailable)}</strong></span>
-                  <span>Hàng đang tạm giữ: <strong>{formatNumber(summary.data.totalAllocated)}</strong></span>
                   <span>SKU đang lưu trữ: <strong>{formatNumber(summary.data.skuCount)}</strong></span>
                 </Space>
               </Card>
@@ -125,7 +123,7 @@ export default function DashboardPage() {
                 className="dashboard-card"
               >
                 {operations.data.items.length
-                  ? <Table rowKey={(record) => `${record.type}-${record.refId || record.code}`} columns={operationColumns} dataSource={operations.data.items} pagination={false} size="small" />
+                  ? <Table rowKey={(record) => `${record.type}-${record.refId || record.code}`} columns={operationColumns} dataSource={operations.data.items} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
                   : <Empty description="Chưa có hoạt động kho." />}
               </Card>
             )}
@@ -140,7 +138,7 @@ export default function DashboardPage() {
                 className="dashboard-card"
               >
                 {inventory.data.items.length
-                  ? <Table rowKey="inventoryId" columns={inventoryColumns} dataSource={inventory.data.items} pagination={false} size="small" scroll={{ x: 760 }} />
+                  ? <Table rowKey="inventoryId" columns={inventoryColumns} dataSource={inventory.data.items} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" scroll={{ x: 760 }} />
                   : <Empty description="Chưa có tồn kho được ghi nhận." />}
               </Card>
             )}

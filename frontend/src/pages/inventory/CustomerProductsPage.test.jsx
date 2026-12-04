@@ -12,6 +12,19 @@ vi.mock('../../api/customerPortalApi', () => ({
 vi.mock('../../api/metaApi', () => ({ default: { getOptions: vi.fn() } }))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
+it('locks all three dimensions for products with stock or active operations while leaving the name editable', async () => {
+  customerApi.products.getList.mockResolvedValue({ items: [{ id: 1, sku: 'SKU-1', name: 'Hàng đang lưu', unit: 'chai',
+    lengthCm: 10, widthCm: 10, heightCm: 10, status: 'ACTIVE', dimensionsLocked: true }], meta: { totalElements: 1 } })
+  metaApi.getOptions.mockResolvedValue({ units: ['chai'] })
+  const user = userEvent.setup()
+  render(<CustomerProductsPage />)
+  await user.click(await screen.findByRole('button', { name: 'Sửa sản phẩm' }))
+  for (const label of ['Chiều dài (cm)', 'Chiều rộng (cm)', 'Chiều cao (cm)']) {
+    expect(screen.getByLabelText(label)).toBeDisabled()
+  }
+  expect(screen.getByLabelText('Tên sản phẩm')).toBeEnabled()
+}, 20000)
+
 it('selects stock units from metadata and lets the backend generate SKU on creation', async () => {
   vi.mocked(customerApi.products.getList).mockResolvedValue({ items: [], meta: { totalElements: 0 } })
   vi.mocked(customerApi.products.create).mockResolvedValue({ sku: 'SKU-1-GENERATED' })

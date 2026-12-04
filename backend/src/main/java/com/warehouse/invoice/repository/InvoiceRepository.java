@@ -16,6 +16,13 @@ import org.springframework.data.repository.query.Param;
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     boolean existsByCustomerIdAndStatus(Long customerId, InvoiceStatus status);
 
+    @Query("select count(i) from Invoice i where i.customerId = :customerId "
+            + "and i.status <> com.warehouse.common.enums.InvoiceStatus.CANCELLED "
+            + "and i.periodStart is not null and i.periodEnd is not null "
+            + "and i.periodStart <= :periodEnd and i.periodEnd >= :periodStart")
+    long countOverlappingActivePeriods(@Param("customerId") Long customerId,
+            @Param("periodStart") LocalDate periodStart, @Param("periodEnd") LocalDate periodEnd);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from Invoice i where i.id = :id")
     Optional<Invoice> findLockedById(@Param("id") Long id);

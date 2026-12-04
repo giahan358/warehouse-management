@@ -103,7 +103,7 @@ export const skuCategoryOptions = [
   { value: 'FASHION', label: 'Thời trang & May mặc (Apparel & Fashion)' },
 ]
 
-export const uomOptions = ['Chai (Bottle)', 'Hộp (Box)', 'Thùng (Carton)', 'Bộ (Set)', 'Gói (Pack)']
+export const uomOptions = ['Chai (Bottle)', 'Hộp (Box)', 'Thùng (Carton)', 'Gói (Pack)']
   .map((l) => ({ value: l.split(' (')[0], label: l }))
 
 export const storageZoneOptions = [
@@ -119,7 +119,7 @@ export const relocationZoneOptions = [
 ]
 
 export const auditZoneOptions = [
-  { value: 'ALL', label: 'Toàn bộ Kho Tân Bình Central' },
+  { value: 'ALL', label: 'Toàn bộ Kho SGU Central' },
   { value: 'A', label: 'Zone A - Hàng Khô & Tiêu Dùng' },
   { value: 'B', label: 'Zone B - Linh Kiện & ESD Safe' },
   { value: 'C', label: 'Zone C - Kho Mát & Dược Phẩm (2°C - 8°C)' },
@@ -175,7 +175,7 @@ export const shiftOptions = [
 export const permissionScopesMock = {
   CUSTOMER: [
     { key: 'inbound', label: 'Xem và tạo phiếu Nhập kho (Inbound Gate)', checked: true },
-    { key: 'inventory', label: 'Xem thông tin tồn kho và tình trạng Pallet (Chỉ hàng của doanh nghiệp mình)', checked: true },
+    { key: 'inventory', label: 'Xem thông tin tồn kho (Chỉ hàng của doanh nghiệp mình)', checked: true },
     { key: 'payment', label: 'Thanh toán hóa đơn phí lưu kho qua cổng VNPay', checked: true },
     { key: 'internal', label: 'Truy cập hệ thống quản trị nội bộ hoặc điều chuyển hàng (Chỉ dành cho Staff/Admin)', checked: false, disabled: true },
   ],

@@ -54,6 +54,11 @@ export default function OutboundListPage() {
     `${row.id} ${row.waybill} ${row.customer} ${row.receiver} ${row.address}`.toLowerCase().includes(keyword.trim().toLowerCase()))
 
   const confirmCod = async () => {
+    if (!confirmRow || confirmRow.cod <= 0 || confirmRow.paymentMethod !== 'COD'
+        || !['PENDING_RECONCILE', 'COLLECTED'].includes(confirmRow.codStatus)) {
+      message.warning('Đơn này không có tiền COD cần xác nhận.');
+      return;
+    }
     try {
       const orderId = confirmRow.orderId ?? confirmRow.id
       if (confirmRow.codStatus !== 'COLLECTED') await paymentApi.updateCodStatus(orderId, 'COLLECTED')
@@ -102,7 +107,9 @@ export default function OutboundListPage() {
       title: 'ĐỐI SOÁT COD', align: 'center',
       render: (_, r) => {
         if (r.status !== 'DELIVERED') return <span className="text-muted">—</span>
+        if (r.cod <= 0 || r.paymentMethod !== 'COD') return <span className="text-muted">—</span>
         if (r.codConfirmed) return <Tag color="success">Đã xác nhận</Tag>
+        if (!['PENDING_RECONCILE', 'COLLECTED'].includes(r.codStatus)) return <span className="text-muted">—</span>
         return <Button size="small" type="primary" onClick={() => setConfirmRow(r)}>Xác nhận COD</Button>
       },
     },
@@ -147,11 +154,11 @@ export default function OutboundListPage() {
           <b style={{ fontSize: 16 }}>Danh Sách Bàn Giao & Dòng Tiền COD <span className="chip">{filteredRows.length} đơn ghi nhận</span></b>
         </div>
         <Table rowKey="id" loading={loading} columns={columns} dataSource={filteredRows} scroll={{ x: 1100 }}
-          pagination={{ total: filteredRows.length, pageSize: 5, showSizeChanger: false, style: { padding: '0 16px' } }} />
+          pagination={{ total: filteredRows.length, pageSize: 10, showSizeChanger: false, style: { padding: '0 16px' } }} />
       </div>
 
       <ConfirmModal open={!!confirmRow} title="Xác nhận đã thu tiền COD"
-        content={`Xác nhận đã nhận ${formatCurrency(confirmRow?.cod)} COD của phiếu ${confirmRow?.id}? Hệ thống sẽ tự động cấn trừ công nợ phí lưu kho.`}
+        content={`Xác nhận đã nhận ${formatCurrency(confirmRow?.cod)} COD của phiếu ${confirmRow?.id}?`}
         onOk={confirmCod} onCancel={() => setConfirmRow(null)} />
     </div>
   )

@@ -77,7 +77,7 @@ export const usersMock = [
   { id: 'USR-ADM-001', name: 'Trần Đình Khang', email: 'admin.khang@logistorage.vn', provider: 'Email', role: 'ADMIN', org: 'Trung tâm Điều hành Quốc gia', status: 'ACTIVE' },
   { id: 'USR-CUS-108', name: 'Nguyễn Hoàng Lan', email: 'customer@example.com', provider: 'Google', role: 'CUSTOMER', org: 'An Phát Tech Corp', status: 'ACTIVE' },
   { id: 'USR-CUS-874', name: 'Vũ Minh Hùng', email: 'hungvm@dongatech.com', provider: 'Email', role: 'CUSTOMER', org: 'Đông Á Logistics Co.', status: 'LOCKED' },
-  { id: 'USR-STF-021', name: 'Phạm Quốc Bảo', email: 'bao.pq@logistorage.vn', provider: 'Email', role: 'STAFF', org: 'Đội Vận Hành Hub Tân Bình', status: 'ACTIVE' },
+  { id: 'USR-STF-021', name: 'Phạm Quốc Bảo', email: 'bao.pq@logistorage.vn', provider: 'Email', role: 'STAFF', org: 'Đội Vận Hành Kho SGU', status: 'ACTIVE' },
   { id: 'USR-STF-029', name: 'Lê Thanh Thảo', email: 'thao.le@logistorage.vn', provider: 'Email', role: 'STAFF', org: 'Kho Long Hậu Logistics Park', status: 'ACTIVE' },
   { id: 'USR-CUS-142', name: 'Đỗ Nam Phong', email: 'namphong@greentrading.vn', provider: 'Google', role: 'CUSTOMER', org: 'Green Agri Commerce JSC', status: 'ACTIVE' },
 ]

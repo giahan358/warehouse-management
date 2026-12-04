@@ -1,4 +1,5 @@
 import axiosClient from './internalClient'
+import dayjs from 'dayjs'
 
 
 import { unwrapApi, unwrapPage, toNumber } from './apiResponse'
@@ -24,13 +25,15 @@ export const getAll = async (params) => (await unwrapPage(await axiosClient.get(
 
 export const getDetail = async (id) => {
   const customer = normalizeCustomer(unwrapApi(await axiosClient.get(`/customers/${id}`)))
-  const [contracts, contacts, invoicePage, stockPage] = await Promise.all([
+  const [contracts, invoicePage, stockPage] = await Promise.all([
     axiosClient.get(`/customers/${id}/contracts`).then((r) => unwrapApi(r) ?? []).catch(() => []),
-    axiosClient.get(`/customers/${id}/authorized-contacts`).then((r) => unwrapApi(r) ?? []).catch(() => []),
     axiosClient.get('/invoices', { params: { customerId: id, page: 0, size: 50 } }).then(unwrapPage).catch(() => ({ items: [] })),
     axiosClient.get('/inventory', { params: { customerId: id, page: 0, size: 100 } }).then(unwrapPage).catch(() => ({ items: [] })),
   ])
-  const current = contracts.find((row) => (row.status ?? row.STATUS) === 'ACTIVE') ?? contracts[0]
+  const today = dayjs().format('YYYY-MM-DD')
+  const current = contracts.find((row) => (row.status ?? row.STATUS) === 'ACTIVE'
+    && String(row.start_date ?? row.startDate).slice(0, 10) <= today
+    && String(row.end_date ?? row.endDate).slice(0, 10) >= today) ?? contracts[0]
   const invoiceRows = invoicePage.items ?? []
   const stockRows = stockPage.items ?? []
   return {
@@ -42,10 +45,11 @@ export const getDetail = async (id) => {
       free: toNumber(customer.remainingM3),
     },
     contract: current ? { code: current.contract_code ?? current.contractCode, type: current.service_package ?? current.servicePackage ?? customer.plan,
-      signedAt: current.signed_at ?? current.signedAt, expiresAt: current.end_date ?? current.endDate,
+      startDate: current.start_date ?? current.startDate, endDate: current.end_date ?? current.endDate,
+      status: current.status ?? current.STATUS, signedAt: current.signed_at ?? current.signedAt, expiresAt: current.end_date ?? current.endDate,
       unitPrice: current.unitPrice ?? null, cycle: 'Theo tháng' } : { code: '—', type: customer.plan, signedAt: null, expiresAt: null, unitPrice: null, cycle: '—' },
     contracts,
-    authorized: contacts.filter((row) => (row.status ?? row.STATUS) === 'ACTIVE').map((row) => ({ id: row.id, name: row.full_name ?? row.fullName, title: row.title ?? 'Liên hệ được ủy quyền', phone: row.phone, right: row.permission_type ?? row.permissionType, primary: false })),
+    renewalScheduled: contracts.some(row => Number(row.previous_contract_id ?? row.previousContractId) === Number(current?.id)),
     invoices: invoiceRows.map((row) => ({ id: row.invoiceCode ?? row.invoice_code ?? row.id, label: row.description ?? 'Phí dịch vụ kho', amount: toNumber(row.totalAmount ?? row.total_amount), paidAt: row.status === 'PAID' ? row.createdAt ?? row.created_at : null, method: row.status === 'PAID' ? 'Đã thanh toán' : null })),
     shelves: stockRows.map((row) => ({ range: row.locationCode ?? row.location_code ?? 'Chưa xếp vị trí', zone: row.zone ?? '—', floors: '—', desc: row.productName ?? row.product_name ?? row.sku ?? '', m3: 0, pallets: 0 })),
   }
@@ -79,21 +83,14 @@ export const setAccountStatus = async (customer, status) => {
   }))
 }
 
-export const renewContract = async (id, months = 12) => {
+export const renewContract = async (id, servicePackage) => {
   const contracts = unwrapApi(await axiosClient.get(`/customers/${id}/contracts`)) ?? []
-  let current = contracts.find((row) => (row.status ?? row.STATUS) === 'ACTIVE') ?? contracts[0]
-  if (!current) {
-    const customer = normalizeCustomer(unwrapApi(await axiosClient.get(`/customers/${id}`)))
-    const start = new Date()
-    const end = new Date(start)
-    end.setMonth(end.getMonth() + months)
-    return unwrapApi(await axiosClient.post(`/customers/${id}/contracts`, {
-      servicePackage: customer.plan, capacityM3: customer.capacity,
-      startDate: start.toISOString().slice(0, 10),
-      endDate: end.toISOString().slice(0, 10),
-    }))
-  }
-  return unwrapApi(await axiosClient.post(`/customers/${id}/contracts/${current.id}/renew`, { months }))
+  const today = dayjs().format('YYYY-MM-DD')
+  const current = contracts.find((row) => (row.status ?? row.STATUS) === 'ACTIVE'
+    && String(row.start_date ?? row.startDate).slice(0, 10) <= today
+    && String(row.end_date ?? row.endDate).slice(0, 10) >= today)
+  if (!current) throw new Error('Không tìm thấy hợp đồng đang hoạt động để gia hạn.')
+  return unwrapApi(await axiosClient.post(`/customers/${id}/contracts/${current.id}/renew`, { servicePackage }))
 }
 
 export const createAuthorizedContact = async (customerId, payload) => unwrapApi(await axiosClient.post(`/customers/${customerId}/authorized-contacts`, payload))

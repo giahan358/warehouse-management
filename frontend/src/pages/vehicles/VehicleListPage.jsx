@@ -61,9 +61,9 @@ export default function VehicleListPage() {
   ]
 
   return <div className="page">
-    <PageHeader eyebrow="PORTAL QUẢN TRỊ / VẬN HÀNH KHO / PHƯƠNG TIỆN" title="Danh mục phương tiện" tag="Kho Tân Bình"
+    <PageHeader eyebrow="PORTAL QUẢN TRỊ / VẬN HÀNH KHO / PHƯƠNG TIỆN" title="Danh mục phương tiện" tag="Kho SGU"
       extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => openForm()}>Thêm phương tiện</Button>} />
-    <div className="card-flat" style={{ padding: 0 }}><Table rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={{ pageSize: 10 }} /></div>
+    <div className="card-flat" style={{ padding: 0 }}><Table rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} /></div>
     <Modal open={modalOpen} title={<><CarOutlined /> {editing ? 'Cập nhật phương tiện' : 'Thêm phương tiện'}</>} onCancel={() => { setModalOpen(false); setEditing(null); form.resetFields() }} onOk={save} confirmLoading={saving} destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={emptyVehicle}>
         <Form.Item name="plateNumber" label="Biển số xe" rules={[{ required: true, message: 'Nhập biển số xe.' }, { max: 20 }]}><Input maxLength={20} placeholder="Ví dụ: 51D-123.45" /></Form.Item>

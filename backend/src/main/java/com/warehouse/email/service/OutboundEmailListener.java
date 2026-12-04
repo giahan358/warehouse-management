@@ -1,6 +1,7 @@
 package com.warehouse.email.service;
 
 import com.warehouse.outbound.service.OutboundInDeliveryEvent;
+import com.warehouse.outbound.service.OutboundDeliveredEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -22,6 +23,15 @@ public class OutboundEmailListener {
             emailService.sendOutboundOrderNotification(event.orderId(), event.actorEmail());
         } catch (RuntimeException exception) {
             log.error("Unable to process automatic email for outbound order {}", event.orderId(), exception);
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onOrderDelivered(OutboundDeliveredEvent event) {
+        try {
+            emailService.sendOutboundDeliveredNotification(event.orderId());
+        } catch (RuntimeException exception) {
+            log.error("Unable to send delivery confirmation for outbound order {}", event.orderId(), exception);
         }
     }
 }

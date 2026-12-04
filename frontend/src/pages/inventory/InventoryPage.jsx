@@ -32,7 +32,6 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true)
   const [keyword, setKeyword] = useState('')
   const [filter, setFilter] = useState('ALL')
-  const [selectedKeys, setSelectedKeys] = useState([])
   const [createOpen, setCreateOpen] = useState(false)
   const [history, setHistory] = useState({ open: false, item: null })
   const [relocation, setRelocation] = useState({ open: false, targets: [] })
@@ -68,7 +67,6 @@ export default function InventoryPage() {
   }))
 
   const columns = [
-    { title: 'HIỂN THỊ SẢN PHẨM', dataIndex: 'productStatus', render: value => value === 'HIDDEN' ? 'Đã ẩn' : value === 'ACTIVE' ? 'Đang hiển thị' : '—' },
     {
       title: 'MÃ SKU & SẢN PHẨM', width: 320,
       render: (_, r) => (
@@ -81,7 +79,6 @@ export default function InventoryPage() {
     { title: 'KHÁCH HÀNG SỞ HỮU', dataIndex: 'owner', width: 170 },
     { title: 'VỊ TRÍ KHO (BIN/RACK)', dataIndex: 'bin', render: (v) => <span className="chip mono" style={{ fontSize: 12 }}>{v}</span> },
     { title: 'TỒN THỰC TẾ', dataIndex: 'onHand', align: 'right', render: (v) => <b className="mono">{formatNumber(v)}</b> },
-    { title: 'TẠM GIỮ ĐƠN', dataIndex: 'allocated', align: 'right', render: (v) => <span className="mono" style={{ color: '#0057c2' }}>{formatNumber(v)}</span> },
     {
       title: 'TỒN KHẢ DỤNG', align: 'right',
       render: (_, r) => <b className="mono" style={{ color: r.status === 'EXPIRING' ? '#ba1a1a' : '#006767' }}>{formatNumber(r.onHand - r.allocated)}</b>,
@@ -116,7 +113,7 @@ export default function InventoryPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="KHO TÂN BÌNH / TỒN KHO THEO CHỦ HÀNG"
+        eyebrow="KHO SGU / TỒN KHO THEO CHỦ HÀNG"
         title="Tồn kho toàn diện & Danh mục SKU"
         tag={`${summary?.total ?? '—'} SKU Hoạt động`}
         subtitle="Theo dõi thực tế, phân bổ vị trí Bin/Rack và kiểm soát hàng quá hạn cho các tài khoản đối tác lưu kho."
@@ -144,28 +141,15 @@ export default function InventoryPage() {
         </Space>
       </div>
 
-      {selectedKeys.length > 0 && (
-        <div className="card-flat" style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#eff4ff' }}>
-          <span>Đã chọn <b>{selectedKeys.length}</b> mã SKU lưu kho</span>
-          <Space>
-            <Button type="primary" icon={<SwapOutlined />}
-              onClick={() => setRelocation({ open: true, targets: rows.filter((r) => selectedKeys.includes(r.sku) && r.onHand > 0) })}>
-              Chuyển Vị Trí Hàng Loạt
-            </Button>
-            <Button onClick={() => setSelectedKeys([])}>Hủy chọn</Button>
-          </Space>
-        </div>
-      )}
-
       <Table rowKey="sku" loading={loading} columns={columns} dataSource={data}
-        rowSelection={{ selectedRowKeys: selectedKeys, onChange: setSelectedKeys }} scroll={{ x: 1300 }}
+        scroll={{ x: 1300 }}
         rowClassName={(r) => (r.status === 'EXPIRING' ? 'row-danger' : r.status === 'OUT' ? 'row-muted' : '')}
-        pagination={{ total: data.length, pageSize: 20, showSizeChanger: true, showQuickJumper: true }} />
+        pagination={{ total: data.length, pageSize: 10, showSizeChanger: false, showQuickJumper: true }} />
 
       <div className="card-flat" style={{ marginTop: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
           <div>
-            <b style={{ fontSize: 16 }}>Tỷ Lệ Lấp Đầy Vị Trí Lưu Kho Tân Bình (Capacity Allocation)</b>
+            <b style={{ fontSize: 16 }}>Tỷ Lệ Lấp Đầy Vị Trí Lưu Kho SGU (Capacity Allocation)</b>
             <div className="text-muted">Giám sát thể tích hàng đang sử dụng theo sức chứa cấu hình của từng Zone</div>
           </div>
           <Space size={16} className="text-muted">
@@ -199,7 +183,7 @@ export default function InventoryPage() {
       <ZoneManagementModal open={zoneManageOpen} onClose={() => setZoneManageOpen(false)} onChanged={load} />
       <StockHistoryDrawer open={history.open} item={history.item} onClose={() => setHistory((h) => ({ ...h, open: false }))} />
       <RelocationModal open={relocation.open} targets={relocation.targets}
-        onClose={() => setRelocation((r) => ({ ...r, open: false }))} onDone={() => { setSelectedKeys([]); load() }} />
+        onClose={() => setRelocation((r) => ({ ...r, open: false }))} onDone={load} />
       <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={load} />
     </div>
   )

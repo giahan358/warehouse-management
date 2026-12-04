@@ -35,7 +35,8 @@ public record ProductResponse(
         BigDecimal allocated,
         BigDecimal available,
         LocalDate expiryDate,
-        StockStatus stockStatus) {
+        StockStatus stockStatus,
+        boolean dimensionsLocked) {
 
     public static ProductResponse from(ProductProjection product) {
         return new ProductResponse(
@@ -66,7 +67,8 @@ public record ProductResponse(
                 zeroIfNull(product.getAllocated()),
                 zeroIfNull(product.getAvailable()),
                 product.getExpiryDate(),
-                StockStatus.valueOf(product.getStockStatus()));
+                StockStatus.valueOf(product.getStockStatus()),
+                product.getDimensionsLocked() != null && product.getDimensionsLocked() != 0);
     }
 
     private static BigDecimal zeroIfNull(BigDecimal value) {

@@ -3,6 +3,7 @@ package com.warehouse.inbound.dto;
 import com.warehouse.common.enums.InboundStatus;
 import com.warehouse.common.enums.InboundTimeSlot;
 import com.warehouse.inbound.model.InboundReceipt;
+import com.warehouse.user.model.User;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -25,12 +26,16 @@ public record InboundReceiptDetailResponse(
         BigDecimal actualTotal,
         BigDecimal damagedTotal,
         BigDecimal variance,
-        List<InboundReceiptItemResponse> items) {
+        List<InboundReceiptItemResponse> items,
+        Long confirmedBy,
+        String confirmedByName,
+        String confirmedByRole) {
 
     public static InboundReceiptDetailResponse from(
             InboundReceipt receipt,
             String customerName,
-            List<InboundReceiptItemResponse> items) {
+            List<InboundReceiptItemResponse> items,
+            User inspector) {
         BigDecimal declared = BigDecimal.ZERO;
         BigDecimal actual = BigDecimal.ZERO;
         BigDecimal damaged = BigDecimal.ZERO;
@@ -64,6 +69,9 @@ public record InboundReceiptDetailResponse(
                 actual,
                 damaged,
                 fullyCounted ? actual.subtract(declared) : null,
-                List.copyOf(items));
+                List.copyOf(items),
+                receipt.getConfirmedBy(),
+                inspector == null ? null : inspector.getFullName(),
+                inspector == null || inspector.getRole() == null ? null : inspector.getRole().name());
     }
 }

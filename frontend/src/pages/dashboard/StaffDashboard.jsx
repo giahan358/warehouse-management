@@ -25,7 +25,7 @@ const TYPE_ICON = {
 }
 
 const ZONES = [
-  { value: 'all', label: 'Toàn bộ kho Tân Bình' },
+  { value: 'all', label: 'Toàn bộ kho SGU' },
   { value: 'A', label: 'Zone A (Hàng khô)' },
   { value: 'B', label: 'Zone B (Điện tử)' },
   { value: 'C', label: 'Zone C (Mát / Dược)' },
@@ -167,7 +167,7 @@ export default function StaffDashboard() {
         </div>
         <Table
           rowKey="id" loading={loading} columns={taskColumns} dataSource={tasks} scroll={{ x: 1000 }}
-          pagination={{ pageSize: 4, total: urgentOnly ? tasks.length : data?.totalTasks ?? 0, showSizeChanger: false, showTotal: (t) => `Hiển thị ${tasks.length} trong tổng số ${t} nhiệm vụ ca trực` }}
+          pagination={{ pageSize: 10, total: tasks.length, showSizeChanger: false, showTotal: (t, range) => `Hiển thị ${range[0]}–${range[1]} / ${t} nhiệm vụ ca trực` }}
         />
       </div>
 
@@ -194,7 +194,7 @@ export default function StaffDashboard() {
           </div>
           <Button type="primary" icon={<SearchOutlined />} onClick={() => setApplied(draft)}>Tra cứu nhanh</Button>
         </div>
-        <Table rowKey="sku" size="small" loading={loading} columns={stockColumns} dataSource={stockRows} pagination={false} scroll={{ x: 900 }}
+        <Table rowKey="sku" size="small" loading={loading} columns={stockColumns} dataSource={stockRows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 900 }}
           locale={{ emptyText: 'Không tìm thấy SKU phù hợp' }} />
       </div>
 

@@ -143,6 +143,13 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> customerNotFound(current.getCustomerId()));
         Product product = productRepository.findLockedById(id).orElseThrow(() -> productNotFound(id));
         validateDimensions(request.lengthCm(), request.widthCm(), request.heightCm());
+        boolean dimensionsChanged = !sameDimension(product.getLengthCm(), request.lengthCm())
+                || !sameDimension(product.getWidthCm(), request.widthCm())
+                || !sameDimension(product.getHeightCm(), request.heightCm());
+        if (dimensionsChanged && productRepository.countActiveOperations(id) > 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "PRODUCT_DIMENSIONS_LOCKED",
+                    "Không thể sửa kích thước khi sản phẩm còn tồn, giữ chỗ hoặc có phiếu nhập/xuất đang xử lý");
+        }
         ProductUnits.validate(request.unit());
         ensureSkuAvailable(product.getCustomerId(), request.sku(), id);
         ensureCapacityForVolumeChange(customer, product, request);
@@ -280,6 +287,10 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(
                     HttpStatus.CONFLICT, "PRODUCT_SKU_ALREADY_EXISTS", "SKU đã tồn tại trong danh mục khách hàng");
         }
+    }
+
+    private boolean sameDimension(BigDecimal current, BigDecimal requested) {
+        return current == null ? requested == null : requested != null && current.compareTo(requested) == 0;
     }
 
     private void ensureCapacityForVolumeChange(Customer customer, Product product, UpdateProductRequest request) {

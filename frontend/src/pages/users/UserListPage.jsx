@@ -130,9 +130,9 @@ export default function UserListPage() {
         <div style={{ padding: 16 }}>
           <b>Danh mục Người dùng</b> <span className="chip">Hiển thị {data.length} / {rows.length} kết quả</span>
         </div>
-        <Table rowKey="id" loading={loading} columns={columns} dataSource={data} rowSelection={{}}
+        <Table rowKey="id" loading={loading} columns={columns} dataSource={data}
           rowClassName={(r) => (r.status === 'LOCKED' ? 'row-danger' : '')} scroll={{ x: 1000 }}
-          pagination={{ total: data.length, pageSize: 10, showSizeChanger: true, showTotal: (t) => `Tổng cộng ${t} bản ghi`, style: { padding: '0 16px' } }} />
+          pagination={{ total: data.length, pageSize: 10, showSizeChanger: false, showTotal: (t) => `Tổng cộng ${t} bản ghi`, style: { padding: '0 16px' } }} />
       </div>
 
       <ConfirmModal open={!!lockTarget} danger title="Khóa tài khoản"

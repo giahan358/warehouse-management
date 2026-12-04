@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Button, Card, Descriptions, Drawer, Select, Space, Table, Tag, Typography, message } from 'antd';
 import { MailOutlined, ReloadOutlined } from '@ant-design/icons';
 import emailApi from '../../api/emailApi';
+import { displayEmailContent } from '../../utils/emailContent';
 import { getApiErrorMessage } from '../../api/customerPortalApi';
 import ApiPanel from '../../components/common/ApiPanel';
 import CustomerPageHeader from '../../components/common/CustomerPageHeader';
@@ -71,7 +72,7 @@ export default function CustomerEmailHistoryPage() {
         <Descriptions.Item label="Trạng thái"><Tag color={statusLabels[detail.status]?.color}>{statusLabels[detail.status]?.label ?? detail.status}</Tag></Descriptions.Item>
         <Descriptions.Item label="Thời gian">{formatDate(detail.sentAt ?? detail.createdAt, true)}</Descriptions.Item>
         {detail.errorMessage && <Descriptions.Item label="Lỗi gửi">{detail.errorMessage}</Descriptions.Item>}
-        <Descriptions.Item label="Nội dung"><Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>{detail.content || '—'}</Typography.Paragraph></Descriptions.Item>
+        <Descriptions.Item label="Nội dung"><Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>{displayEmailContent(detail.content)}</Typography.Paragraph></Descriptions.Item>
       </Descriptions>}
     </Drawer>
   </>;

@@ -46,9 +46,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -299,12 +301,14 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         if (request.damagedQuantity() != null) {
             item.setDamagedQuantity(request.damagedQuantity());
         }
-        if (request.locationCode() != null) {
+        validateDamagedQuantity(item);
+        if (zoneCapacityService == null && request.locationCode() != null) {
             item.setLocationCode(normalizeLocationCode(request.locationCode()));
         }
         if (request.note() != null) {
             item.setNote(blankToNull(request.note()));
         }
+        assignInboundLocations(receipt.getCustomerId(), List.of(item), false);
         itemRepository.saveAndFlush(item);
         return findItemView(id, itemId);
     }
@@ -332,9 +336,13 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             InboundCountingRequest.ItemCount count = countsById.get(item.getId());
             item.setActualQuantity(count.actualQuantity());
             item.setDamagedQuantity(count.damagedQuantity() == null ? BigDecimal.ZERO : count.damagedQuantity());
-            item.setLocationCode(normalizeLocationCode(count.locationCode()));
+            validateDamagedQuantity(item);
+            if (zoneCapacityService == null) {
+                item.setLocationCode(normalizeLocationCode(count.locationCode()));
+            }
             item.setNote(blankToNull(count.note()));
         }
+        assignInboundLocations(receipt.getCustomerId(), items, false);
         itemRepository.saveAllAndFlush(items);
         return toDetail(receipt);
     }
@@ -361,6 +369,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         BigDecimal increment = request.quantity() == null ? BigDecimal.ONE : request.quantity();
         BigDecimal current = item.getActualQuantity() == null ? BigDecimal.ZERO : item.getActualQuantity();
         item.setActualQuantity(current.add(increment));
+        assignInboundLocations(receipt.getCustomerId(), List.of(item), false);
         itemRepository.saveAndFlush(item);
         return findItemView(id, item.getId());
     }
@@ -375,6 +384,9 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         if (request != null && request.dockCode() != null) {
             receipt.setDockCode(blankToNull(request.dockCode()));
         }
+        List<InboundReceiptItem> items = itemRepository.findByReceiptIdOrderById(id);
+        assignInboundLocations(receipt.getCustomerId(), items, false);
+        itemRepository.saveAllAndFlush(items);
         receiptRepository.saveAndFlush(receipt);
         return toDetail(receipt);
     }
@@ -406,13 +418,17 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
                     "RECEIPT_NOT_FULLY_COUNTED",
                     "Cần lưu số lượng thực nhận cho tất cả sản phẩm trước khi xác nhận");
         }
-        if (items.stream().anyMatch(item -> item.getLocationCode() == null || item.getLocationCode().isBlank())) {
+        if (zoneCapacityService == null
+                && items.stream().anyMatch(item -> item.getLocationCode() == null || item.getLocationCode().isBlank())) {
             throw new BusinessException(HttpStatus.CONFLICT, "RECEIPT_LOCATION_REQUIRED",
-                    "Cần chọn vị trí BIN/Rack cho tất cả sản phẩm trước khi xác nhận nhập kho");
+                    "Cần có vị trí lưu kho cho tất cả sản phẩm trước khi xác nhận nhập kho");
         }
-        LocalDateTime receivedAt = now();
         Long actorId = findUser(email).getId();
+        assignInboundLocations(receipt.getCustomerId(), items, true);
+        itemRepository.saveAllAndFlush(items);
+        LocalDateTime receivedAt = now();
         for (InboundReceiptItem item : items) {
+            validateDamagedQuantity(item);
             if (zoneCapacityService != null) {
                 zoneCapacityService.ensureLocationActive(item.getLocationCode());
             }
@@ -422,14 +438,15 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             Long targetZoneId = zoneCapacityService == null ? null : zoneCapacityService.resolveZoneId(item.getLocationCode(), product.getPreferredZoneId());
             if (beforeRow != null && targetZoneId != null && beforeRow.getZoneId() != null && !targetZoneId.equals(beforeRow.getZoneId()))
                 throw new BusinessException(HttpStatus.CONFLICT,"SKU_ZONE_CHANGE_REQUIRES_RELOCATION","SKU đã nằm ở zone khác; điều chuyển vị trí trước khi nhập thêm");
-            BigDecimal volumeToAdd = product.getVolumeM3().multiply(item.getActualQuantity());
+            BigDecimal receivedQuantity = item.getActualQuantity();
+            BigDecimal volumeToAdd = product.getVolumeM3().multiply(receivedQuantity);
             if (beforeRow != null && beforeRow.getZoneId() == null && targetZoneId != null)
                 volumeToAdd = volumeToAdd.add(product.getVolumeM3().multiply(before));
             if (zoneCapacityService != null) zoneCapacityService.ensureCapacity(targetZoneId, volumeToAdd);
             inventoryRepository.addReceivedQuantity(
                     receipt.getCustomerId(),
                     item.getProductId(),
-                    item.getActualQuantity(),
+                    receivedQuantity,
                     item.getLocationCode(),
                     receivedAt);
             var afterRow = inventoryRepository.findByCustomerIdAndProductId(receipt.getCustomerId(), item.getProductId()).orElseThrow();
@@ -443,6 +460,53 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         receipt.setConfirmedBy(actorId);
         receiptRepository.saveAndFlush(receipt);
         return toDetail(receipt);
+    }
+
+    private void assignInboundLocations(Long customerId, List<InboundReceiptItem> items, boolean enforceCapacity) {
+        if (zoneCapacityService == null) return;
+        Map<Long, BigDecimal> plannedVolumeByZone = new HashMap<>();
+        Map<String, Integer> plannedItemsByLocation = new HashMap<>();
+
+        for (InboundReceiptItem item : items) {
+            Product product = productRepository.findById(item.getProductId()).orElseThrow();
+            var existingInventory = inventoryRepository
+                    .findByCustomerIdAndProductId(customerId, item.getProductId()).orElse(null);
+            BigDecimal receivedQuantity = item.getActualQuantity() == null
+                    ? BigDecimal.ZERO : item.getActualQuantity();
+            BigDecimal receivedVolume = product.getVolumeM3().multiply(receivedQuantity);
+            BigDecimal unzonedExistingVolume = existingInventory != null && existingInventory.getZoneId() == null
+                    ? product.getVolumeM3().multiply(existingInventory.getQuantity()) : BigDecimal.ZERO;
+            BigDecimal volumeToPlan = receivedVolume.add(unzonedExistingVolume);
+
+            String locationCode;
+            Long zoneId;
+            if (existingInventory != null && existingInventory.getLocationCode() != null
+                    && !existingInventory.getLocationCode().isBlank()) {
+                locationCode = existingInventory.getLocationCode();
+                zoneCapacityService.ensureLocationActive(locationCode);
+                zoneId = zoneCapacityService.resolveZoneId(locationCode,
+                        existingInventory.getZoneId() == null ? product.getPreferredZoneId() : existingInventory.getZoneId());
+                if (existingInventory.getZoneId() != null && zoneId != null
+                        && !existingInventory.getZoneId().equals(zoneId)) {
+                    throw new BusinessException(HttpStatus.CONFLICT, "INVENTORY_LOCATION_ZONE_MISMATCH",
+                            "Vị trí BIN/Rack đã lưu không khớp với zone của tồn kho hiện tại; cần kiểm tra lại dữ liệu vị trí trước khi nhập thêm");
+                }
+                if (enforceCapacity && zoneId != null) {
+                    zoneCapacityService.ensureCapacity(zoneId, volumeToPlan, plannedVolumeByZone.get(zoneId));
+                }
+            } else {
+                Long preferredZoneId = existingInventory != null && existingInventory.getZoneId() != null
+                        ? existingInventory.getZoneId() : product.getPreferredZoneId();
+                var assignment = zoneCapacityService.assignAutomaticLocation(
+                        preferredZoneId, volumeToPlan, plannedVolumeByZone, plannedItemsByLocation, enforceCapacity);
+                locationCode = assignment.locationCode();
+                zoneId = assignment.zoneId();
+            }
+
+            item.setLocationCode(locationCode);
+            if (zoneId != null) plannedVolumeByZone.merge(zoneId, volumeToPlan, BigDecimal::add);
+            plannedItemsByLocation.merge(locationCode, 1, Integer::sum);
+        }
     }
 
     @Override
@@ -512,7 +576,9 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND, "CUSTOMER_NOT_FOUND", "Không tìm thấy khách hàng"));
         String customerName = customer.getBusinessName();
-        return InboundReceiptDetailResponse.from(receipt, customerName, items);
+        User inspector = receipt.getConfirmedBy() == null ? null
+                : userRepository.findById(receipt.getConfirmedBy()).orElse(null);
+        return InboundReceiptDetailResponse.from(receipt, customerName, items, inspector);
     }
 
     private InboundReceipt getAccessibleReceipt(Long id, String email, String role) {
@@ -610,6 +676,12 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             throw new BusinessException(
                     HttpStatus.CONFLICT, "CAPACITY_EXCEEDED", "Phiếu nhập vượt quá dung tích kho đã đăng ký");
         }
+    }
+
+    private void validateDamagedQuantity(InboundReceiptItem item) {
+        BigDecimal damaged = item.getDamagedQuantity() == null ? BigDecimal.ZERO : item.getDamagedQuantity();
+        if (damaged.signum() < 0 || (item.getActualQuantity() != null && item.getActualQuantity().signum() < 0))
+            throw badRequest("Số hàng đạt và số hàng hư hỏng không được âm");
     }
 
     private void validateUniqueProducts(List<InboundItemRequest> items) {

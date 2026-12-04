@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Col, Row, Segmented, message } from 'antd'
 import {
   AppstoreOutlined, ShopOutlined, ImportOutlined, ExportOutlined,
-  DollarOutlined, CheckCircleOutlined,  LineChartOutlined, BankOutlined, FileTextOutlined,
+  DollarOutlined, LineChartOutlined, BankOutlined, FileTextOutlined,
 } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import { getAdminDashboard } from '../../api/dashboardApi'
@@ -38,7 +38,7 @@ export default function AdminDashboard() {
   return (
     <div className="page">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Trung tâm Điều hành Kho Tân Bình</h1>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>Trung tâm Điều hành Kho SGU</h1>
         <span className="chip" style={{ padding: '6px 12px', fontSize: 12 }}>
           
         </span>
@@ -50,12 +50,11 @@ export default function AdminDashboard() {
             foot={
               <div style={{ marginTop: 16 }}>
                 <SegmentedBar parts={[
-                  { value: kpi.capacity.percent - 15, color: '#0057c2' },
-                  { value: 15, color: '#006767' },
+                  { value: Math.min(100, Math.max(0, kpi.capacity.percent)), color: '#006767' },
                 ]} />
                 <div className="text-muted mono" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
                   <span>Chiếm dụng: {kpi.capacity.percent}%</span>
-                  <span>Dự phòng: {formatNumber(kpi.capacity.reserved)} m³</span>
+                  <span>Còn trống: {formatNumber(Math.max(0, kpi.capacity.total - kpi.capacity.used))} m³</span>
                 </div>
               </div>
             }>
@@ -67,24 +66,21 @@ export default function AdminDashboard() {
         </Col>
 
         <Col xs={24} md={12} xl={{ flex: '20%' }}>
-          <Kpi label="Khách hàng doanh nghiệp" icon={<ShopOutlined />}
-            foot={<div className="foot"><span>SLA Kim Cương / Vàng</span><b style={{ color: '#0057c2' }}>{kpi.customers.contracts} hợp đồng</b></div>}>
+          <Kpi label="Khách hàng doanh nghiệp" icon={<ShopOutlined />}>
             <div><span className="value">{kpi.customers.active}</span> <span style={{ color: '#0057c2', fontSize: 12 }}>đang hoạt động</span></div>
             <div style={{ color: '#ba1a1a', fontSize: 12 }}>● {kpi.customers.locked} tài khoản đã khóa còn nợ cước</div>
           </Kpi>
         </Col>
 
         <Col xs={24} md={12} xl={{ flex: '20%' }}>
-          <Kpi label="Nhập kho ASN" icon={<ImportOutlined />}
-            foot={<div className="foot"><span>Tiến độ Dock A-D</span><b style={{ color: '#0057c2' }}>{kpi.inbound.docking} đang bốc dỡ & đếm</b></div>}>
+          <Kpi label="Nhập kho ASN" icon={<ImportOutlined />}>
             <div><span className="value">{kpi.inbound.today}</span> <span className="chip">phiếu hẹn hôm nay</span></div>
             <div className="text-muted">Check-in Dock: {kpi.inbound.parcels} kiện tiếp nhận</div>
           </Kpi>
         </Col>
 
         <Col xs={24} md={12} xl={{ flex: '20%' }}>
-          <Kpi label="Xuất kho & COD" icon={<ExportOutlined />}
-            foot={<div className="foot"><span>Quy trình DB 4 bước</span><b>PREPARING trừ tồn</b></div>}>
+          <Kpi label="Xuất kho" icon={<ExportOutlined />}>
             <div><span className="value">{kpi.outbound.orders}</span> <span className="text-muted">lệnh xuất kho</span></div>
             <div className="mono" style={{ color: '#006767', fontWeight: 600, fontSize: 12 }}>
               COD 3PL: {formatCurrency(kpi.outbound.cod)}
@@ -93,10 +89,8 @@ export default function AdminDashboard() {
         </Col>
 
         <Col xs={24} md={12} xl={{ flex: '20%' }}>
-          <Kpi label="Cước dịch vụ kho vận" icon={<DollarOutlined />}
-            foot={<div className="foot"><span>Cơ cấu: Phí lưu kho + DV</span><b>Không thu bán lẻ</b></div>}>
+          <Kpi label="Cước dịch vụ kho vận" icon={<DollarOutlined />}>
             <div className="value" style={{ color: '#0057c2', textDecoration: 'underline' }}>{kpi.fee.total} ₫</div>
-            <div style={{ color: '#006767', fontSize: 12 }}><CheckCircleOutlined /> VNPay Sandbox & Cấn trừ COD</div>
           </Kpi>
         </Col>
       </Row>
@@ -120,7 +114,7 @@ export default function AdminDashboard() {
         <div style={{ fontWeight: 600, fontSize: 16 }}>
           <BankOutlined /> Mức sử dụng kho theo khách hàng
         </div>
-        <div className="text-muted" style={{ marginBottom: 12 }}>Thể tích hàng đang lưu và hạn mức đăng ký tại kho Tân Bình.</div>
+        <div className="text-muted" style={{ marginBottom: 12 }}>Thể tích hàng đang lưu và hạn mức đăng ký tại kho SGU.</div>
 
         {customers.map((t) => (
           <div key={t.name} style={{ background: '#eff4ff', borderRadius: 8, padding: '8px 12px', marginBottom: 8 }}>

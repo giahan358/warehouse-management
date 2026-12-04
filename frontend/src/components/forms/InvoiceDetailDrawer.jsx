@@ -77,7 +77,7 @@ export default function InvoiceDetailDrawer({ open, invoice, onClose }) {
             </PopupSection>
 
             <PopupSection title="Bảng kê chi tiết phí dịch vụ kho vận phát sinh">
-              <Table size="small" rowKey="name" pagination={false} columns={columns} dataSource={detail.items} />
+              <Table size="small" rowKey="name" pagination={{ pageSize: 10, showSizeChanger: false }} columns={columns} dataSource={detail.items} />
               <div style={{ textAlign: 'right', marginTop: 12 }}>
                 <div>Cộng tiền dịch vụ: <b className="mono">{formatCurrency(detail.subtotal)}</b></div>
                 <div>Thuế GTGT (VAT 8%): <b className="mono">{formatCurrency(detail.vat)}</b></div>

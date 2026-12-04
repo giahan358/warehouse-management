@@ -33,7 +33,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class CustomerServiceCoverageTest {
     private final CustomerRepository customerRepository = mock(CustomerRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
-    private final CustomerServiceImpl service = new CustomerServiceImpl(customerRepository, userRepository);
+    private final CustomerServiceImpl service = new CustomerServiceImpl(customerRepository, userRepository, mock(ServicePlanService.class));
 
     @Test
     void customerSearchNormalizesFiltersAndPagination() {
@@ -79,13 +79,14 @@ class CustomerServiceCoverageTest {
     void updateRejectsCapacityBelowStoredAndReservedVolume() {
         Customer customer = new Customer();
         ReflectionTestUtils.setField(customer, "id", 3L);
+        customer.setServicePackage(ServicePackage.STANDARD);
         when(customerRepository.findLockedById(3L)).thenReturn(Optional.of(customer));
-        when(customerRepository.sumStoredVolume(3L)).thenReturn(new BigDecimal("8"));
+        when(customerRepository.sumStoredVolume(3L)).thenReturn(new BigDecimal("98"));
         when(customerRepository.sumReservedInboundVolume(3L)).thenReturn(new BigDecimal("3"));
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
-                () -> service.update(3L, updateRequest(new BigDecimal("10"))));
+                () -> service.update(3L, updateRequest(new BigDecimal("100"))));
 
         assertEquals("CAPACITY_EXCEEDED", exception.getCode());
         verify(customerRepository, never()).save(any(Customer.class));
@@ -94,6 +95,7 @@ class CustomerServiceCoverageTest {
     @Test
     void updateAppliesTrimmedFieldsWhenCapacityIsSufficient() {
         Customer customer = new Customer();
+        customer.setServicePackage(ServicePackage.STANDARD);
         ReflectionTestUtils.setField(customer, "id", 3L);
         when(customerRepository.findLockedById(3L)).thenReturn(Optional.of(customer));
         when(customerRepository.sumStoredVolume(3L)).thenReturn(new BigDecimal("8"));
@@ -101,10 +103,10 @@ class CustomerServiceCoverageTest {
         CustomerProjection details = projection();
         when(customerRepository.findCustomerDetailsById(3L)).thenReturn(Optional.of(details));
 
-        CustomerResponse response = service.update(3L, updateRequest(new BigDecimal("20")));
+        CustomerResponse response = service.update(3L, updateRequest(new BigDecimal("100")));
 
         assertEquals("Updated Business", customer.getBusinessName());
-        assertEquals(new BigDecimal("20"), customer.getCapacityM3());
+        assertEquals(new BigDecimal("100"), customer.getCapacityM3());
         assertEquals(CustomerFeeStatus.PAID, response.feeStatus());
         verify(customerRepository).save(customer);
     }
@@ -185,6 +187,30 @@ class CustomerServiceCoverageTest {
     private CreateMyCustomerProfileRequest createMeRequest() {
         return new CreateMyCustomerProfileRequest(
                 "Business", "0123456789", "Address", null, null, null, null, null, null);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(ServicePackage.class)
+    void customerChoosesPackageButCapacityIsAssignedByTheServer(ServicePackage plan) {
+        User user = new User();
+        user.setId(7L);
+        user.setRole(UserRole.CUSTOMER);
+        when(userRepository.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(user));
+        when(customerRepository.saveAndFlush(any(Customer.class))).thenAnswer(invocation -> {
+            Customer saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 9L);
+            return saved;
+        });
+        CustomerProjection details = projection();
+        when(customerRepository.findCustomerDetailsById(9L)).thenReturn(Optional.of(details));
+
+        service.createMe("owner@example.com", new CreateMyCustomerProfileRequest(
+                "Business", "0900000000", "Address", "0314892019", null, null, null, null, null, plan));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Customer.class);
+        verify(customerRepository).saveAndFlush(captor.capture());
+        assertEquals(plan, captor.getValue().getServicePackage());
+        assertEquals(plan.defaultCapacityM3(), captor.getValue().getCapacityM3());
     }
 
     private CustomerProjection projection() {

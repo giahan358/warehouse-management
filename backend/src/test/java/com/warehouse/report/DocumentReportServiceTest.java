@@ -31,7 +31,7 @@ class DocumentReportServiceTest {
         when(inbound.getById(3L, actor.subject(), actor.role().name())).thenReturn(
                 new InboundReceiptDetailResponse(3L, "NK-TEST", 1L, "An Phát", InboundStatus.CONFIRMED,
                         null, null, null, null, null, null, null, null,
-                        new BigDecimal("80"), new BigDecimal("50"), new BigDecimal("30"), new BigDecimal("-30"), List.of(item)));
+                        new BigDecimal("80"), new BigDecimal("50"), new BigDecimal("30"), new BigDecimal("-30"), List.of(item), 21L, "Nguyễn Văn Kiểm", "WAREHOUSE_STAFF"));
         when(outbound.getById(2L, actor.subject(), actor.role().name())).thenReturn(
                 new OutboundOrderDetailResponse(2L, "OUT-TEST", 1L, "An Phát", "Nguyễn Văn Nam", "0900000000",
                         null, Carrier.SELF_PICKUP, null, null, OutboundStatus.PACKED, null, BigDecimal.ZERO, CodStatus.NONE,
@@ -42,7 +42,8 @@ class DocumentReportServiceTest {
         assertPdf(inboundPdf, "PHIẾU NHẬP KHO", "AN-SP001");
         try (PdfReader pdf = new PdfReader(inboundPdf)) {
             String text = new PdfTextExtractor(pdf).getTextFromPage(1).replaceAll("\\s+", " ");
-            assertThat(text).contains("Vị trí", "ZA-R04-S02-B12", "Tình trạng:", "TORN", "bị móp thùng");
+            assertThat(text).contains("Vị trí", "ZA-R04-S02-B12", "Tình trạng:", "TORN", "bị móp thùng")
+                    .doesNotContain("Nguyễn Văn Kiểm", "Người kiểm đếm & xác nhận");
             // Location is now a standalone column rather than text prefixed inside details.
             assertThat(text).doesNotContain("Vị trí:");
         }

@@ -7,7 +7,6 @@ import {
   FileSearchOutlined,
   FileImageOutlined,
   PlusOutlined,
-  SearchOutlined,
 } from '@ant-design/icons';
 import {
   Button,
@@ -33,7 +32,7 @@ import inboundAttachmentApi from '../../api/inboundAttachmentApi';
 import ApiPanel from '../../components/common/ApiPanel';
 import CustomerPageHeader from '../../components/common/CustomerPageHeader';
 import CustomerStatusTag from '../../components/common/CustomerStatusTag';
-import { toApiDateTime } from '../../utils/customerDateTime';
+import { toApiDateTime, timeSlotForExpectedAt } from '../../utils/customerDateTime';
 import useApiData from '../../utils/useApiData';
 import { formatDate, formatNumber } from '../../utils/customerFormatters';
 import { enumLabel } from '../../utils/enumLabels';
@@ -149,7 +148,7 @@ export default function InboundPage() {
     try {
       const payload = {
         expectedAt: toApiDateTime(values.expectedAt),
-        timeSlot: values.timeSlot,
+        timeSlot: timeSlotForExpectedAt(values.expectedAt),
         note: values.note || undefined,
         items: values.items.map((item) => ({
           productId: item.productId,
@@ -179,7 +178,7 @@ export default function InboundPage() {
     const values = form.getFieldsValue(true);
     const payload = {
       expectedAt: values.expectedAt ? toApiDateTime(values.expectedAt) : null,
-      timeSlot: values.timeSlot || null,
+      timeSlot: timeSlotForExpectedAt(values.expectedAt),
       note: values.note || null,
       items: (values.items ?? []).filter((item) => item?.productId).map((item) => ({ productId: Number(item.productId), expectedQuantity: Number(item.expectedQuantity || 0) })),
     };
@@ -216,7 +215,7 @@ export default function InboundPage() {
     try {
       await customerApi.inbound.update(selectedReceipt.id, {
         expectedAt: toApiDateTime(values.expectedAt),
-        timeSlot: values.timeSlot,
+        timeSlot: timeSlotForExpectedAt(values.expectedAt),
         note: values.note || undefined,
       });
       message.success('Đã cập nhật lịch nhập kho.');
@@ -338,7 +337,7 @@ export default function InboundPage() {
     <>
       <CustomerPageHeader
         title="Đăng ký & Lịch nhập kho"
-        subtitle="Khai báo lịch xe đến kho, danh sách sản phẩm và theo dõi trạng thái tiếp nhận."
+        
         breadcrumb={['Trang chủ', 'Quản lý nhập kho', 'Đăng ký lịch nhập']}
         action={<><PlusOutlined /> Tạo phiếu nhập</>}
         onAction={openCreateModal}
@@ -352,7 +351,6 @@ export default function InboundPage() {
             onSearch={(value) => { setKeyword(value.trim()); setPage(0); }}
             placeholder="Tìm mã ASN, biển số xe..."
             style={{ maxWidth: 340 }}
-            prefix={<SearchOutlined />}
           />
           <Select
             value={status || undefined}
@@ -393,10 +391,9 @@ export default function InboundPage() {
         {draftRows.length > 0 && <Select allowClear placeholder="Mở bản nháp" style={{ width: 180 }} value={draftId} onChange={loadInboundDraft} options={draftRows.map((draft) => ({ value: draft.id, label: `Nháp #${draft.id}` }))} />}
         <Button onClick={() => setCreateOpen(false)}>Đóng</Button><Button loading={busy} onClick={saveInboundDraft}>Lưu nháp</Button><Button type="primary" loading={busy} onClick={() => form.submit()}>{draftId ? 'Gửi phiếu' : 'Gửi đăng ký'}</Button>
       </Space>} width={820}>
-        <Form form={form} layout="vertical" onFinish={submitCreate} initialValues={{ timeSlot: 'MORNING', items: [{}] }}>
+        <Form form={form} layout="vertical" onFinish={submitCreate} initialValues={{ items: [{}] }}>
           <Row gutter={12}>
-            <Col xs={24} md={12}><Form.Item name="expectedAt" label="Ngày giờ dự kiến" rules={[{ required: true, message: 'Chọn ngày giờ dự kiến xe đến.' }]}><Input type="datetime-local" /></Form.Item></Col>
-            <Col xs={24} md={6}><Form.Item name="timeSlot" label="Ca giao xe" rules={[{ required: true }]}><Select options={[{ value: 'MORNING', label: 'Buổi sáng' }, { value: 'AFTERNOON', label: 'Buổi chiều' }]} /></Form.Item></Col>
+            <Col span={24}><Form.Item name="expectedAt" label="Ngày giờ dự kiến" rules={[{ required: true, message: 'Chọn ngày giờ dự kiến xe đến.' }]}><Input type="datetime-local" /></Form.Item></Col>
           </Row>
           <Form.Item name="note" label="Ghi chú"><Input.TextArea maxLength={5000} rows={2} /></Form.Item>
           <Typography.Title level={5}>Sản phẩm dự kiến nhập</Typography.Title>
@@ -420,7 +417,6 @@ export default function InboundPage() {
       <Modal title="Cập nhật lịch nhập kho" open={editOpen} onCancel={() => setEditOpen(false)} onOk={() => editForm.submit()} confirmLoading={busy} okText="Lưu thay đổi">
         <Form form={editForm} layout="vertical" onFinish={submitEdit}>
           <Form.Item name="expectedAt" label="Ngày giờ dự kiến" rules={[{ required: true }]}><Input type="datetime-local" /></Form.Item>
-          <Form.Item name="timeSlot" label="Ca giao xe" rules={[{ required: true }]}><Select options={[{ value: 'MORNING', label: 'Buổi sáng' }, { value: 'AFTERNOON', label: 'Buổi chiều' }]} /></Form.Item>
           <Form.Item name="note" label="Ghi chú"><Input.TextArea maxLength={5000} rows={3} /></Form.Item>
         </Form>
       </Modal>
@@ -442,7 +438,7 @@ export default function InboundPage() {
               {selectedReceipt.status === 'SCHEDULED' && <Button icon={<PlusOutlined />} onClick={() => { itemForm.resetFields(); setItemOpen(true); }}>Thêm sản phẩm</Button>}
               {selectedReceipt.status === 'CONFIRMED' && <Button icon={<FileSearchOutlined />} onClick={showDiscrepancy}>Biên bản chênh lệch</Button>}
             </div>
-            <Table rowKey={(item) => item.itemId ?? item.productId} columns={itemColumns} dataSource={selectedReceipt.items || []} pagination={false} size="small" />
+            <Table rowKey={(item) => item.itemId ?? item.productId} columns={itemColumns} dataSource={selectedReceipt.items || []} pagination={{ pageSize: 10, showSizeChanger: false }} size="small" />
           </>
         )}
       </Modal>
@@ -454,7 +450,7 @@ export default function InboundPage() {
             <Descriptions.Item label="Tổng thiếu">{formatNumber(discrepancyReport.totalShortage)}</Descriptions.Item>
             <Descriptions.Item label="Tổng hư hỏng">{formatNumber(discrepancyReport.totalDamaged)}</Descriptions.Item>
           </Descriptions>
-          <Table size="small" rowKey={(item) => item.itemId ?? item.productId} dataSource={discrepancyReport.items || []} pagination={false} scroll={{ x: 760 }} columns={[
+          <Table size="small" rowKey={(item) => item.itemId ?? item.productId} dataSource={discrepancyReport.items || []} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 760 }} columns={[
             { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName' },
             { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value) => <span className="customer-code-link">{value || '—'}</span> },
             { title: 'Khai báo', dataIndex: 'expectedQuantity', key: 'expectedQuantity', render: (value) => formatNumber(value) },

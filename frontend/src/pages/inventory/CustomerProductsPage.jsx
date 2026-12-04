@@ -4,7 +4,6 @@ import {
   EyeOutlined,
   PlusOutlined,
   ReloadOutlined,
-  SearchOutlined,
 } from '@ant-design/icons';
 import {
   Button,
@@ -32,7 +31,7 @@ import { formatNumber } from '../../utils/customerFormatters';
 import { enumLabel } from '../../utils/enumLabels';
 import metaApi from '../../api/metaApi';
 
-const pageSize = 20;
+const pageSize = 10;
 const categories = [
   { value: 'ELECTRONIC', label: 'Điện tử' },
   { value: 'COSMETIC', label: 'Mỹ phẩm' },
@@ -97,6 +96,7 @@ export default function ProductsPage() {
         ...(selectedProduct ? {
           sku: selectedProduct.sku, fragile: selectedProduct.fragile,
           trackExpiry: selectedProduct.trackExpiry, expiryWarningDays: selectedProduct.expiryWarningDays,
+          preferredZoneId: selectedProduct.preferredZoneId,
         } : {}),
         name: values.name,
         category: values.category || undefined,
@@ -205,14 +205,14 @@ export default function ProductsPage() {
     <>
       <CustomerPageHeader
         title="Danh mục & Thông tin sản phẩm"
-        subtitle="Quản lý danh mục sản phẩm thuộc doanh nghiệp và thông tin quy cách lưu kho."
+        
         breadcrumb={['Trang chủ', 'Sản phẩm', 'Danh mục của tôi']}
         action={<><PlusOutlined /> Thêm sản phẩm mới</>}
         onAction={openCreate}
       />
       <Card className="customer-data-card" variant="borderless">
         <div className="list-toolbar product-toolbar">
-          <Input.Search allowClear value={searchText} onChange={(event) => setSearchText(event.target.value)} onSearch={(value) => { setKeyword(value.trim()); setPage(0); }} placeholder="Tìm SKU hoặc tên sản phẩm..." prefix={<SearchOutlined />} />
+          <Input.Search allowClear value={searchText} onChange={(event) => setSearchText(event.target.value)} onSearch={(value) => { setKeyword(value.trim()); setPage(0); }} placeholder="Tìm SKU hoặc tên sản phẩm..." />
           <Select allowClear placeholder="Tất cả danh mục" value={category || undefined} options={categories} onChange={(value) => { setCategory(value || ''); setPage(0); }} />
           <Select allowClear placeholder="Tất cả trạng thái" value={status || undefined} options={[{ value: 'ACTIVE', label: 'Đang lưu kho' }, { value: 'HIDDEN', label: 'Đã ẩn' }]} onChange={(value) => { setStatus(value || ''); setPage(0); }} />
           <Button icon={<ReloadOutlined />} onClick={() => { setSearchText(''); setKeyword(''); setCategory(''); setStatus(''); setPage(0); }}>Đặt lại</Button>
@@ -241,15 +241,16 @@ export default function ProductsPage() {
       <Modal title={selectedProduct ? 'Cập nhật sản phẩm' : 'Thêm sản phẩm'} open={formOpen} onCancel={() => setFormOpen(false)} onOk={() => form.submit()} confirmLoading={busy} okText={selectedProduct ? 'Lưu thay đổi' : 'Tạo sản phẩm'} width={760}>
         <Form form={form} layout="vertical" onFinish={submitProduct}>
           <Form.Item name="name" label="Tên sản phẩm" rules={[{ required: true }]}><Input maxLength={200} /></Form.Item>
+          {selectedProduct?.dimensionsLocked && <Typography.Paragraph type="secondary">Kích thước đang khóa vì sản phẩm còn tồn, giữ chỗ hoặc có phiếu nhập/xuất đang xử lý.</Typography.Paragraph>}
           <div className="form-grid">
             <Form.Item name="sku" label="Mã SKU"><Input disabled placeholder="Tự động sinh khi lưu sản phẩm" /></Form.Item>
             <Form.Item name="category" label="Danh mục"><Select allowClear options={categories} /></Form.Item>
             <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true, message: 'Vui lòng chọn đơn vị tính.' }]} extra={productOptions.error || undefined}>
               <Select loading={productOptions.loading} options={(productOptions.data?.units ?? []).map((unit) => ({ value: unit, label: unit }))} placeholder="Chọn đơn vị hàng hóa" />
             </Form.Item>
-            <Form.Item name="lengthCm" label="Chiều dài (cm)" rules={[{ required: true, message: 'Nhập chiều dài.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber min={0.01} precision={2} className="full-width" /></Form.Item>
-            <Form.Item name="widthCm" label="Chiều rộng (cm)" rules={[{ required: true, message: 'Nhập chiều rộng.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber min={0.01} precision={2} className="full-width" /></Form.Item>
-            <Form.Item name="heightCm" label="Chiều cao (cm)" rules={[{ required: true, message: 'Nhập chiều cao.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber min={0.01} precision={2} className="full-width" /></Form.Item>
+            <Form.Item name="lengthCm" label="Chiều dài (cm)" rules={[{ required: true, message: 'Nhập chiều dài.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
+            <Form.Item name="widthCm" label="Chiều rộng (cm)" rules={[{ required: true, message: 'Nhập chiều rộng.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
+            <Form.Item name="heightCm" label="Chiều cao (cm)" rules={[{ required: true, message: 'Nhập chiều cao.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
           </div>
           <Form.Item name="description" label="Mô tả"><Input.TextArea rows={3} /></Form.Item>
         </Form>

@@ -22,7 +22,7 @@ const groups = [
       { key: '/inventory', label: 'Danh mục & Tồn kho', icon: <InboxOutlined />, roles: ADMIN },
       { key: '/inbound', label: 'Quản lý Nhập kho', icon: <ImportOutlined />, roles: ADMIN },
       { key: '/vehicles', label: 'Danh mục phương tiện', icon: <CarOutlined />, roles: ADMIN },
-      { key: '/outbound', label: 'Xuất kho & COD', icon: <ExportOutlined />, roles: ADMIN },
+      { key: '/outbound', label: 'Xuất kho', icon: <ExportOutlined />, roles: ADMIN },
     ],
   },
   {
@@ -75,9 +75,6 @@ export default function Sidebar({ collapsed }) {
         {!collapsed && (
           <div>
             <b>LogiStorage</b>
-            <div className="eyebrow" style={{ fontSize: 10 }}>
-              {isStaff ? 'Hệ thống Kho Thực địa' : 'WMS & Storage Pro'}
-            </div>
           </div>
         )}
       </div>

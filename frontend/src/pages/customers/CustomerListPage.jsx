@@ -1,18 +1,21 @@
 import InternalRecordModal from '../../components/forms/InternalRecordModal'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Input, Select, Table, Tag, Tooltip, Space, message } from 'antd'
+import { Button, Input, Modal, Select, Table, Tag, Tooltip, Space, message } from 'antd'
 import {
    SearchOutlined, ReloadOutlined, EyeOutlined, LockOutlined,
    PhoneOutlined, UserAddOutlined,
 } from '@ant-design/icons'
 import customerApi from '../../api/customerApi'
 import PageHeader from '../../components/common/PageHeader'
-import ConfirmModal from '../../components/common/ConfirmModal'
 import CustomerDetailDrawer from '../../components/forms/CustomerDetailDrawer'
 import CustomerCreateModal from '../../components/forms/CustomerCreateModal'
+import CustomerPlanChangeRequestsModal from '../../components/forms/CustomerPlanChangeRequestsModal'
 import { formatNumber } from '../../utils/formatCurrency'
 import { enumLabel } from '../../utils/enumLabels'
+import dayjs from 'dayjs'
+
+const PACKAGE_CAPACITY = { STANDARD: 100, PRO: 500, ENTERPRISE: 1500 }
 
 const PLAN_STYLE = {
   ENTERPRISE: { background: '#dce9ff', color: '#0057c2' },
@@ -35,7 +38,10 @@ export default function CustomerListPage() {
   const [accountStatus, setAccountStatus] = useState('all')
   const [detail, setDetail] = useState({ open: false, customer: null })
   const [createOpen, setCreateOpen] = useState(false)
+  const [planChangesOpen, setPlanChangesOpen] = useState(false)
   const [renewTarget, setRenewTarget] = useState(null)
+  const [renewPlan, setRenewPlan] = useState('STANDARD')
+  const [renewing, setRenewing] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -44,14 +50,26 @@ export default function CustomerListPage() {
       .finally(() => setLoading(false))
   }, [])
 
+  const startRenewal = (customer) => {
+    setRenewTarget(customer)
+    setRenewPlan(customer.plan ?? customer.contract?.type ?? 'STANDARD')
+  }
+
   const renewContract = async () => {
+    if (!renewTarget) return
+    setRenewing(true)
     try {
-      await customerApi.renewContract(renewTarget.id, 12)
+      await customerApi.renewContract(renewTarget.id, renewPlan)
       message.success(`Đã gia hạn hợp đồng ${renewTarget.id} thêm 12 tháng`)
+      setRenewTarget(null)
+      setDetail({ open: false, customer: null })
+      const refreshed = await customerApi.getAll({ page: 0, size: 100 })
+      setRows(refreshed)
     } catch (e) {
-      message.error(e?.response?.data?.message ?? 'Không thể gia hạn hợp đồng')
+      message.error(e?.response?.data?.error?.message ?? e?.response?.data?.message ?? e.message ?? 'Không thể gia hạn hợp đồng')
+    } finally {
+      setRenewing(false)
     }
-    setRenewTarget(null)
   }
 
   const filtered = rows.filter((r) =>
@@ -82,11 +100,11 @@ export default function CustomerListPage() {
     },
     { title: 'DUNG LƯỢNG THUÊ', dataIndex: 'capacity', align: 'right', render: (v) => <b className="mono">{formatNumber(v)} m³</b> },
     {
-      title: 'LƯU KHO (SKU / UNITS)', align: 'right',
+      title: 'LƯU KHO (SKU / ĐƠN VỊ)', align: 'right',
       render: (_, r) => (
         <div className="mono" style={{ fontSize: 12 }}>
           <b>{formatNumber(r.sku)} SKU</b>
-          <div className="text-muted">{formatNumber(r.units)} Units</div>
+          <div className="text-muted">{formatNumber(r.units)} đơn vị</div>
         </div>
       ),
     },
@@ -114,8 +132,11 @@ export default function CustomerListPage() {
       <PageHeader
         eyebrow="PORTAL QUẢN TRỊ / B2B PARTNERS"
         title="Quản lý Khách hàng Doanh nghiệp"
-        subtitle="Theo dõi hợp đồng kho, hạn mức dung lượng m³, công nợ lưu kho và trạng thái vận hành theo thời gian thực."
-        extra={<Button type="primary" icon={<UserAddOutlined />} onClick={() => setCreateOpen(true)}>Tạo hồ sơ khách hàng</Button>}
+
+        extra={<Space>
+          <Button onClick={() => setPlanChangesOpen(true)}>Yêu cầu nâng gói</Button>
+          <Button type="primary" icon={<UserAddOutlined />} onClick={() => setCreateOpen(true)}>Tạo hồ sơ khách hàng</Button>
+        </Space>}
       />
 
       <div className="card-flat" style={{ marginBottom: 16 }}>
@@ -133,19 +154,38 @@ export default function CustomerListPage() {
       <Table rowKey="id" loading={loading} columns={columns} dataSource={filtered}
         rowClassName={(r) => (r.account === 'LOCKED' ? 'row-danger' : '')}
         scroll={{ x: 1100 }}
-        pagination={{ total: filtered.length, pageSize: 20, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], showTotal: (t) => `Tổng cộng ${t} khách hàng` }} />
+        pagination={{ total: filtered.length, pageSize: 10, showSizeChanger: false, showTotal: (t) => `Tổng cộng ${t} khách hàng` }} />
 
       <CustomerDetailDrawer open={detail.open} customer={detail.customer}
         onClose={() => setDetail((d) => ({ ...d, open: false }))}
         onCreateInvoice={(c) => navigate('/invoices', { state: { createFor: c.id } })}
-        onRenew={setRenewTarget} />
+        onRenew={startRenewal} />
 
       <CustomerCreateModal open={createOpen} nextCode={`CUST-VN${String(rows.length + 1).padStart(2, '0')}`}
         onClose={() => setCreateOpen(false)} onCreated={(row) => setRows((rs) => [...rs, row])} />
 
-      <ConfirmModal open={!!renewTarget} title="Gia hạn hợp đồng"
-        content={`Gia hạn hợp đồng của ${renewTarget?.name} thêm 12 tháng?`}
-        onOk={renewContract} onCancel={() => setRenewTarget(null)} />
+      <CustomerPlanChangeRequestsModal open={planChangesOpen} onClose={() => setPlanChangesOpen(false)}
+        onChanged={() => customerApi.getAll({ page: 0, size: 100 }).then(setRows).catch(e => message.error(e.message))} />
+
+      <Modal open={!!renewTarget} title="Gia hạn hợp đồng" okText="Gia hạn 12 tháng" cancelText="Đóng"
+        confirmLoading={renewing} onOk={renewContract} onCancel={() => setRenewTarget(null)}>
+        {renewTarget?.contract?.endDate && (() => {
+          const nextStart = dayjs(renewTarget.contract.endDate).add(1, 'day')
+          const nextEnd = nextStart.add(12, 'month').subtract(1, 'day')
+          return <>
+            <p>Gia hạn hợp đồng của <b>{renewTarget.name}</b>. Thời hạn tự động thêm đúng 12 tháng:</p>
+            <p><b>{nextStart.format('DD/MM/YYYY')} – {nextEnd.format('DD/MM/YYYY')}</b></p>
+          </>
+        })()}
+        <div className="text-muted" style={{ marginBottom: 6 }}>Gói áp dụng cho kỳ hợp đồng mới</div>
+        <Select value={renewPlan} onChange={setRenewPlan} style={{ width: '100%' }}
+          options={Object.entries(PACKAGE_CAPACITY).map(([value, capacity]) => ({
+            value, label: `${enumLabel(value)} · ${formatNumber(capacity)} m³`,
+          }))} />
+        {Number(renewTarget?.debt ?? 0) > 0 && <div style={{ color: '#ba1a1a', marginTop: 12 }}>
+          Còn công nợ {formatNumber(renewTarget.debt)} ₫; không thể gia hạn trước khi thanh toán.
+        </div>}
+      </Modal>
       <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={() => customerApi.getAll({page:0,size:100}).then(setRows).catch(e => message.error(e.message))} />
     </div>
   )

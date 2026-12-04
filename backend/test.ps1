@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 $previousPassword = [Environment]::GetEnvironmentVariable('DB_PASSWORD', 'Process')
 $previousUrl = [Environment]::GetEnvironmentVariable('DB_URL', 'Process')
 $previousUsername = [Environment]::GetEnvironmentVariable('DB_USERNAME', 'Process')
+$previousMysqlPassword = [Environment]::GetEnvironmentVariable('MYSQL_PWD', 'Process')
 $mysqlServer = $null
 $mysqlReady = $false
 $securePassword = $null
@@ -54,20 +55,28 @@ try {
         }
         if (-not $mysqlReady) { throw "Temporary MySQL did not start. See $verifyDir\server.log" }
 
+        # Match the application's configured non-empty password setting without
+        # ever reusing a credential from the user's local MySQL instance.
+        $verificationPassword = [guid]::NewGuid().ToString('N')
+        "ALTER USER 'root'@'localhost' IDENTIFIED BY '$verificationPassword';" |
+            & $mysqlClient @clientArgs
+        if ($LASTEXITCODE -ne 0) { throw 'Could not configure the isolated MySQL account.' }
+        $env:MYSQL_PWD = $verificationPassword
+        $env:DB_PASSWORD = $verificationPassword
+
         $schemaPath = (Join-Path (Split-Path $PSScriptRoot) 'docs\warehouse_db.sql').Replace('\', '/')
         # Batch input stops on SQL errors; preserve Vietnamese text in Windows PowerShell.
         $previousOutputEncoding = $OutputEncoding
         try {
             $OutputEncoding = [Text.UTF8Encoding]::new($false)
-            Get-Content -LiteralPath $schemaPath -Raw -Encoding UTF8 |
+            (Get-Content -LiteralPath $schemaPath -Raw -Encoding UTF8) -replace '\bwarehouse_db\b', 'warehouse_db_test' |
                 & $mysqlClient @clientArgs --default-character-set=utf8mb4
         } finally {
             $OutputEncoding = $previousOutputEncoding
         }
         if ($LASTEXITCODE -ne 0) { throw 'Schema import into temporary MySQL failed.' }
-        $env:DB_URL = "jdbc:mysql://127.0.0.1:$verifyPort/warehouse_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8"
+        $env:DB_URL = "jdbc:mysql://127.0.0.1:$verifyPort/warehouse_db_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8"
         $env:DB_USERNAME = 'root'
-        $env:DB_PASSWORD = ''
         Write-Host "Testing with isolated MySQL on port $verifyPort. Diagnostics: $verifyDir"
     } elseif ($UseConfiguredDatabase -and [string]::IsNullOrEmpty($previousPassword)) {
         $databaseUser = if ($env:DB_USERNAME) { $env:DB_USERNAME } else { 'root' }
@@ -81,7 +90,11 @@ try {
     if ($Test) {
         $mavenArgs += @("-Dtest=$Test", 'test')
     } else {
-        $mavenArgs += @('clean', 'verify')
+        if ($env:DB_URL -notmatch '^jdbc:mysql://[^/]+/warehouse_db_test(?:\?|$)') {
+            throw 'Full integration tests require DB_URL pointing to warehouse_db_test. Use the default temporary database or configure a dedicated test database.'
+        }
+        if (-not $env:DB_USERNAME) { $env:DB_USERNAME = 'root' }
+        $mavenArgs += @('-Pmysql-integration', 'clean', 'verify')
     }
 
     & .\mvnw.cmd @mavenArgs
@@ -101,6 +114,7 @@ try {
     [Environment]::SetEnvironmentVariable('DB_PASSWORD', $previousPassword, 'Process')
     [Environment]::SetEnvironmentVariable('DB_URL', $previousUrl, 'Process')
     [Environment]::SetEnvironmentVariable('DB_USERNAME', $previousUsername, 'Process')
+    [Environment]::SetEnvironmentVariable('MYSQL_PWD', $previousMysqlPassword, 'Process')
     if ($null -ne $securePassword) {
         $securePassword.Dispose()
     }
