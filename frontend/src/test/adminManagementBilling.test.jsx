@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import invoiceApi from '../api/invoiceApi';
 import paymentApi from '../api/paymentApi';
+import servicePlanApi from '../api/servicePlanApi';
 import CustomerListPage from '../pages/customers/CustomerListPage';
 import InvoiceListPage from '../pages/invoices/InvoiceListPage';
 
@@ -24,6 +25,11 @@ afterEach(() => {
 describe('Admin customer management and billing', () => {
   it('creates a customer profile and displays the returned customer', async () => {
     const user = userEvent.setup();
+    vi.spyOn(servicePlanApi, 'getAll').mockResolvedValue([
+      { code: 'STANDARD', capacityM3: 100 },
+      { code: 'PRO', capacityM3: 500 },
+      { code: 'ENTERPRISE', capacityM3: 1500 },
+    ]);
     customerApiMock.getAll.mockResolvedValue([]);
     const createCustomer = customerApiMock.create.mockResolvedValue({
       id: 5,
@@ -46,7 +52,7 @@ describe('Admin customer management and billing', () => {
     const dialog = await screen.findByRole('dialog');
     for (const [label, value] of [
       ['Mã Số Thuế (MST) Doanh Nghiệp', '0312345678'],
-      ['Tên Doanh Nghiệp / Chủ Gian Hàng', 'Công ty thử'],
+      ['Tên Doanh Nghiệp', 'Công ty thử'],
       ['Họ Tên Người Đại Diện Pháp Lý', 'Nguyen Van A'],
       ['Số Điện Thoại Trực Vận Hành', '0900000000'],
       ['Email tài khoản Customer / nhận hóa đơn', 'customer@example.com'],

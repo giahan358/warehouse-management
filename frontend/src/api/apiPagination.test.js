@@ -3,6 +3,12 @@ import portalClient from './axiosClient';
 import userApi from './userApi';
 import { customerApi } from './customerPortalApi';
 
+// Exercise the HTTP pagination contract regardless of local/CI demo mode.
+vi.mock('./axiosClient', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, USE_MOCK: false };
+});
+
 afterEach(() => vi.restoreAllMocks());
 
 it('loads records beyond the first 100 for locally paginated lists', async () => {
