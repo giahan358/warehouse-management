@@ -17,7 +17,7 @@ describe('Customer outbound requests', () => {
     vi.spyOn(customerApi.outbound, 'getStatusCounts').mockResolvedValue({});
     vi.spyOn(customerApi.outbound, 'getMyCodOrders').mockResolvedValue({ items: [], meta: { totalElements: 0 } });
     vi.spyOn(customerApi.inventory, 'getList').mockResolvedValue({
-      items: [{ productId: 7, sku: 'SKU-7', productName: 'Hàng mẫu', available: 10 }],
+      items: [{ productId: 7, sku: 'SKU-7', productName: 'Hàng mẫu', available: 1000 }],
       meta: { totalElements: 1 },
     });
     const createOrder = vi.spyOn(customerApi.outbound, 'create').mockResolvedValue({ id: 52 });
@@ -33,7 +33,9 @@ describe('Customer outbound requests', () => {
     const productSelect = within(dialog).getAllByRole('combobox').find((input) => input.id.endsWith('productId'));
     await user.click(productSelect);
     await user.click(await screen.findByText(/SKU-7 · Hàng mẫu/));
-    await user.type(within(dialog).getByPlaceholderText('Số lượng xuất'), '2');
+    const quantityInput = within(dialog).getByPlaceholderText('Số lượng xuất');
+    await user.type(quantityInput, '100');
+    expect(quantityInput).toHaveValue('100');
 
     const carrierSelect = within(dialog).getByRole('combobox', { name: 'Đơn vị vận chuyển' });
     await user.click(carrierSelect);
@@ -51,7 +53,7 @@ describe('Customer outbound requests', () => {
       paymentMethod: undefined,
       codAmount: 0,
       note: undefined,
-      items: [{ productId: 7, quantityRequested: 2 }],
+      items: [{ productId: 7, quantityRequested: 100 }],
     }));
     expect(await screen.findByText('Đã gửi yêu cầu xuất kho.')).toBeInTheDocument();
   }, 10000); // This full Ant Design form flow needs extra headroom on CI runners.

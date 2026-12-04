@@ -39,6 +39,13 @@ const codStatusLabels = {
   RETURNED: 'Đã hoàn hàng',
 };
 
+function formatRequestedQuantity(value) {
+  if (value == null || value === '') return '';
+  const formatted = String(value);
+  if (!formatted.includes('.')) return formatted;
+  return formatted.replace(/0+$/, '').replace(/\.$/, '');
+}
+
 export default function OutboundPage() {
   const [page, setPage] = useState(0);
   const [codPage, setCodPage] = useState(0);
@@ -337,7 +344,7 @@ export default function OutboundPage() {
                   {fields.map(({ key, name, ...restField }) => (
                     <Row gutter={8} key={key} align="middle">
                       <Col flex="auto"><Form.Item {...restField} name={[name, 'productId']} rules={[{ required: true, message: 'Chọn sản phẩm.' }]}><Select showSearch optionFilterProp="label" placeholder="Chọn hàng tồn kho" options={(inventory.data?.items || []).map((item) => ({ value: item.productId, label: `${item.sku} · ${item.productName} (khả dụng ${formatNumber(item.available)})` }))} /></Form.Item></Col>
-                      <Col flex="180px"><Form.Item {...restField} name={[name, 'quantityRequested']} rules={[{ required: true, message: 'Nhập số lượng xuất.' }]}><InputNumber min={0.001} precision={3} className="full-width" placeholder="Số lượng xuất" /></Form.Item></Col>
+                      <Col flex="180px"><Form.Item {...restField} name={[name, 'quantityRequested']} rules={[{ required: true, message: 'Nhập số lượng xuất.' }]}><InputNumber min={0.001} precision={3} formatter={formatRequestedQuantity} className="full-width" placeholder="Số lượng xuất" /></Form.Item></Col>
                       <Col><Button danger type="text" icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(name)} /></Col>
                     </Row>
                   ))}

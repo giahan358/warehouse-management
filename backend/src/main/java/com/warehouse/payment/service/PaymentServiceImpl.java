@@ -344,7 +344,7 @@ public class PaymentServiceImpl implements PaymentService {
         List<CodPaidInvoiceResponse> paidInvoices = new ArrayList<>();
         for (Invoice invoice : invoices) {
             paymentRepository.findLockedByInvoiceIdAndPaymentMethodAndStatus(
-                            invoice.getId(), PaymentMethod.VNPAY, PaymentStatus.PENDING)
+                            invoice.getId(), PaymentMethod.VNPAY.name(), PaymentStatus.PENDING.name())
                     .forEach(payment -> payment.setStatus(PaymentStatus.FAILED));
             Payment payment = new Payment();
             payment.setInvoiceId(invoice.getId());

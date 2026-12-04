@@ -20,7 +20,8 @@ public class InvoiceOverdueScheduler {
     @Scheduled(cron = "0 5 0 * * *", zone = "Asia/Ho_Chi_Minh")
     @Transactional
     public void markOverdueInvoices() {
-        invoiceRepository.findByStatusAndDueDateBefore(InvoiceStatus.UNPAID, LocalDate.now(BUSINESS_ZONE))
+        invoiceRepository.findLockedByStatusAndDueDateBefore(
+                        InvoiceStatus.UNPAID.name(), LocalDate.now(BUSINESS_ZONE))
                 .forEach(invoice -> invoice.setStatus(InvoiceStatus.OVERDUE));
     }
 }

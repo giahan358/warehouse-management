@@ -24,11 +24,22 @@ import com.warehouse.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import com.warehouse.auth.dto.AuthUserResponse;
+import com.warehouse.common.enums.LoginMethod;
+import com.warehouse.common.enums.UserRole;
+import com.warehouse.common.enums.UserStatus;
+import com.warehouse.security.JwtService;
+import java.time.LocalDateTime;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -48,6 +59,10 @@ class EmailNotificationControllerSecurityTest {
     @MockitoBean private EmailService emailService;
     @MockitoBean private UserRepository userRepository;
     @MockitoBean private CustomerRepository customerRepository;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private JwtService jwtService;
+    private String staffEmail;
+    private Long staffId;
 
     @DynamicPropertySource
     static void mysqlTestDatabase(DynamicPropertyRegistry registry) {
@@ -64,6 +79,27 @@ class EmailNotificationControllerSecurityTest {
         return url;
     }
 
+    @BeforeEach
+    void createStaffAccount() {
+        staffEmail = "email-security-" + UUID.randomUUID() + "@example.test";
+        jdbc.update(
+                """
+                INSERT INTO users (full_name, email, login_method, role, status, email_verified, created_at)
+                VALUES (?, ?, 'EMAIL', 'WAREHOUSE_STAFF', 'ACTIVE', TRUE, ?)
+                """,
+                "Email security test",
+                staffEmail,
+                LocalDateTime.now());
+        staffId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, staffEmail);
+    }
+
+    @AfterEach
+    void removeStaffAccount() {
+        if (staffEmail != null) {
+            jdbc.update("DELETE FROM users WHERE email = ?", staffEmail);
+        }
+    }
+
     @Test
     void warehouseStaffCanListTheirScopedEmailHistory() throws Exception {
         when(emailService.getHistory(eq("staff@example.com"), eq("WAREHOUSE_STAFF"), isNull(),
@@ -77,6 +113,27 @@ class EmailNotificationControllerSecurityTest {
                 .andExpect(jsonPath("$.data.totalElements").value(0));
         verify(emailService).getHistory(eq("staff@example.com"), eq("WAREHOUSE_STAFF"), isNull(),
                 isNull(), isNull(), any(Pageable.class));
+    }
+    void warehouseStaffCanListScopedEmailHistoryWithSessionPrincipal() throws Exception {
+        String token = jwtService.createToken(new AuthUserResponse(
+                staffId,
+                "Email security test",
+                staffEmail,
+                null,
+                UserRole.WAREHOUSE_STAFF,
+                UserStatus.ACTIVE,
+                LoginMethod.EMAIL,
+                true,
+                null,
+                null,
+                null,
+                false)).accessToken();
+
+        mvc.perform(get("/api/v1/email-notifications")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.totalElements").value(0));
     }
 
     @Test
