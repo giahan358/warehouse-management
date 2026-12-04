@@ -473,7 +473,8 @@ class PaymentServiceImplTest {
         when(users.findByEmailIgnoreCase("admin@example.com")).thenReturn(Optional.of(admin));
         when(invoices.findLockedById(77L)).thenReturn(Optional.of(invoice));
         when(payments.existsByInvoiceIdAndStatus(77L, PaymentStatus.SUCCESS)).thenReturn(false);
-        when(payments.findLockedByInvoiceIdAndPaymentMethodAndStatus(77L, PaymentMethod.VNPAY, PaymentStatus.PENDING))
+        when(payments.findLockedByInvoiceIdAndPaymentMethodAndStatus(
+                77L, PaymentMethod.VNPAY.name(), PaymentStatus.PENDING.name()))
                 .thenReturn(List.of(pendingVnpay));
         PaymentServiceImpl service = service();
 

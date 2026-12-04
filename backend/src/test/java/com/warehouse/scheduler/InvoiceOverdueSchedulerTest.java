@@ -26,13 +26,13 @@ class InvoiceOverdueSchedulerTest {
     void marksOnlyRepositorySelectedUnpaidOverdueInvoices() {
         Invoice overdue = new Invoice();
         overdue.setStatus(InvoiceStatus.UNPAID);
-        when(invoices.findByStatusAndDueDateBefore(InvoiceStatus.UNPAID,
+        when(invoices.findLockedByStatusAndDueDateBefore(InvoiceStatus.UNPAID.name(),
                 LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")))).thenReturn(List.of(overdue));
 
         scheduler.markOverdueInvoices();
 
         assertEquals(InvoiceStatus.OVERDUE, overdue.getStatus());
-        verify(invoices).findByStatusAndDueDateBefore(InvoiceStatus.UNPAID,
+        verify(invoices).findLockedByStatusAndDueDateBefore(InvoiceStatus.UNPAID.name(),
                 LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")));
     }
 }
