@@ -79,7 +79,7 @@ export default function InboundListPage() {
       title: 'MÃ PHIẾU ASN', dataIndex: 'id',
       render: (v, r) => <span className="mono-link" style={r.status === 'CANCELLED' ? { color: '#727786' } : undefined}>{r.status === 'CANCELLED' && <span style={{ color: '#ba1a1a' }}>⊗ </span>}{v}</span>,
     },
-    { title: 'KHÁCH HÀNG & ZONE', dataIndex: 'customer' },
+    { title: 'KHÁCH HÀNG', dataIndex: 'customer' },
     {
       title: 'THỜI GIAN HẸN & XE',
       render: (_, r) => (
