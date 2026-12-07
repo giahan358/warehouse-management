@@ -125,16 +125,32 @@ export default function StaffInboundSchedulePage() {
       ),
     },
     {
-      title: 'DỰ KIẾN KHAI BÁO & XE', width: 230,
-      render: (_, r) => (
+      title: 'SỐ LƯỢNG NHẬP & XE', width: 280,
+      render: (_, r) => {
+        const difference = r.actual == null ? null : Math.round((r.actual - r.qty) * 1000) / 1000
+        return (
         <div>
           <div className="mono" style={{ fontWeight: 600 }}><CarOutlined /> {r.truck}</div>
           <div style={{ fontSize: 12 }}>
-            <b>{r.qtyLabel}</b> <span className="text-muted">/ {r.skuCount} SKU{r.skuSuffix ? ` ${r.skuSuffix}` : ''}</span>
+            Khai báo: <b>{r.qtyLabel}</b> <span className="text-muted">/ {r.skuCount} SKU{r.skuSuffix ? ` ${r.skuSuffix}` : ''}</span>
           </div>
-          {r.progress != null && <Progress percent={r.progress} size="small" showInfo={false} strokeColor={r.progress === 100 ? '#006767' : '#0057c2'} style={{ marginBottom: 0 }} />}
+          {r.actual == null ? <div className="text-muted" style={{ fontSize: 12 }}>Chưa kiểm đếm</div> : <>
+            <div style={{ fontSize: 12 }}>Thực đếm: <b>{formatNumber(r.actual)} kiện</b>
+              {difference !== 0 && <span style={{ color: difference < 0 ? '#ba1a1a' : '#ad6800' }}> · {difference < 0 ? 'Thiếu' : 'Dư'}: {formatNumber(Math.abs(difference))} kiện</span>}
+              {difference === 0 && <span style={{ color: '#006767' }}> · Đủ số lượng</span>}
+            </div>
+            {r.damaged > 0 && <>
+              <div style={{ fontSize: 12, color: '#ba1a1a' }}>Hỏng: {formatNumber(r.damaged)} kiện</div>
+              <div style={{ fontSize: 12 }}>{r.status === 'CONFIRMED' ? 'Nhập kho khả dụng' : 'Hàng tốt dự kiến nhập'}: <b>{formatNumber(r.unloaded)} kiện</b></div>
+            </>}
+          </>}
+          {r.progress != null && <div>
+            <span className="text-muted" style={{ fontSize: 11 }}>Tỷ lệ thực đếm / khai báo</span>
+            <Progress percent={r.progress} size="small" showInfo={false} strokeColor={difference === 0 ? '#006767' : '#0057c2'} style={{ marginBottom: 0 }} />
+          </div>}
         </div>
-      ),
+        )
+      },
     },
     {
       title: 'CỬA DOCK TIẾP NHẬN', width: 170,

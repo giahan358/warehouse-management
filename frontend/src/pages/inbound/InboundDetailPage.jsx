@@ -13,11 +13,11 @@ import PageHeader from '../../components/common/PageHeader'
 import Loading from '../../components/common/Loading'
 import SegmentedBar from '../../components/common/SegmentedBar'
 import ConfirmModal from '../../components/common/ConfirmModal'
-import { APPEARANCE_OPTIONS } from '../../constants/statuses'
+import InboundDamageFields from '../../components/forms/InboundDamageFields'
 import { enumLabel } from '../../utils/enumLabels'
 import { formatNumber } from '../../utils/formatCurrency'
 import { formatDateTime } from '../../utils/formatDate'
-import { formatCountingNote } from '../../utils/inboundCountingNote'
+import { formatCountingNote, isDamageAppearance } from '../../utils/inboundCountingNote'
 
 const isCounted = (l) => l.actual !== null && l.actual !== undefined
 const diffOf = (l) => (isCounted(l) ? l.actual - l.expected : 0)
@@ -108,7 +108,8 @@ export default function InboundDetailPage() {
       itemId: l.itemId,
       actualQuantity: l.actual == null ? null : l.actual - (drafts[l.sku]?.damaged ?? l.damaged ?? 0),
       damagedQuantity: drafts[l.sku]?.damaged ?? l.damaged,
-      note: formatCountingNote(drafts[l.sku]?.appearance ?? l.appearance, drafts[l.sku]?.note ?? l.note),
+      note: formatCountingNote((drafts[l.sku]?.damaged ?? l.damaged ?? 0) > 0
+        ? (drafts[l.sku] ?? l).appearance : 'OK', drafts[l.sku]?.note ?? l.note),
     })),
   })
 
@@ -122,6 +123,11 @@ export default function InboundDetailPage() {
   }
 
   const saveDraft = async () => {
+    const missingAppearance = lines.find(line => {
+      const value = reportDrafts[line.sku] ?? line
+      return value.damaged > 0 && !isDamageAppearance(value.appearance)
+    })
+    if (missingAppearance) return message.error(`Chọn tình trạng hư hỏng cho ${missingAppearance.name}`)
     try {
       const savedResult = await inboundApi.saveDraft(id, buildPayload())
       applyAssignedLocations(savedResult)
@@ -152,13 +158,14 @@ export default function InboundDetailPage() {
       return
     }
     if (selectedDraft.damaged > selectedLine.actual) return message.error('Số hàng hỏng vượt tổng số thực đếm')
+    if (selectedDraft.damaged > 0 && !isDamageAppearance(selectedDraft.appearance)) return message.error('Chọn tình trạng hư hỏng trước khi lưu')
     setReportSaving(true)
     try {
       const saved = await inboundApi.saveDraft(id, buildPayload(reportDrafts))
       applyAssignedLocations(saved)
       setLines((current) => current.map((line) => {
         const draft = reportDrafts[line.sku]
-        return draft ? { ...line, appearance: draft.appearance, damaged: draft.damaged, note: draft.note.trim() } : line
+        return draft ? { ...line, appearance: draft.damaged > 0 ? draft.appearance : 'OK', damaged: draft.damaged, note: draft.note.trim() } : line
       }))
       message.success(`Đã lưu tạm biên bản cho ${selectedLine.name}. Chọn mặt hàng lệch tiếp theo.`)
     } catch (error) {
@@ -181,6 +188,11 @@ export default function InboundDetailPage() {
   }, [allCounted, lines, startDiscrepancyReport])
 
   const doConfirm = async () => {
+    const missingAppearance = lines.find(line => {
+      const value = reportDrafts[line.sku] ?? line
+      return value.damaged > 0 && !isDamageAppearance(value.appearance)
+    })
+    if (missingAppearance) return message.error(`Chọn tình trạng hư hỏng cho ${missingAppearance.name}`)
     const invalid = lines.find(line => (reportDrafts[line.sku]?.damaged ?? line.damaged ?? 0) > (line.actual ?? 0))
     if (invalid) return message.error(`Số hàng hỏng của ${invalid.name} vượt tổng số thực đếm`)
     const missing = lines.find((line) => isAbnormal(line) && !reportDrafts[line.sku]?.note?.trim() && !line.note?.trim())
@@ -241,8 +253,10 @@ export default function InboundDetailPage() {
   if (loading || !receipt) return <Loading />
 
   const visibleLines = onlyAbnormal ? lines.filter(isAbnormal) : lines
-  const allDiscrepanciesReported = lines.filter(isAbnormal).every((line) =>
-    reportDrafts[line.sku]?.note?.trim() || line.note?.trim())
+  const allDiscrepanciesReported = lines.filter(isAbnormal).every((line) => {
+    const value = reportDrafts[line.sku] ?? line
+    return value.note?.trim() && (!(value.damaged > 0) || isDamageAppearance(value.appearance))
+  })
 
   const columns = [
     {
@@ -443,16 +457,8 @@ export default function InboundDetailPage() {
               <b>{line.name}</b><div className="mono text-muted">{line.sku}</div>
               <div style={{ marginTop: 6 }}>Dự kiến: <b>{formatNumber(line.expected)}</b> · Thực đếm: <b>{formatNumber(line.actual)}</b> · Chênh lệch: <b style={{ color: '#ba1a1a' }}>{formatNumber(difference)} {line.unit}</b></div>
             </div>
-            <div className="text-muted" style={{ marginBottom: 4 }}>Tình trạng ngoại quan</div>
-            <Select style={{ width: '100%', marginBottom: 12 }} value={draft.appearance} options={APPEARANCE_OPTIONS}
-              disabled={!canCount}
-              onChange={(appearance) => setReportDrafts((current) => ({ ...current, [reportSku]: { ...current[reportSku], appearance } }))} />
-            {(draft.appearance !== 'OK' || draft.damaged > 0) && <>
-              <div className="text-muted">Số hàng hư hỏng trong tổng số thực đếm</div>
-              <InputNumber aria-label={`Số hàng hư hỏng ${line.sku}`} min={0} max={line.actual ?? 0}
-                value={draft.damaged} disabled={!canCount} style={{ width: '100%', marginBottom: 12 }}
-                onChange={(value) => setReportDrafts(current => ({ ...current, [reportSku]: { ...current[reportSku], damaged: value ?? 0 } }))} />
-            </>}
+            <InboundDamageFields value={draft} actual={line.actual} sku={line.sku} disabled={!canCount}
+              onChange={(patch) => setReportDrafts(current => ({ ...current, [reportSku]: { ...current[reportSku], ...patch } }))} />
             <div className="text-muted" style={{ marginBottom: 4 }}>Ghi chú & biên bản {missingNote && <span style={{ color: '#ba1a1a' }}>(bắt buộc)</span>}</div>
             <Input.TextArea rows={4} value={draft.note}
               onChange={(event) => setReportDrafts((current) => ({ ...current, [reportSku]: { ...current[reportSku], note: event.target.value } }))}
@@ -555,24 +561,18 @@ function LineDetailModal({ line, receiptId, readOnly = false, onClose, onSave })
       footer={readOnly ? <Button onClick={onClose}>Đóng</Button> : undefined}
       onOk={() => {
         if (readOnly) return onClose()
-        if (mustReport && !form.note.trim()) return message.error('Dòng lệch/hư hỏng cần ghi chú biên bản')
-        onSave(line.sku, form)
+        if (form.damaged > (line.actual ?? 0)) return message.error('Số hàng hỏng vượt tổng số thực đếm')
+        if (form.damaged > 0 && !isDamageAppearance(form.appearance)) return message.error('Chọn tình trạng hư hỏng trước khi lưu')
+        if (mustReport && !form.note?.trim()) return message.error('Dòng lệch/hư hỏng cần ghi chú biên bản')
+        onSave(line.sku, { ...form, appearance: form.damaged > 0 ? form.appearance : 'OK' })
       }}
     >
       <div style={{ marginBottom: 12 }}>
         <b>{line.name}</b>
         <div className="text-muted">Dự kiến {formatNumber(line.expected)} • Thực đếm {line.actual ?? '—'} {line.unit.toLowerCase()}</div>
       </div>
-      <div className="text-muted" style={{ marginBottom: 4 }}>Tình trạng ngoại quan</div>
-      <Select style={{ width: '100%', marginBottom: 12 }} value={form.appearance} options={APPEARANCE_OPTIONS}
-        disabled={readOnly}
-        onChange={(appearance) => setForm((f) => ({ ...f, appearance }))} />
-      {(form.appearance !== 'OK' || form.damaged > 0) && <>
-      <div className="text-muted" style={{ marginBottom: 4 }}>Số hàng hư hỏng trong tổng số thực đếm</div>
-      <InputNumber min={0} max={line.actual ?? undefined} precision={0} style={{ width: '100%', marginBottom: 12 }} value={form.damaged}
-        disabled={readOnly}
-        onChange={(damaged) => setForm((f) => ({ ...f, damaged: damaged ?? 0 }))} />
-      </>}
+      <InboundDamageFields value={form} actual={line.actual} sku={line.sku} disabled={readOnly}
+        onChange={(patch) => setForm(current => ({ ...current, ...patch }))} />
       <div className="text-muted" style={{ marginBottom: 4 }}>Ghi chú & biên bản {mustReport && <span style={{ color: '#ba1a1a' }}>(bắt buộc)</span>}</div>
       <Input.TextArea rows={3} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
         disabled={readOnly}
