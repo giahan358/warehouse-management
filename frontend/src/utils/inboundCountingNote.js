@@ -1,5 +1,9 @@
 import { APPEARANCE_OPTIONS } from '../constants/statuses'
 
+export function isDamageAppearance(appearance) {
+  return APPEARANCE_OPTIONS.some(option => option.value !== 'OK' && option.value === appearance)
+}
+
 // Older receipts stored enum codes in the note. Read both those codes and the
 // displayed labels while keeping the editable note separate from appearance.
 export function parseCountingNote(value) {

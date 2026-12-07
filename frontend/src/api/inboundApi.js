@@ -11,6 +11,8 @@ export const normalizeReceipt = (receipt) => {
   const receiptId = receipt.id
   const code = receipt.receiptCode ?? String(receipt.id ?? '')
   const expected = toNumber(receipt.declaredTotal)
+  const damaged = toNumber(receipt.damagedTotal)
+  const actual = receipt.actualTotal == null ? null : toNumber(receipt.actualTotal) + damaged
   return {
     ...receipt,
     id: code,
@@ -27,12 +29,13 @@ export const normalizeReceipt = (receipt) => {
     qty: expected,
     qtyLabel: `${fmtQty(expected)} kiện`,
     declared: expected,
-    actual: receipt.actualTotal == null ? null : toNumber(receipt.actualTotal) + toNumber(receipt.damagedTotal),
+    actual,
+    damaged,
     unloaded: receipt.actualTotal == null ? 0 : toNumber(receipt.actualTotal),
     skuCount: receipt.itemCount ?? '—',
     plan: receipt.servicePackage ?? '',
     phase: phaseFor(receipt.status),
-    progress: expected > 0 && receipt.actualTotal != null ? Math.min(100, Math.round(toNumber(receipt.actualTotal) / expected * 100)) : null,
+    progress: expected > 0 && actual != null ? Math.min(100, Math.round(actual / expected * 100)) : null,
     status: receipt.status,
   }
 }
