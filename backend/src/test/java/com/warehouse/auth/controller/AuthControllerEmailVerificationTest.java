@@ -30,6 +30,10 @@ class AuthControllerEmailVerificationTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue(response.getBody().contains("method=\"post\""));
         assertTrue(response.getBody().contains(TOKEN));
+        assertEquals("same-origin", response.getHeaders().getFirst("Referrer-Policy"));
+        assertEquals("no-store", response.getHeaders().getFirst("Cache-Control"));
+        assertEquals("default-src 'none'; form-action 'self'; frame-ancestors 'none'",
+                response.getHeaders().getFirst("Content-Security-Policy"));
         verifyNoInteractions(authService);
     }
 

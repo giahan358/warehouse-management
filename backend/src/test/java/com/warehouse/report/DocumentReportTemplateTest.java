@@ -28,7 +28,18 @@ class DocumentReportTemplateTest {
         for (int i = 1; i <= 35; i++) {
             rows.add(Map.of("c1", "SKU-" + i, "c2", "Thùng giấy", "c3", "100", "c4", "Ghi chú hàng hóa"));
         }
-        var print = JasperFillManager.fillReport(DocumentReportTemplate.compile(), parameters,
+        // Boot's nested dependencies are absent from java.class.path on hosting.
+        // The report compiler must resolve them through the application classloader instead.
+        var flatClasspath = System.getProperty("java.class.path");
+        net.sf.jasperreports.engine.JasperReport report;
+        try {
+            System.setProperty("java.class.path", "");
+            report = DocumentReportTemplate.compile();
+        } finally {
+            if (flatClasspath == null) System.clearProperty("java.class.path");
+            else System.setProperty("java.class.path", flatClasspath);
+        }
+        var print = JasperFillManager.fillReport(report, parameters,
                 new JRMapCollectionDataSource(rows));
         byte[] bytes = JasperExportManager.exportReportToPdf(print);
         Path preview = Path.of("target", "report-preview.pdf");

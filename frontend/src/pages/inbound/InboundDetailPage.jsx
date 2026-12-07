@@ -353,20 +353,9 @@ export default function InboundDetailPage() {
         />
       </div>
 
-      {/* Chọn SKU để kiểm đếm thủ công + tiến độ */}
+      {/* Tiến độ kiểm đếm */}
       <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col xs={24} lg={14}>
-          <div className="card-flat" style={{ height: '100%' }}>
-            <Select
-              showSearch allowClear size="large" value={activeSku ?? undefined}
-              onChange={(sku) => setActiveSku(sku ?? null)}
-              optionFilterProp="label" style={{ width: '100%' }}
-              placeholder="Tìm và chọn SKU trong phiếu để kiểm đếm"
-              options={lines.map((line) => ({ value: line.sku, label: `${line.sku} · ${line.name}` }))}
-            />
-          </div>
-        </Col>
-        <Col xs={24} lg={10}>
+        <Col span={24}>
           <div className="card-flat" style={{ height: '100%' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
               <span className="eyebrow">Tiến độ kiểm đếm thực địa</span>
@@ -475,7 +464,7 @@ export default function InboundDetailPage() {
                   onSuccess(row)
                   setReportFiles((current) => current.map((entry) => entry.uid === file.uid
                     ? { ...entry, id: row.id, name: row.originalFileName, status: 'done' } : entry))
-                } catch (error) { onError(error); message.error(error?.response?.data?.message ?? 'Không tải được file') }
+                } catch (error) { onError(error); message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? 'Không tải được file') }
               }} onChange={({ fileList }) => setReportFiles(fileList)} onRemove={async (file) => {
                 if (file.id) await inboundAttachmentApi.remove(id, line.itemId, file.id)
                 return true
@@ -594,7 +583,7 @@ function LineDetailModal({ line, receiptId, readOnly = false, onClose, onSave })
             const row = await inboundAttachmentApi.upload(receiptId, line.itemId, file)
             onSuccess(row)
             setFiles((current) => current.map((entry) => entry.uid === file.uid ? { ...entry, id: row.id, name: row.originalFileName, status: 'done' } : entry))
-          } catch (error) { onError(error); message.error(error?.response?.data?.message ?? 'Không tải được file') }
+          } catch (error) { onError(error); message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? 'Không tải được file') }
         }} onChange={({ fileList }) => setFiles(fileList)} onRemove={async (file) => {
           if (file.id) await inboundAttachmentApi.remove(receiptId, line.itemId, file.id)
           return true

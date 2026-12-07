@@ -43,7 +43,7 @@ export default function Header() {
     ],
     onClick: ({ key }) => {
       if (key === 'password') setAccountMode('password')
-      if (key === 'logout') { logout(); navigate('/login') }
+      if (key === 'logout') { logout(); navigate('/login', { replace: true }) }
     },
   }
 

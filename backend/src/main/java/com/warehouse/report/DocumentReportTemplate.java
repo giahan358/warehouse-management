@@ -2,8 +2,9 @@ package com.warehouse.report;
 
 import java.awt.Color;
 import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JasperCompileManager;
+import net.sf.jasperreports.engine.DefaultJasperReportsContext;
 import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.jdt.JRJdtCompiler;
 import net.sf.jasperreports.engine.design.*;
 import net.sf.jasperreports.engine.type.HorizontalTextAlignEnum;
 import net.sf.jasperreports.engine.type.TextAdjustEnum;
@@ -94,7 +95,8 @@ final class DocumentReportTemplate {
         footer.setHeight(20);
         add(footer, "\"Trang \" + $V{PAGE_NUMBER}", 0, 0, 535, 18, 8, false, true);
         design.setPageFooter(footer);
-        return JasperCompileManager.compileReport(design);
+        // Resolve report classes through Boot's classloader rather than javac's flat classpath.
+        return new JRJdtCompiler(DefaultJasperReportsContext.getInstance()).compileReport(design);
     }
 
     private static void cell(JRDesignBand band, String expression, int x, int width,

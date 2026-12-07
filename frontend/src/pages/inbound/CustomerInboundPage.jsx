@@ -36,6 +36,7 @@ import { toApiDateTime, timeSlotForExpectedAt } from '../../utils/customerDateTi
 import useApiData from '../../utils/useApiData';
 import { formatDate, formatNumber } from '../../utils/customerFormatters';
 import { enumLabel } from '../../utils/enumLabels';
+import { formatQuantityInput } from '../../utils/quantityInput';
 
 const pageSize = 10;
 
@@ -403,7 +404,7 @@ export default function InboundPage() {
                 {fields.map(({ key, name, ...restField }) => (
                   <Row gutter={8} key={key} align="middle">
                     <Col flex="auto"><Form.Item {...restField} name={[name, 'productId']} rules={[{ required: true, message: 'Chọn sản phẩm.' }]}><Select showSearch optionFilterProp="label" placeholder="Chọn sản phẩm" loading={products.loading} options={(products.data?.items || []).map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` }))} /></Form.Item></Col>
-                    <Col flex="180px"><Form.Item {...restField} name={[name, 'expectedQuantity']} rules={[{ required: true, message: 'Nhập số lượng.' }]}><InputNumber min={0.001} precision={3} className="full-width" placeholder="Số lượng khai báo" /></Form.Item></Col>
+                    <Col flex="180px"><Form.Item {...restField} name={[name, 'expectedQuantity']} rules={[{ required: true, message: 'Nhập số lượng.' }]}><InputNumber min={0.001} precision={3} formatter={formatQuantityInput} className="full-width" placeholder="Số lượng khai báo" /></Form.Item></Col>
                     <Col><Button danger type="text" icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(name)} /></Col>
                   </Row>
                 ))}
@@ -466,7 +467,7 @@ export default function InboundPage() {
       <Modal title={selectedItem ? 'Cập nhật số lượng sản phẩm' : 'Thêm sản phẩm vào phiếu'} open={itemOpen} onCancel={() => { setItemOpen(false); setSelectedItem(null); }} onOk={() => itemForm.submit()} confirmLoading={busy} okText={selectedItem ? 'Cập nhật' : 'Thêm'}>
         <Form form={itemForm} layout="vertical" onFinish={addReceiptItem}>
           {!selectedItem && <Form.Item name="productId" label="Sản phẩm" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" loading={products.loading} options={(products.data?.items || []).map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` }))} /></Form.Item>}
-          <Form.Item name="expectedQuantity" label="Số lượng khai báo" rules={[{ required: true }]}><InputNumber min={0.001} precision={3} className="full-width" /></Form.Item>
+          <Form.Item name="expectedQuantity" label="Số lượng khai báo" rules={[{ required: true }]}><InputNumber min={0.001} precision={3} formatter={formatQuantityInput} className="full-width" /></Form.Item>
         </Form>
       </Modal>
       <Modal title="Ảnh biên bản chênh lệch" open={evidenceOpen} zIndex={2000} onCancel={closeEvidence} footer={<Button onClick={closeEvidence}>Đóng</Button>} width={720}>
