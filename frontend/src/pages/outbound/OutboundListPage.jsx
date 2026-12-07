@@ -1,3 +1,4 @@
+import { outboundPaymentLabel } from '../../utils/outboundPayment'
 import { useNavigate } from 'react-router-dom'
 import OutboundActions from '../../components/forms/OutboundActions'
 import { useCallback, useEffect, useState } from 'react'
@@ -73,6 +74,7 @@ export default function OutboundListPage() {
   }
 
   const columns = [
+    { title: 'THU TIỀN HÀNG', render: (_, r) => outboundPaymentLabel(r), width: 220 },
     { title: 'MÃ PHIẾU XUẤT', dataIndex: 'id', width: 130, render: (v) => <span className="mono-link">{v}</span> },
     {
       title: 'MÃ VẬN ĐƠN', width: 190,
@@ -102,7 +104,7 @@ export default function OutboundListPage() {
         </div>
       ),
     },
-    { title: 'TRẠNG THÁI VẬN CHUYỂN', dataIndex: 'status', align: 'center', render: (v) => <StatusTag map={OUTBOUND_STATUS} status={v} /> },
+    { title: 'TRẠNG THÁI VẬN CHUYỂN', dataIndex: 'status', align: 'center', render: (v, r) => <StatusTag map={OUTBOUND_STATUS} status={v} label={r.pickupCompleted ? 'Đã nhận tại kho' : undefined} /> },
     {
       title: 'ĐỐI SOÁT COD', align: 'center',
       render: (_, r) => {

@@ -39,8 +39,8 @@ describe('Customer outbound requests', () => {
     await user.click(carrierSelect);
     await user.click(await screen.findByText('Nhận tại kho'));
 
-    expect(within(dialog).getByLabelText('Địa chỉ giao hàng')).toBeDisabled();
-    expect(within(dialog).getByLabelText('Phương thức thanh toán')).toBeDisabled();
+    expect(within(dialog).queryByLabelText('Địa chỉ giao hàng')).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Thu tiền hàng')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Gửi yêu cầu' }));
 
     await waitFor(() => expect(createOrder).toHaveBeenCalledWith({

@@ -1,3 +1,4 @@
+import { outboundPaymentLabel } from '../../utils/outboundPayment'
 import OutboundActions from '../../components/forms/OutboundActions'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Input, Modal, Select, Table, message } from 'antd'
@@ -58,6 +59,7 @@ export default function StaffOutboundPage() {
       const updated = await outboundApi.updateStatus(order.orderId ?? order.id, next)
       const savedStatus = updated?.status ?? next
       await load()
+      if (updated?.pickupCompleted) { message.success(`${order.id}: Đã nhận tại kho`); return }
       message.success(`${order.id}: ${FULFILLMENT_STATUS[order.status]?.label ?? order.status} → ${FULFILLMENT_STATUS[savedStatus]?.label ?? savedStatus}`)
     } catch (error) {
       message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không cập nhật được trạng thái đơn')
@@ -78,7 +80,7 @@ export default function StaffOutboundPage() {
     if (!trackingForm.carrier || !trackingForm.trackingCode.trim()) return message.error('Vui lòng chọn đơn vị vận chuyển và nhập mã vận đơn')
     try {
       const id = trackingOrder.orderId ?? trackingOrder.id
-      await outboundApi.updateTracking(id, trackingForm.carrier, trackingForm.trackingCode.trim())
+      await outboundApi.updateTracking(id, trackingOrder.carrierCode, trackingForm.trackingCode.trim())
       await outboundApi.updateStatus(id, 'IN_DELIVERY')
       setTrackingOrder(null)
       await load()
@@ -99,7 +101,9 @@ export default function StaffOutboundPage() {
       case 'PICKING':
         return <Button type="primary" size="small" onClick={() => advance(r)}>Xác nhận đóng gói</Button>
       case 'PACKED':
-        return <Button size="small" icon={<InboxOutlined />} onClick={() => openTracking(r)}>Bàn giao xe 3PL</Button>
+        return r.carrierCode === 'SELF_PICKUP'
+          ? <Button size="small" onClick={() => Modal.confirm({ title: 'Xác nhận nhận tại kho', content: 'Xác nhận đã bàn giao hàng cho người nhận tại kho?', okText: 'Đã bàn giao', cancelText: 'Hủy', onOk: () => advance(r, 'DELIVERED') })}>Xác nhận đã nhận tại kho</Button>
+          : <Button size="small" icon={<InboxOutlined />} onClick={() => openTracking(r)}>Bàn giao xe 3PL</Button>
       case 'IN_DELIVERY':
         return <span style={{ display: 'inline-flex', gap: 8 }}>
           <Button size="small" onClick={() => advance(r, 'DELIVERED')}>Đã giao</Button>
@@ -111,6 +115,7 @@ export default function StaffOutboundPage() {
   }
 
   const columns = [
+    { title: 'THU TIỀN HÀNG', render: (_, r) => outboundPaymentLabel(r), width: 220 },
  {title:'Thao tác đơn xuất',width:220,render:(_,r) => <OutboundActions order={r} onDone={load} />},
     {
       title: 'MÃ ĐƠN XUẤT / THỜI GIAN', width: 190,
@@ -126,7 +131,7 @@ export default function StaffOutboundPage() {
       title: 'ĐƠN VỊ VẬN CHUYỂN (3PL)', width: 200,
       render: (_, r) => <div><span className={`code-chip${r.carrierTone === 'gray' ? ' gray' : ''}`}><CarOutlined /> {r.carrier}</span><div className="mono text-muted">{r.tracking}</div></div>,
     },
-    { title: 'TRẠNG THÁI QUY TRÌNH', dataIndex: 'status', render: (v) => <StatusTag map={FULFILLMENT_STATUS} status={v} /> },
+    { title: 'TRẠNG THÁI QUY TRÌNH', dataIndex: 'status', render: (v, r) => <StatusTag map={FULFILLMENT_STATUS} status={v} label={r.pickupCompleted ? 'Đã nhận tại kho' : undefined} /> },
     {
       title: 'THAO TÁC NHÂN VIÊN', align: 'right', width: 250,
       render: (_, r) => (
@@ -207,14 +212,14 @@ export default function StaffOutboundPage() {
             {
               title: 'TRẠNG THÁI HIỆN TẠI', width: 220,
               render: (_, r) => {
-                const next = FULFILLMENT_NEXT[r.status]
+                const next = r.carrierCode === 'SELF_PICKUP' && r.status === 'PACKED' ? 'DELIVERED' : FULFILLMENT_NEXT[r.status]
                 return (
                   <Select
                     size="small" style={{ width: 190 }} value={r.status} disabled={!next || r.status === 'PACKED'}
                     onChange={(to) => advance(r, to)}
                     options={[
-                      { value: r.status, label: FULFILLMENT_STATUS[r.status].label },
-                      ...(next ? [{ value: next, label: `→ ${FULFILLMENT_STATUS[next].label}` }] : []),
+                      { value: r.status, label: r.pickupCompleted ? 'Đã nhận tại kho' : FULFILLMENT_STATUS[r.status].label },
+                      ...(next ? [{ value: next, label: `→ ${r.carrierCode === 'SELF_PICKUP' && next === 'DELIVERED' ? 'Đã nhận tại kho' : FULFILLMENT_STATUS[next].label}` }] : []),
                     ]}
                   />
                 )
@@ -236,7 +241,7 @@ export default function StaffOutboundPage() {
         okText="Lưu và bàn giao" cancelText="Hủy" onCancel={() => setTrackingOrder(null)} onOk={submitTracking}>
         <div style={{ fontWeight: 600, marginBottom: 4 }}>Đơn vị vận chuyển</div>
         <Select style={{ width: '100%', marginBottom: 12 }} placeholder="Chọn đơn vị vận chuyển"
-          value={trackingForm.carrier} options={carrierOptions}
+          disabled value={trackingOrder?.carrierCode} options={carrierOptions}
           onChange={(carrier) => setTrackingForm((form) => ({ ...form, carrier }))} />
         <div style={{ fontWeight: 600, marginBottom: 4 }}>Mã vận đơn</div>
         <Input value={trackingForm.trackingCode} placeholder="Nhập mã vận đơn"

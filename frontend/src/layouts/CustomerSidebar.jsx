@@ -1,3 +1,4 @@
+import BrandLogo from '../components/common/BrandLogo';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -24,9 +25,9 @@ const navigation = [
   { key: '/customer/inbound', icon: <InboxOutlined />, label: 'Đăng ký & Lịch nhập' },
   { key: '/customer/outbound', icon: <ShoppingCartOutlined />, label: 'Yêu cầu xuất kho' },
   { key: '/customer/products', icon: <ShopOutlined />, label: 'Danh mục sản phẩm' },
-  { key: '/customer/invoices', icon: <CreditCardOutlined />, label: 'Hóa đơn & Cước phí' },
+  { key: '/customer/invoices', icon: <CreditCardOutlined />, label: 'Hóa đơn dịch vụ kho' },
   { key: '/customer/emails', icon: <MailOutlined />, label: 'Thông báo email' },
-  { key: '/customer/profile', icon: <BankOutlined />, label: 'Hồ sơ & Doanh nghiệp' },
+  { key: '/customer/profile', icon: <BankOutlined />, label: 'Hồ sơ Doanh nghiệp' },
 ];
 
 export default function CustomerSidebar({ user }) {
@@ -42,7 +43,7 @@ export default function CustomerSidebar({ user }) {
   return (
     <aside className="customer-sidebar">
       <div className="customer-brand">
-        <div className="customer-brand-mark"><ShopOutlined /></div>
+        <BrandLogo size={36} />
         <div><strong>LogiStorage</strong><span>Customer Portal</span></div>
       </div>
       <div className="customer-account">

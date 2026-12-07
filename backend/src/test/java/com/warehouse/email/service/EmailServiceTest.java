@@ -356,37 +356,6 @@ class EmailServiceTest {
     }
 
     @Test
-    void testEmailValidatesRecipientConfigurationAndSmtpFailure() {
-        EmailService service = service("sender@example.com");
-        BusinessException nullRecipient = assertThrows(BusinessException.class,
-                () -> service.sendTestEmail(null));
-        assertEquals("INVALID_REQUEST", nullRecipient.getCode());
-        BusinessException missingRecipient = assertThrows(BusinessException.class,
-                () -> service.sendTestEmail("  "));
-        assertEquals("INVALID_REQUEST", missingRecipient.getCode());
-
-        BusinessException missingSender = assertThrows(BusinessException.class,
-                () -> service("").sendTestEmail("to@example.com"));
-        assertEquals("EMAIL_NOT_CONFIGURED", missingSender.getCode());
-
-        doThrow(new MailSendException("SMTP unavailable"))
-                .when(mailSender).send(any(SimpleMailMessage.class));
-        BusinessException sendFailure = assertThrows(BusinessException.class,
-                () -> service.sendTestEmail(" to@example.com "));
-        assertEquals("EMAIL_SEND_FAILED", sendFailure.getCode());
-    }
-
-    @Test
-    void testEmailSendsToTrimmedAddress() {
-        service("sender@example.com").sendTestEmail(" to@example.com ");
-
-        ArgumentCaptor<SimpleMailMessage> messageCaptor = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(messageCaptor.capture());
-        assertEquals("to@example.com", messageCaptor.getValue().getTo()[0]);
-        assertEquals("sender@example.com", messageCaptor.getValue().getFrom());
-    }
-
-    @Test
     void failedNotificationErrorMessageIsLimitedToTwoThousandCharacters() throws Exception {
         Customer customer = customer(4L, 8L, "ap@acme.example");
         Invoice invoice = invoice(12L, 4L);

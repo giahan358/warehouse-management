@@ -1,7 +1,8 @@
+import BrandLogo from '../components/common/BrandLogo'
 import { Menu } from 'antd'
 import {
   AppstoreOutlined, ShopOutlined, InboxOutlined, ImportOutlined,
-  ExportOutlined, FileTextOutlined, SafetyCertificateOutlined, ContainerOutlined,
+  ExportOutlined, FileTextOutlined, SafetyCertificateOutlined,
   CheckSquareOutlined, AimOutlined, MailOutlined, CarOutlined
 } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -28,7 +29,7 @@ const groups = [
   {
     title: 'TÀI CHÍNH & HỆ THỐNG',
     items: [
-      { key: '/invoices', label: 'Hóa đơn & Phí VNPay', icon: <FileTextOutlined />, roles: ADMIN },
+      { key: '/invoices', label: 'Hóa đơn dịch vụ kho', icon: <FileTextOutlined />, roles: ADMIN },
       { key: '/users', label: 'Tài khoản', icon: <SafetyCertificateOutlined />, roles: ADMIN },
       { key: '/emails', label: 'Lịch sử gửi email', icon: <MailOutlined />, roles: ADMIN },
     ],
@@ -71,7 +72,7 @@ export default function Sidebar({ collapsed }) {
   return (
     <>
       <div className="sider-brand">
-        <ContainerOutlined style={{ fontSize: 24, color: '#0057c2' }} />
+        <BrandLogo size={36} />
         {!collapsed && (
           <div>
             <b>LogiStorage</b>

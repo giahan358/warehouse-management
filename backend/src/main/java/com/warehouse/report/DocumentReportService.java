@@ -53,9 +53,27 @@ public class DocumentReportService {
         order.items().forEach(item -> rows.add(row(item.sku(), item.productName(),
                 "Yêu cầu: " + item.quantityRequested() + "\nThực xuất: " + value(item.quantityActual()),
                 value(item.unit()) + (item.note() == null ? "" : " | " + item.note()))));
+        boolean selfPickup = order.carrier() == com.warehouse.common.enums.Carrier.SELF_PICKUP;
         String meta = "Người nhận: " + value(order.recipientName()) + " | SĐT: " + value(order.recipientPhone())
-                + "\nDVVC: " + value(order.carrier()) + "\nMã vận đơn: " + value(order.trackingCode());
-        return render("PHIẾU XUẤT KHO / BÀN GIAO", order.orderCode(), order.customerName(), statusLabel(order.status().name()), meta, rows, true);
+                + "\nHình thức nhận: " + (selfPickup ? "Nhận tại kho" : "Giao hàng")
+                + "\nĐVVC: " + (selfPickup ? "Không có" : value(order.carrier()))
+                + "\nMã vận đơn: " + (selfPickup ? "Không có" : value(order.trackingCode()))
+                + "\nTiền hàng: " + outboundCollectionLabel(order)
+                + (order.carrier() == com.warehouse.common.enums.Carrier.SELF_PICKUP ? ""
+                    : "\nPhí vận chuyển thanh toán trực tiếp với đơn vị vận chuyển, ngoài tiền thu hộ.");
+        String status = selfPickup && order.status() == com.warehouse.common.enums.OutboundStatus.DELIVERED
+                ? "Đã nhận tại kho" : statusLabel(order.status().name());
+        return render("PHIẾU XUẤT KHO / BÀN GIAO", order.orderCode(), order.customerName(), status, meta, rows, true);
+    }
+
+    private String outboundCollectionLabel(OutboundOrderDetailResponse order) {
+        if (order.carrier() == com.warehouse.common.enums.Carrier.SELF_PICKUP) return "Không thu hộ — nhận tại kho";
+        if (order.paymentMethod() == null) return "Không thu hộ tiền hàng";
+        return switch (order.paymentMethod()) {
+            case COD -> "Thu hộ COD: " + order.codAmount() + " đ";
+            case PAID_EXTERNALLY, NO_CHARGE, NO_COLLECTION -> "Không thu hộ tiền hàng";
+            default -> "Không thu hộ tiền hàng";
+        };
     }
 
     public byte[] invoice(Long id, SessionPrincipal actor) {

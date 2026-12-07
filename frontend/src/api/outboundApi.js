@@ -13,8 +13,9 @@ const normalizeOrder = (order) => ({
   customer: order.customerName ?? '—',
   receiver: order.recipientName ?? '—',
   phone: order.recipientPhone ?? '',
-  address: order.deliveryAddress ?? '—',
+  address: order.carrier === 'SELF_PICKUP' ? 'Nhận tại kho SGU' : order.deliveryAddress ?? '—',
   carrier: displayCarrier(order.carrier),
+  pickupCompleted: order.carrier === 'SELF_PICKUP' && order.status === 'DELIVERED',
   carrierCode: ['GHN', 'VIETTEL_POST', 'SELF_PICKUP'].includes(order.carrier) ? order.carrier : null,
   tracking: order.trackingCode ?? '—',
   waybill: order.trackingCode ?? '—',
@@ -47,7 +48,7 @@ const normalizeDetail = async (order) => {
       avail: toNumber(inventory?.available) + (order.status === 'PENDING' && inventory ? toNumber(item.quantityRequested) : 0),
     }
   }))
-  return { ...normalizeOrder(order), contract: '', dock: '—', items }
+  return { ...normalizeOrder(order), contract: '', items }
 }
 
 export const getAll = async (params) => (await unwrapPage(await axiosClient.get('/outbound-orders', { params }))).items.map(normalizeOrder)

@@ -78,9 +78,13 @@ class ServicePlanIntegrationTest {
     }
 
     @Test
-    void catalogueRequiresAuthenticationAndIsNotAvailableToWarehouseStaff() throws Exception {
-        mvc.perform(get("/api/v1/service-plans")).andExpect(status().isUnauthorized());
+    void catalogueIsPublicWhileSubscriptionAndBillingRemainProtected() throws Exception {
+        mvc.perform(get("/api/v1/service-plans")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/service-plans/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/service-plans/billing/1").param("date", "2026-12-01")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/service-plans").with(authentication(auth("staff@example.test", UserRole.WAREHOUSE_STAFF))))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/service-plans/me").with(authentication(auth("staff@example.test", UserRole.WAREHOUSE_STAFF))))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/service-plans").with(authentication(auth("owner@example.test", UserRole.CUSTOMER))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[1].code").value("PRO"))

@@ -70,10 +70,11 @@ public class PaymentServiceImpl implements PaymentService {
     private final String frontendBaseUrl;
     private final boolean mockEnabled;
     private final String activeProfiles;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     public PaymentServiceImpl(PaymentRepository paymentRepository, InvoiceRepository invoiceRepository,
             OutboundOrderRepository orderRepository, CustomerRepository customerRepository,
-            UserRepository userRepository,
+            UserRepository userRepository, org.springframework.context.ApplicationEventPublisher eventPublisher,
             @Value("${app.vnpay.tmn-code:}") String tmnCode,
             @Value("${app.vnpay.hash-secret:}") String hashSecret,
             @Value("${app.vnpay.pay-url:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}") String payUrl,
@@ -86,6 +87,7 @@ public class PaymentServiceImpl implements PaymentService {
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
         this.tmnCode = tmnCode;
         this.hashSecret = hashSecret;
         this.payUrl = payUrl;
@@ -180,6 +182,9 @@ public class PaymentServiceImpl implements PaymentService {
             payment.setStatus(PaymentStatus.FAILED);
         }
         paymentRepository.save(payment);
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            eventPublisher.publishEvent(new InvoicePaidEvent(invoice.getId()));
+        }
         return ipn("00", "Confirm Success");
     }
 

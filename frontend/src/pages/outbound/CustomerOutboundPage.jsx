@@ -28,6 +28,7 @@ import CustomerPageHeader from '../../components/common/CustomerPageHeader';
 import CustomerStatusTag from '../../components/common/CustomerStatusTag';
 import useApiData from '../../utils/useApiData';
 import { formatCurrency, formatDate, formatNumber } from '../../utils/customerFormatters';
+import { outboundPaymentLabel, shippingFeeNotice } from '../../utils/outboundPayment';
 import { enumLabel } from '../../utils/enumLabels';
 
 const pageSize = 10;
@@ -50,14 +51,17 @@ export default function OutboundPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [busy, setBusy] = useState(false);
   const [prefillLoading, setPrefillLoading] = useState(false);
+  const [businessProfile, setBusinessProfile] = useState(null);
   const [form] = Form.useForm();
 
   useEffect(() => {
     if (!createOpen) return;
     let active = true;
+    setBusinessProfile(null);
     setPrefillLoading(true);
     customerApi.profile.get().then((profile) => {
       if (!active || !profile) return;
+      setBusinessProfile(profile);
       const defaults = {
         recipientName: profile.legalRepresentative?.trim() || profile.businessName || '',
         recipientPhone: profile.phone || '',
@@ -107,6 +111,11 @@ export default function OutboundPage() {
   };
 
   const submitCreate = async (values) => {
+    if (busy) return;
+    if (prefillLoading) {
+      message.info('Đang tải hồ sơ doanh nghiệp, vui lòng thử lại sau giây lát.');
+      return;
+    }
     const selfPickup = values.carrier === 'SELF_PICKUP';
     const productIds = values.items.map((item) => item.productId);
     if (new Set(productIds).size !== productIds.length) {
@@ -134,6 +143,28 @@ export default function OutboundPage() {
 
     setBusy(true);
     try {
+      const normalizeText = (value) => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+      const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^84(?=\d{9}$)/, '0');
+      const profileMatches = businessProfile
+        && [businessProfile.legalRepresentative, businessProfile.businessName]
+          .some((name) => normalizeText(name) && normalizeText(name) === normalizeText(values.recipientName))
+        && normalizePhone(businessProfile.phone)
+        && normalizePhone(businessProfile.phone) === normalizePhone(values.recipientPhone)
+        && normalizeText(businessProfile.address)
+        && normalizeText(businessProfile.address) === normalizeText(values.deliveryAddress);
+      if (!selfPickup && values.paymentMethod === 'COD' && profileMatches) {
+        const confirmed = await new Promise((resolve) => {
+          Modal.confirm({
+            title: 'Xác nhận thu hộ COD',
+            content: 'Người nhận đang trùng thông tin doanh nghiệp. Bạn có chắc cần thu hộ tiền hàng cho đơn này?',
+            okText: 'Vẫn thu hộ COD',
+            cancelText: 'Quay lại chỉnh sửa',
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+          });
+        });
+        if (!confirmed) return;
+      }
       await customerApi.outbound.create({
         recipientName: values.recipientName,
         recipientPhone: values.recipientPhone,
@@ -178,8 +209,9 @@ export default function OutboundPage() {
     },
     { title: 'Vận chuyển', dataIndex: 'carrier', key: 'carrier', render: (value, record) => <div>{enumLabel(value, 'Chưa chọn')}{record.trackingCode && <span className="customer-tracking-code table-subtext">{record.trackingCode}</span>}</div> },
     { title: 'Số mặt hàng', dataIndex: 'itemCount', key: 'itemCount', render: (value) => formatNumber(value) },
+    { title: 'Thu tiền hàng', key: 'collection', render: (_, record) => outboundPaymentLabel(record) },
     { title: 'COD', dataIndex: 'codAmount', key: 'codAmount', render: (value, record) => record.paymentMethod === 'COD' ? formatCurrency(value) : '—' },
-    { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value) => <CustomerStatusTag status={value} /> },
+    { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value, record) => <CustomerStatusTag status={value} label={record.carrier === 'SELF_PICKUP' && value === 'DELIVERED' ? 'Đã nhận tại kho' : undefined} /> },
     {
       title: 'Thao tác',
       key: 'actions',
@@ -206,7 +238,6 @@ export default function OutboundPage() {
     { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value) => <span className="customer-code-link">{value}</span> },
     { title: 'SL yêu cầu', dataIndex: 'quantityRequested', key: 'quantityRequested', render: (value) => formatNumber(value) },
     { title: 'SL thực tế', dataIndex: 'quantityActual', key: 'quantityActual', render: (value) => formatNumber(value) },
-    { title: 'Đơn giá dịch vụ', dataIndex: 'unitPrice', key: 'unitPrice', render: formatCurrency },
   ];
 
   const codColumns = [
@@ -215,8 +246,6 @@ export default function OutboundPage() {
     { title: 'Trạng thái giao hàng', dataIndex: 'shippingStatus', key: 'shippingStatus', render: (value) => <CustomerStatusTag status={value} /> },
     { title: 'Trạng thái đối soát', dataIndex: 'codStatus', key: 'codStatus', render: (value) => <CustomerStatusTag status={value} label={codStatusLabels[value]} /> },
     { title: 'Tiền thu hộ', dataIndex: 'codAmount', key: 'codAmount', render: formatCurrency },
-    { title: 'Đã cấn trừ', dataIndex: 'offsetTotal', key: 'offsetTotal', render: formatCurrency },
-    { title: 'Còn lại', dataIndex: 'remainingAmount', key: 'remainingAmount', render: formatCurrency },
   ];
 
   return (
@@ -294,13 +323,13 @@ export default function OutboundPage() {
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ paymentMethod: 'VNPAY', items: [{}] }}
+          initialValues={{ paymentMethod: 'NO_COLLECTION', items: [{}] }}
           onValuesChange={(changedValues, allValues) => {
             if (!Object.prototype.hasOwnProperty.call(changedValues, 'carrier')) return;
             if (allValues.carrier === 'SELF_PICKUP') {
               form.setFieldsValue({ paymentMethod: undefined, codAmount: undefined });
             } else if (!allValues.paymentMethod) {
-              form.setFieldsValue({ paymentMethod: 'VNPAY' });
+              form.setFieldsValue({ paymentMethod: 'NO_COLLECTION' });
             }
           }}
           onFinish={submitCreate}
@@ -318,13 +347,15 @@ export default function OutboundPage() {
             {({ getFieldValue }) => {
               const selfPickup = getFieldValue('carrier') === 'SELF_PICKUP';
               return <>
-                <Form.Item name="deliveryAddress" label="Địa chỉ giao hàng" rules={[{ required: !selfPickup, message: 'Nhập địa chỉ giao hàng.' }]}>
-                  <Input.TextArea disabled={selfPickup} maxLength={500} rows={2} />
-                </Form.Item>
-                <Row gutter={12}>
-                  <Col xs={24} md={12}><Form.Item name="paymentMethod" label="Phương thức thanh toán" rules={[{ required: !selfPickup, message: 'Chọn phương thức thanh toán.' }]}><Select disabled={selfPickup} options={[{ value: 'VNPAY', label: enumLabel('VNPAY') }, { value: 'COD', label: 'Thu tiền khi giao hàng (COD)' }]} /></Form.Item></Col>
-                  <Col xs={24} md={12}>{!selfPickup && getFieldValue('paymentMethod') === 'COD' && <Form.Item name="codAmount" label="Số tiền thu hộ" rules={[{ required: true, message: 'Nhập số tiền thu hộ.' }, { type: 'number', min: 1, message: 'Số tiền thu hộ phải lớn hơn 0.' }]}><InputNumber min={1} precision={0} className="full-width" addonAfter="đ" /></Form.Item>}</Col>
-                </Row>
+                {!selfPickup && <Form.Item name="deliveryAddress" label="Địa chỉ giao hàng" rules={[{ required: !selfPickup, message: 'Nhập địa chỉ giao hàng.' }]}>
+                  <Input.TextArea maxLength={500} rows={2} />
+                </Form.Item>}
+                {!selfPickup && <Row gutter={12}>
+                  <Col xs={24} md={12}><Form.Item name="paymentMethod" label="Thu tiền hàng" rules={[{ required: !selfPickup, message: 'Chọn hình thức thu tiền hàng.' }]}><Select disabled={selfPickup} options={[{ value: 'NO_COLLECTION', label: enumLabel('NO_COLLECTION') }, { value: 'COD', label: 'Thu hộ COD' }]} /></Form.Item></Col>
+                  <Col xs={24} md={12}>{!selfPickup && getFieldValue('paymentMethod') === 'COD' && <Form.Item name="codAmount" label="Số tiền hàng cần thu từ người nhận" rules={[{ required: true, message: 'Nhập số tiền thu hộ.' }, { type: 'number', min: 1, message: 'Số tiền thu hộ phải lớn hơn 0.' }]}><InputNumber min={1} precision={0} className="full-width" addonAfter="đ" /></Form.Item>}</Col>
+                </Row>}
+                {!selfPickup && <Typography.Paragraph type="secondary">{shippingFeeNotice}</Typography.Paragraph>}
+                {!selfPickup && getFieldValue('paymentMethod') === 'NO_COLLECTION' && <Typography.Paragraph type="secondary">Doanh nghiệp tự xử lý thanh toán với người nhận hoặc đơn không phát sinh tiền hàng. Có thể ghi thông tin thanh toán trong ghi chú.</Typography.Paragraph>}
               </>;
             }}
           </Form.Item>
@@ -354,8 +385,10 @@ export default function OutboundPage() {
           <>
             <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
               <Descriptions.Item label="Mã đơn"><span className="customer-code-link">{selectedOrder.orderCode}</span></Descriptions.Item>
-              <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedOrder.status} /></Descriptions.Item>
+              <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedOrder.status} label={selectedOrder.carrier === 'SELF_PICKUP' && selectedOrder.status === 'DELIVERED' ? 'Đã nhận tại kho' : undefined} /></Descriptions.Item>
               <Descriptions.Item label="Ngày tạo">{formatDate(selectedOrder.createdAt, true)}</Descriptions.Item>
+              <Descriptions.Item label="Thu tiền hàng">{outboundPaymentLabel(selectedOrder)}</Descriptions.Item>
+              {selectedOrder.paymentMethod === 'COD' && <Descriptions.Item label="Tiền hàng thu hộ">{formatCurrency(selectedOrder.codAmount)}</Descriptions.Item>}
               <Descriptions.Item label="Người nhận">{selectedOrder.recipientName}</Descriptions.Item>
               <Descriptions.Item label="Điện thoại">{selectedOrder.recipientPhone}</Descriptions.Item>
               <Descriptions.Item label="Vận đơn">{selectedOrder.trackingCode ? <span className="customer-tracking-code">{selectedOrder.trackingCode}</span> : '—'}</Descriptions.Item>

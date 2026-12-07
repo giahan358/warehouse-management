@@ -99,7 +99,7 @@ class OutboundOrderMysqlRollbackTest {
     @Test
     void insufficientLaterSkuRollsBackOrderAndEarlierInventoryReservation() {
         CreateOutboundOrderRequest request = new CreateOutboundOrderRequest(
-                "Receiver", "0900000000", "Test address", PaymentMethod.VNPAY, null, null, null,
+                "Receiver", "0900000000", "Test address", PaymentMethod.NO_COLLECTION, null, null, null,
                 List.of(new OutboundItemRequest(firstProductId, new BigDecimal("2.000")),
                         new OutboundItemRequest(secondProductId, new BigDecimal("2.000"))));
 

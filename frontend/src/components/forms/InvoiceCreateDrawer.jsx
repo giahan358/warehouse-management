@@ -135,6 +135,9 @@ export default function InvoiceCreateDrawer({ open, onClose, onCreated, defaultC
           <Select placeholder="Chọn khách hàng B2B" showSearch optionFilterProp="label"
             options={customers.filter((c) => c.account !== 'LOCKED').map((c) => ({ value: c.id, label: `${c.name} (${c.id})` }))} />
         </Form.Item>
+        {Number(selectedCustomer?.debt) > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+          title={`Doanh nghiệp còn ${formatCurrency(selectedCustomer.debt)} chưa thanh toán`}
+          description="Bao gồm các hóa đơn chưa thanh toán hoặc quá hạn. Bạn vẫn có thể lập hóa đơn kỳ mới; công nợ cũ được theo dõi riêng, không tự cộng lại vào hóa đơn này." />}
         {selectedCustomer && <Alert type="info" showIcon style={{ marginBottom: 16 }}
           title={`Gói kỳ cước ${selectedPlan?.code ?? selectedCustomer.plan} · ${selectedPlan?.capacityM3 ?? selectedCustomer.capacity} m³`}
           description={selectedPlan?.monthlyFee ? 'Đã gợi ý phí thuê một tháng và biểu phí nhập/xuất. Nhập số lượng sử dụng thực tế trước khi phát hành.' : 'Chưa có phí thuê tháng phù hợp. Cấu hình biểu phí hoặc nhập đơn giá đã thống nhất với khách hàng.'} />}

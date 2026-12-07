@@ -1,142 +1,167 @@
-**1\. Tổng quan đề tài**
+# LogiStorage · Kho SGU
 
-Tên đề tài: Hệ thống quản lý kho hàng và dịch vụ lưu trữ cho cửa hàng/doanh nghiệp.
+Hệ thống quản lý kho dùng chung và dịch vụ lưu trữ cho nhiều doanh nghiệp. Mỗi doanh nghiệp quản lý sản phẩm của mình, đăng ký nhập kho, theo dõi tồn và yêu cầu xuất về doanh nghiệp hoặc đến người nhận được chỉ định.
 
-Hệ thống cung cấp dịch vụ tiếp nhận, lưu trữ và xuất hàng cho nhiều khách hàng. Khách hàng có thể đăng ký lịch nhập kho, theo dõi tồn kho, yêu cầu xuất hàng và thanh toán phí dịch vụ.
+## 1. Phạm vi nghiệp vụ
 
-Đây không phải website bán hàng: sản phẩm thuộc sở hữu của khách hàng; hệ thống không quản lý giỏ hàng mua sắm hay doanh thu bán sản phẩm. Phí trong hệ thống là phí dịch vụ kho.
+- Ba vai trò: Admin, nhân viên kho (WAREHOUSE_STAFF) và Customer (doanh nghiệp thuê kho).
+- Trang giới thiệu công khai hiển thị ba gói dịch vụ; nút đăng nhập chính mở cổng Customer. Cổng nội bộ vẫn truy cập riêng tại /login.
+- Đăng ký bằng email, xác minh email khi được bật; hỗ trợ đăng nhập Google OAuth2 cho Customer.
+- Quản lý hồ sơ doanh nghiệp, hợp đồng, biểu phí, sản phẩm, vị trí và sức chứa kho.
+- Nhập kho theo số lượng thực nhận; xuất kho theo yêu cầu và số thực soạn.
+- Giao hàng theo chỉ định hoặc nhận trực tiếp tại kho; hỗ trợ thu hộ COD.
+- Hóa đơn dịch vụ kho thanh toán qua VNPay Sandbox; email thông báo và chứng từ PDF.
 
-**Phạm vi nghiệp vụ được giữ lại**
+Hàng thuộc doanh nghiệp gửi kho. Hệ thống không quản lý hoạt động mua hàng từ nhà cung cấp, giá bán sản phẩm, giỏ hàng hoặc thanh toán tiền hàng trực tuyến cho người nhận. Tiền hàng COD, phí vận chuyển và phí dịch vụ kho là ba khoản riêng.
 
-- Đăng nhập bằng Google OAuth2.
-- Ba vai trò: Admin, Nhân viên kho, Khách hàng.
-- Quản lý khách hàng, sản phẩm và tồn kho.
-- Đăng ký lịch nhập kho, tiếp nhận và xác nhận số lượng hàng thực tế.
-- Tạo yêu cầu xuất kho, xử lý và cập nhật trạng thái xuất hàng.
-- Lập hóa đơn phí dịch vụ, thanh toán VNPay Sandbox và hỗ trợ COD ở mức đơn giản.
-- Phần tiền COD còn lại sau khi cấn trừ hóa đơn được chuyển cho khách ngoài hệ thống; ứng dụng không ghi nhận khoản chuyển này.
-- Dashboard và thống kê cơ bản cho từng vai trò.
-- Kiểm thử API bằng Swagger UI, viết báo cáo và tổ chức source code rõ ràng.
+## 2. Luồng đăng ký, hồ sơ và hợp đồng
 
-**2\. Công nghệ sử dụng**
+1. Người dùng xem gói tại trang giới thiệu, đăng ký tài khoản Customer rồi xác minh email nếu hệ thống yêu cầu; hoặc đăng nhập bằng Google.
+2. Customer chưa có hồ sơ phải hoàn tất thông tin doanh nghiệp, liên hệ, email nhận hóa đơn và chọn gói dịch vụ.
+3. Backend cấp dung tích theo gói và tự tạo hợp đồng ACTIVE có thời hạn 12 tháng khi lưu hồ sơ mới. Luồng hiện tại không có bước chờ Admin duyệt hợp đồng ban đầu.
+4. Admin xem, quản lý hợp đồng và biểu phí; hợp đồng mới không được tạo trùng với hợp đồng đang tồn tại theo điều kiện hệ thống.
+5. Customer có thể yêu cầu nâng gói; Admin duyệt để áp dụng vào đầu tháng kế tiếp. Hạ gói chỉ thực hiện khi gia hạn và phải đáp ứng điều kiện dung tích tồn cùng lượng đang giữ chỗ.
+6. Gia hạn mở trong tháng cuối hợp đồng, bị chặn khi còn số dư hóa đơn chưa thanh toán. Hợp đồng kế tiếp bắt đầu ngay sau hợp đồng cũ, kéo dài 12 tháng.
 
-| **Thành phần** | **Công nghệ** | **Mục đích** |
-| --- | --- | --- |
-| Frontend | React + Vite, Vites | Xây dựng giao diện web và test |
-| UI | Ant Design | Bảng dữ liệu, form, modal, menu, dashboard |
-| Điều hướng | React Router | Chuyển trang theo chức năng và vai trò |
-| Gọi API | Axios | Kết nối Frontend với Backend |
-| Backend | Java 17+ + Spring Boot 3.x | Xây dựng REST API |
-| Báo cáo PDF | JasperReports Library 7.1.1 + JasperReports PDF exporter | Tạo PDF hóa đơn, phiếu nhập và phiếu xuất từ dữ liệu backend |
-| Quản lý schema DB | MySQL + SQL | Tạo cấu trúc database từ `docs/warehouse_db.sql`; Hibernate không tự sửa schema |
-| Bảo mật | Spring Security JWT Bearer + OAuth2 Client | Đăng nhập email/Google, xác thực và phân quyền |
-| Database | MySQL | Lưu dữ liệu nghiệp vụ |
-| Thanh toán | VNPay Sandbox | Kiểm thử thanh toán trực tuyến |
-| Tài liệu API | Springdoc OpenAPI + Swagger UI | Mô tả và thử API trên trình duyệt |
-| Kiểm thử BE | JUnit + Mockito | Kiểm thử service và nghiệp vụ |
-| Quản lý source | Git + GitHub | Phối hợp nhóm, quản lý phiên bản |
-| Triển khai bổ sung | Docker + Docker Compose | Đóng gói và chạy ứng dụng đồng nhất |
+### Gói và biểu phí
 
-### Báo cáo PDF và giấy phép
+| Gói | Dung tích | Phí thuê mẫu mỗi tháng |
+| --- | ---: | ---: |
+| STANDARD | 100 m³ | 5.000.000đ |
+| PRO | 500 m³ | 25.000.000đ |
+| ENTERPRISE | 1.500 m³ | 75.000.000đ |
 
-Backend dùng JasperReports Library `7.1.1` cùng module `jasperreports-pdf` để xuất chứng từ PDF. JasperReports Library Community được Jaspersoft công bố theo giấy phép LGPLv3; cần giữ thông tin giấy phép và bản quyền khi phân phối. Jaspersoft Studio Community là công cụ thiết kế mẫu riêng, không phải dependency runtime của ứng dụng. Từ phiên bản 6.21.3, Studio Community được cung cấp theo giấy phép kiểu BSD.
+Đơn giá mẫu là 50.000đ/m³/tháng, tính trên toàn bộ dung tích đã đăng ký dù chưa sử dụng hết. Đây là dữ liệu giả định của project, chưa gồm thuế và phí xử lý nhập/xuất. Thời hạn hợp đồng 12 tháng không có nghĩa giá hiển thị là giá cả năm; thanh toán theo hóa đơn tháng.
 
-Các mẫu PDF phục vụ hóa đơn dịch vụ theo kỳ, phiếu nhập theo từng phiếu và phiếu xuất/bàn giao theo từng đơn. Khi nâng phiên bản hoặc phân phối ứng dụng, rà soát license các dependency bắc cầu thực tế; nội dung này là ghi nhận kỹ thuật, không thay thế tư vấn pháp lý.
+Admin quản lý biểu phí STORAGE, INBOUND, OUTBOUND trong mục Hóa đơn dịch vụ kho. STORAGE sử dụng đơn vị tháng hoặc month. Biểu phí riêng theo gói được ưu tiên hơn biểu phí chung; chỉ sử dụng biểu phí ACTIVE và đang hiệu lực. Giá áp dụng được xác nhận theo hợp đồng và biểu phí của kỳ.
 
-### Chạy test backend trên Windows
+## 3. Nhập kho và kiểm đếm
 
-Hướng dẫn deploy **Railway BE + MySQL / Vercel FE**, email Gmail API qua HTTPS và ảnh Supabase private: xem [`docs/DEPLOY_RAILWAY_VERCEL.md`](docs/DEPLOY_RAILWAY_VERCEL.md). Cấu hình cloud được chọn riêng trong Docker; local vẫn dùng SMTP và thư mục upload hiện tại. Cấp quyền gửi Gmail bằng `node backend/scripts/gmail-authorize.mjs`; thông tin riêng được lưu vào `backend/.env.gmail` đã được Git bỏ qua.
+1. Customer khai báo sản phẩm thuộc doanh nghiệp, có đơn vị và kích thước hợp lệ; gửi phiếu gồm SKU, số lượng dự kiến, ngày giờ và ghi chú. Admin cũng có thể tạo phiếu cho Customer.
+2. Khi tạo phiếu, backend kiểm tra dữ liệu, quyền sở hữu sản phẩm, công nợ quá hạn và hạn mức dung tích Customer. Phiếu được tạo ở trạng thái SCHEDULED.
+3. Khi hàng đến, Admin/Staff bắt đầu tiếp nhận: SCHEDULED → RECEIVING.
+4. Nhân viên kiểm đếm, lưu số thực nhận, tình trạng, số hỏng và vị trí lưu kho. Dòng chênh lệch/hư hỏng có biên bản và ảnh đính kèm khi cần.
+5. Khi xác nhận, backend kiểm tra số thực nhận các dòng, hạn mức Customer, sức chứa zone và BIN/Rack. Không đủ điều kiện thì giữ phiếu để điều chỉnh, chưa cộng tồn.
+6. Xác nhận thành công: CONFIRMED, cập nhật tồn và lịch sử biến động.
 
-`docs/warehouse_db.sql` là bản tạo DB đầy đủ, đã gộp migration đến `20261203_03`. Với DB mới hoặc DB test có thể tạo lại, chỉ nạp file này một lần, không chạy thêm các migration đã gộp. File này xóa và tạo lại bảng cùng dữ liệu mẫu. Các file trong `docs/migrations` vẫn được giữ để nâng cấp DB đang dùng; chỉ áp dụng những migration chưa chạy.
+Zone có sức chứa riêng; tổng sức chứa kho được cộng từ các zone, không lấy từ tổng hạn mức Customer. Hạn mức thuê và sức chứa thực tế là hai điều kiện độc lập. Kích thước SKU không được tùy ý thay đổi khi còn tồn hoặc có phiếu đang xử lý theo quy tắc hệ thống.
 
-Với DB cũ có tồn kho lưu mã BIN/Rack chưa nằm trong danh mục, chạy `docs/migrations/20261203_03__register_existing_inventory_locations.sql`. Migration chỉ đăng ký các vị trí đang được tồn kho tham chiếu trong zone hoạt động; không chuyển hàng và không kích hoạt lại vị trí đã bị vô hiệu hóa.
+## 4. Xuất kho và giao nhận
 
-Snapshot được hoàn thiện dữ liệu demo ngày **04/12/2026**: gói có hạn mức cố định, zone SGU hoạt động và đủ BIN/Rack, xe có thông tin tải trọng, sản phẩm có zone/kích thước/quy cách/ngưỡng tồn, ba hợp đồng mẫu 12 tháng, biểu phí tháng và phí xử lý nhập/xuất, kỳ hóa đơn không chồng lấn và lịch sử tồn khớp số dư. Phần hoàn thiện demo chỉ nằm trong snapshot; không áp dụng nó vào DB đang có dữ liệu thật. Các migration cũ được giữ nguyên.
+### Customer tạo yêu cầu
 
-Tài khoản mẫu dùng đăng nhập email với mật khẩu **`SguDemo@2026`**: `admin@example.com` (Admin), `staff@example.com` (Staff), `an@example.com` và `binh@example.com` (Customer). `cuong@example.com` được giữ trạng thái khóa để demo công nợ. Google ID giả đã bỏ; đăng nhập Google thực tế cần cấu hình OAuth và tài khoản Google thật. Đây là tài khoản demo công khai, cần đổi mật khẩu hoặc thay tài khoản trước khi mở ứng dụng ra Internet.
+- Chọn SKU và số lượng không vượt tồn khả dụng. Thông tin người nhận được điền từ hồ sơ và có thể chỉnh cho đơn này.
+- Nhận tại kho: nhập tên và điện thoại người đến nhận; không yêu cầu địa chỉ giao, đơn vị giao hàng hay thu hộ.
+- Giao hàng: chỉ định người nhận, điện thoại, địa chỉ và đơn vị vận chuyển. Có thể giao về doanh nghiệp, chi nhánh hoặc người mua của doanh nghiệp.
+- Thu tiền hàng chỉ có hai lựa chọn: Không thu hộ tiền hàng hoặc Thu hộ COD.
+- Không thu hộ: doanh nghiệp tự xử lý thanh toán với người nhận hoặc đơn không phát sinh tiền hàng; thông tin đã nhận tiền có thể ghi trong ghi chú. Không suy ra trạng thái thanh toán tiền hàng trong hệ thống kho.
+- COD: nhập số tiền hàng cần thu lớn hơn 0. Nếu tên, điện thoại và địa chỉ trùng hồ sơ doanh nghiệp, hiện nhắc xác nhận; vẫn cho gửi nếu Customer đồng ý.
+- Phí ship thanh toán trực tiếp với đơn vị vận chuyển, không nằm trong số tiền hàng COD. Hệ thống không tính hoặc đối soát phí ship.
+- Đơn mới không dùng VNPay làm phương thức thu tiền hàng.
 
-Các địa chỉ `example.com` chỉ là dữ liệu minh họa, không nhận thư thật. Để test gửi hóa đơn/thông báo, đổi email nhận hóa đơn của Customer sang hộp thư bạn sở hữu và cấu hình SMTP. Không cần tài khoản ngân hàng để chạy luồng demo.
+### Admin/Staff xử lý
 
-Các trường `NULL` có ý nghĩa nghiệp vụ vẫn được giữ: số thực nhận/ngày nhận của phiếu chưa nhận, số thực soạn/vận đơn của đơn chưa xử lý, thông tin giao dịch ngân hàng chưa phát sinh, thời điểm thanh toán chưa thành công, lỗi email khi gửi thành công, token chưa phát sinh, ngày hết hạn của biểu phí không giới hạn, hạn sử dụng của hàng không theo dõi hạn dùng và các trường ngân hàng/pallet đã bỏ khỏi giao diện. Không dùng dữ liệu giả để biểu thị rằng các bước này đã hoàn thành.
+1. Backend kiểm tra quyền sở hữu, tồn khả dụng và nợ quá hạn; tạo đơn PENDING và dành tồn cho đơn.
+2. Bắt đầu soạn: PREPARING; tồn được trừ theo quy tắc xử lý và số thực soạn được đối chiếu với dữ liệu kiểm đếm.
+3. Hoàn tất thông tin thực soạn và đóng gói: PACKED.
+4. Đơn giao hàng: Staff nhập mã vận đơn, không được đổi đơn vị vận chuyển đã chọn; bàn giao → IN_DELIVERY → DELIVERED hoặc RETURNED.
+5. Đơn nhận tại kho: từ PACKED xác nhận bàn giao trực tiếp → DELIVERED, hiển thị Đã nhận tại kho. Không đi qua bàn giao xe hoặc yêu cầu mã vận đơn.
+6. Chi tiết/PDF nhận tại kho ghi Hình thức: Nhận tại kho; ĐVVC: Không có; Mã vận đơn: Không có.
 
-Sau khi import, chọn database vừa nạp và chạy `docs/verify_warehouse_seed.sql`. Tất cả cột `issues` phải bằng **0**. File kiểm tra chỉ đọc dữ liệu, không sửa DB. Snapshot dành cho tạo mới/reset; không import đè DB thật để nâng cấp.
+Tất cả đơn được hiển thị trong danh sách xuất kho; không thu hộ và nhận tại kho không tạo giao dịch VNPay hoặc khoản COD. Hủy đơn, hoàn hàng và hoàn tồn phải tuân theo trạng thái được backend cho phép.
 
-Cần Java 21 và MySQL Server đã cài trên Windows (`mysqld.exe`, `mysql.exe`, `mysqladmin.exe`). Không cần khởi động hoặc đăng nhập MySQL đang dùng cho ứng dụng.
+### COD
 
-Từ thư mục gốc dự án, chạy PowerShell:
+Chỉ đơn có tiền thu hộ mới nằm trong đối soát COD. Sau giao thành công, ghi nhận đã thu, Admin xác nhận đối soát. Giao diện hiện tại không tự cấn trừ COD vào hóa đơn dịch vụ. Việc chuyển trả tiền COD cho doanh nghiệp diễn ra ngoài phạm vi ghi nhận thanh toán trực tuyến của project; không tự coi đã chuyển tiền khi mới xác nhận thu.
 
-```powershell
+## 5. Hóa đơn dịch vụ kho và VNPay
+
+- Admin phát hành hóa đơn thủ công theo tháng dương lịch, gồm phí thuê gói và phí xử lý nhập/xuất theo số lượng sử dụng Admin nhập, cộng VAT đã cấu hình.
+- Backend kiểm tra kỳ bị chồng lấn với hóa đơn chưa hủy. Hạn trả mặc định là 15 ngày sau cuối kỳ.
+- Khi chọn doanh nghiệp còn hóa đơn chưa thanh toán hoặc quá hạn, form hiển thị cảnh báo tổng công nợ. Vẫn cho lập hóa đơn kỳ mới; không cộng lại công nợ cũ thành phí mới.
+- Customer xem hóa đơn của mình và chọn thanh toán VNPay Sandbox. Số tiền giao dịch lấy từ tổng hóa đơn, không lấy từ tiền hàng đơn xuất.
+- Backend xác thực chữ ký, số tiền và trạng thái giao dịch trong callback VNPay trước khi cập nhật SUCCESS và hóa đơn PAID. Callback lặp không xử lý thành công thêm lần nữa.
+- Trên hosting, kết quả chính thức được xác nhận bằng IPN. Với profile Development, có luồng return fallback được kiểm tra như IPN để hỗ trợ localhost.
+- Không tự đánh dấu hóa đơn đã thanh toán chỉ vì người dùng quay lại trang frontend. Thất bại, hủy hoặc đang chờ xác nhận không được coi là thanh toán thành công.
+
+## 6. Email thông báo
+
+| Sự kiện | Cách gửi |
+| --- | --- |
+| Đăng ký email khi yêu cầu xác minh được bật | Tự động gửi liên kết xác minh; cho yêu cầu gửi lại |
+| Bàn giao vận chuyển, chuyển IN_DELIVERY | Tự động sau commit |
+| Giao thành công hoặc đã nhận tại kho, chuyển DELIVERED | Tự động sau commit |
+| VNPay xác nhận hóa đơn thanh toán thành công | Tự động gửi email mới có trạng thái Đã thanh toán, sau commit |
+| Admin/Staff bấm gửi lại thông báo xuất kho | Thủ công |
+| Admin bấm gửi email hóa đơn | Thủ công, nội dung theo trạng thái lúc gửi |
+
+Email nghiệp vụ ưu tiên billing_email trong hồ sơ doanh nghiệp; nếu thiếu thì dùng email tài khoản Customer. Không tự gửi cho người nhận hàng. Email đã gửi giữ nguyên nội dung; thanh toán thành công tạo email mới, không sửa email Chưa thanh toán cũ. Callback thanh toán lặp không gửi lại thông báo tự động. Lỗi gửi được ghi nhận/chẩn đoán, không hoàn tác trạng thái thanh toán hoặc đơn xuất. Chức năng email thử nghiệm đã bỏ.
+
+Local dùng SMTP theo cấu hình riêng; cloud dùng Gmail API qua HTTPS. Không đưa mật khẩu, OAuth secret hoặc refresh token lên Git.
+
+## 7. Phân quyền
+
+| Vai trò | Nhiệm vụ chính |
+| --- | --- |
+| Admin | Tài khoản, Customer, hợp đồng/biểu phí, kho và vị trí, nhập/xuất, phát hành hóa đơn, đối soát COD, báo cáo |
+| Warehouse Staff | Tiếp nhận và kiểm đếm phiếu nhập; soạn/đóng gói/bàn giao đơn xuất; cập nhật vận đơn/trạng thái; tra cứu tồn và email theo quyền |
+| Customer | Hồ sơ, sản phẩm thuộc doanh nghiệp, yêu cầu nhập/xuất, tồn kho, hóa đơn và thanh toán, lịch sử thông báo của mình |
+
+Backend kiểm tra vai trò và quyền sở hữu ở API. Ẩn nút trên giao diện không thay thế kiểm tra quyền; Customer không được truy cập dữ liệu doanh nghiệp khác. Danh mục ba gói dịch vụ là thông tin công khai; gói của doanh nghiệp và dữ liệu hợp đồng vẫn yêu cầu xác thực/phân quyền.
+
+## 8. Công nghệ và cấu hình
+
+| Thành phần | Công nghệ |
+| --- | --- |
+| Frontend | React, Vite, Ant Design, React Router, Axios |
+| Backend | Java 21, Spring Boot 4.1.1, Spring Security JWT/OAuth2 |
+| Dữ liệu | MySQL; schema và migration SQL, Hibernate không tự sửa schema |
+| PDF | JasperReports Library 7.1.1 và module jasperreports-pdf |
+| Thanh toán | VNPay Sandbox |
+| Email / file cloud | Gmail API / Supabase Storage private |
+| Kiểm thử | JUnit, Mockito, MySQL integration; Vitest và Testing Library |
+| Triển khai | Docker backend, Railway BE + MySQL, Vercel frontend |
+
+Cấu hình cloud trong backend/src/main/resources/application-cloud.properties chỉ tham chiếu biến môi trường, được Docker chọn độc lập. File application.properties của máy local chứa cấu hình riêng và không đưa vào commit. File backend/.env.gmail chứa thông tin cấp quyền Gmail, đã được Git bỏ qua. Cấp quyền bằng node backend/scripts/gmail-authorize.mjs.
+
+Hướng dẫn hosting: [DEPLOY_RAILWAY_VERCEL.md](docs/DEPLOY_RAILWAY_VERCEL.md).
+
+JasperReports Library Community sử dụng LGPLv3; giữ thông tin giấy phép/bản quyền theo dependency khi phân phối. Jaspersoft Studio là công cụ thiết kế riêng, không phải dependency runtime trong project.
+
+## 9. SQL và dữ liệu demo
+
+- [warehouse_db.sql](docs/warehouse_db.sql): tạo database đầy đủ và dữ liệu mẫu, gồm thay đổi mới đến migration 20261208_01. Chỉ import cho database mới/reset vì script có xóa và tạo lại bảng.
+- [verify_warehouse_seed.sql](docs/verify_warehouse_seed.sql): kiểm tra dữ liệu mẫu, các cột issues cần bằng 0.
+- [migrations](docs/migrations): nâng cấp database đang dùng, chỉ áp dụng các migration chưa chạy. Không import lại snapshot để nâng cấp dữ liệu đang cần giữ.
+- [Migration lựa chọn thu tiền hàng](docs/migrations/20261208_01__outbound_collection_instructions.sql): chuyển đơn VNPAY/nhãn cũ có COD bằng 0 sang NO_COLLECTION; không sửa giao dịch VNPay hóa đơn hoặc tự suy ra tiền hàng đã thanh toán.
+- [Sơ đồ draw.io](docs/LUONG_NGHIEP_VU_LOGISTORAGE.drawio): năm trang mô tả đăng ký/hợp đồng, nhập kho, xuất kho và thanh toán.
+
+Tài khoản demo: admin@example.com, staff@example.com, an@example.com, binh@example.com; mật khẩu seed SguDemo@2026. cuong@example.com được giữ khóa để demo công nợ. Đây là dữ liệu demo công khai, cần thay trước khi dùng thực tế. Địa chỉ example.com không nhận thư thật; đặt billing_email thành hộp thư bạn sở hữu để thử email.
+
+Các giá trị NULL có ý nghĩa như phiếu chưa đếm, vận đơn chưa có, giao dịch chưa thành công vẫn được giữ. Không điền dữ liệu giả để biểu thị bước chưa hoàn thành là đã xong.
+
+## 10. Chạy kiểm thử
+
+### Backend trên Windows
+
+Cần JDK 21 và MySQL Server đã cài (mysqld.exe, mysql.exe, mysqladmin.exe). Từ thư mục gốc:
+
+~~~powershell
 .\backend\test.ps1
-```
+~~~
 
-Script tự tạo MySQL tạm trong thư mục Temp, chỉ lắng nghe loopback trên cổng riêng, nạp schema từ `docs/warehouse_db.sql` vào `warehouse_db_test`, chạy `clean verify` với profile `mysql-integration` và tắt instance tạm sau khi chạy. Profile bật cả các test MySQL có điều kiện; không cần mật khẩu MySQL hiện tại, không dùng H2. Log MySQL tạm được giữ trong đường dẫn script hiển thị để chẩn đoán.
+Script tạo MySQL tạm trên cổng loopback riêng, nạp SQL vào warehouse_db_test, chạy clean verify với profile mysql-integration rồi dừng instance tạm. Không dùng mật khẩu hoặc dữ liệu MySQL của ứng dụng. Báo cáo JaCoCo: backend/target/site/jacoco/index.html.
 
-Nếu muốn dùng MySQL đã cấu hình, đặt `DB_URL` trỏ đến `warehouse_db_test`, `DB_USERNAME`, `DB_PASSWORD` và chạy `.\backend\test.ps1 -UseConfiguredDatabase`. Chế độ này không tự nạp schema; chỉ dùng database riêng cho test vì test có ghi dữ liệu. Script hỏi mật khẩu nếu chưa đặt `DB_PASSWORD`. CI dùng cùng profile `mysql-integration` và database test riêng. Khi chạy trực tiếp trong thư mục `backend`, dùng `mvnw.cmd -B -ntp -Pmysql-integration clean verify` với các biến môi trường đã cấu hình; lệnh này không tự tạo MySQL tạm. Lệnh Maven không có profile vẫn bỏ qua các test MySQL có điều kiện.
+Nếu dùng database test đã chuẩn bị, đặt DB_URL trỏ riêng warehouse_db_test, DB_USERNAME và DB_PASSWORD rồi chạy .\backend\test.ps1 -UseConfiguredDatabase. Chế độ này không tự nạp schema. Maven không bật profile mysql-integration sẽ bỏ qua các test MySQL có điều kiện.
 
-Để chỉ chạy nhóm test sản phẩm, không cần kết nối MySQL:
+### Frontend
 
-```powershell
-.\backend\mvnw.cmd -f .\backend\pom.xml -B -ntp "-Dtest=ProductServiceCoverageTest,ProductServiceImplTest" test
-```
+~~~powershell
+cd frontend
+npm ci
+npm run lint
+npm run test:run
+npm run build
+~~~
 
-### Gói dịch vụ Customer
-
-Trang hoàn thiện hồ sơ cho Customer chọn STANDARD, PRO hoặc ENTERPRISE bằng Select và xem thông tin gói. Dung tích mặc định lần lượt là 100, 500 và 1.500 m³, được cấp từ backend trong `ServicePackage.defaultCapacityM3()`; trình duyệt không quyết định hạn mức hoặc giá. Hợp đồng có thời hạn cố định 12 tháng, tính từ ngày có hiệu lực; ngày kết thúc là ngày trước mốc 12 tháng tiếp theo. Dung tích không nhập tùy ý.
-
-Phí thuê mặc định là **50.000đ/m³/tháng**, tính theo toàn bộ dung tích của gói: STANDARD **5.000.000đ/tháng**, PRO **25.000.000đ/tháng**, ENTERPRISE **75.000.000đ/tháng**, chưa gồm thuế và phí nhập/xuất. Với DB đang dùng, chạy riêng `docs/migrations/20261203_01__monthly_service_plan_prices.sql` để thêm ba biểu phí này, không nạp lại toàn bộ snapshot. Migration có thể chạy lại mà không tạo trùng hoặc ghi đè giá đã tồn tại.
-
-Admin vào **Hóa đơn → Quản lý biểu phí**, chọn gói áp dụng (hoặc để trống để dùng chung), loại dịch vụ, đơn giá và thời gian hiệu lực. Với phí thuê tháng, dùng loại `STORAGE`, đơn vị `tháng` hoặc `month`; phí `INBOUND`/`OUTBOUND` dùng đơn vị xử lý thực tế. Biểu phí riêng của gói được ưu tiên hơn biểu phí chung; chỉ áp dụng giá ACTIVE và đang hiệu lực. Khi chưa có giá cho một loại phí, Customer thấy “Chưa cấu hình giá”. Với database đang dùng, chạy `20261203_01__monthly_service_plan_prices.sql` nếu chưa thêm giá và `20261203_02__customer_plan_change_requests.sql` để tạo luồng yêu cầu nâng gói; không nạp lại toàn bộ snapshot.
-
-Khi lập hóa đơn, chọn khách và tháng dương lịch; ngày đầu/cuối tháng được điền tự động. Phí thuê kho tính đúng một tháng, phí nhập/xuất theo số lượng sử dụng Admin nhập. Backend từ chối kỳ chồng lấn với hóa đơn chưa hủy; hạn thanh toán mặc định 15 ngày sau khi kết thúc kỳ. Hóa đơn vẫn do Admin phát hành thủ công.
-
-Customer có thể gửi yêu cầu nâng gói trong kỳ; Admin duyệt và hệ thống áp dụng vào ngày đầu tháng kế tiếp. Hạ gói chỉ thực hiện khi gia hạn, nếu tồn kho cộng lượng đã giữ chỗ nằm trong hạn mức gói mới. Gia hạn chỉ mở trong tháng cuối của hợp đồng và bị chặn khi khách còn số dư hóa đơn chưa thanh toán. Hợp đồng mới bắt đầu ngay sau hợp đồng cũ và kéo dài đúng 12 tháng.
-
-## 3. Phân quyền và chức năng từng vai trò
-
-Đơn xuất tự gửi email cho Customer khi chuyển sang `IN_DELIVERY` và khi chuyển sang `DELIVERED`. Email chỉ gửi sau khi giao dịch cập nhật trạng thái commit thành công. Ưu tiên email nhận thông báo của hồ sơ (`billing_email`), nếu thiếu thì dùng email tài khoản. Kết quả gửi được ghi vào lịch sử email; lỗi gửi không hoàn tác trạng thái đơn. Cần cấu hình SMTP để gửi email thực tế.
-
-### 3.1. Admin — Quản trị viên
-
-Quản lý toàn hệ thống
-
-- Quản lý tài khoản, khóa/mở khóa tài khoản và phân quyền.
-- Xem, thêm, sửa thông tin khách hàng.
-- Quản lý danh mục sản phẩm và thông tin sản phẩm.
-- Xem tồn kho của tất cả khách hàng.
-- Xem và quản lý tất cả phiếu nhập kho, đơn xuất kho.
-- Tạo hóa đơn phí dịch vụ, xem trạng thái thanh toán.
-- Xác nhận COD khi có khoản tiền đã được thu thực tế.
-- Xem dashboard và thống kê tổng hợp.
-
-### 3.2. Nhân viên kho — Warehouse Staff
-
-Thực hiện nghiệp vụ kho
-
-- Xem lịch nhập kho do khách hàng đăng ký.
-- Mở phiếu khi hàng thực tế đến kho.
-- Chuyển trạng thái sang đang tiếp nhận.
-- Nhập số lượng thực tế, ghi chú chênh lệch nếu có.
-- Xác nhận nhập kho để hệ thống cập nhật tồn kho.
-- Xem tồn kho theo khách hàng và sản phẩm.
-- Xem yêu cầu xuất kho đang chờ xử lý.
-- Chuẩn bị xuất hàng, cập nhật trạng thái giao hàng.
-- Xem dashboard công việc cần xử lý.
-
-Nhân viên kho không được tự tạo giao dịch thanh toán thành công, thay đổi tồn kho tùy ý hoặc quản lý tài khoản và phân quyền.
-
-### 3.3. Khách hàng — Customer
-
-Quản lý hàng hóa của chính mình
-
-- Đăng nhập bằng Google.
-- Xem và cập nhật hồ sơ cá nhân/doanh nghiệp.
-- Tạo, sửa thông tin sản phẩm thuộc quyền quản lý.
-- Đăng ký lịch nhập kho, chọn ngày giờ dự kiến và khai báo hàng hóa, số lượng dự kiến.
-- Theo dõi trạng thái tiếp nhận và lịch sử nhập kho.
-- Xem tồn kho của chính mình.
-- Tạo yêu cầu xuất kho, khai báo số lượng, người nhận và địa chỉ giao hàng.
-- Theo dõi trạng thái xử lý đơn xuất.
-- Xem hóa đơn và thanh toán VNPay.
-- Xem trạng thái các yêu cầu, hóa đơn và thông báo của mình.
-
-Nguyên tắc bảo mật quan trọng: Ẩn nút trên giao diện không đủ để bảo vệ dữ liệu. Backend phải xác thực người dùng và kiểm tra quyền sở hữu ở từng API. Khách hàng A không được xem hay sửa tồn kho, phiếu nhập, đơn xuất hoặc hóa đơn của khách hàng B.
+Workflow CI dùng Node 22, Java 21 và MySQL 8.4. Test và build phải thành công; lint hiện là bước không chặn CI. Kết quả kiểm tra gần nhất ngày 08/12/2026: BE 499 test pass, FE 62 test pass. Đây là kết quả lần chạy tại thời điểm đó, không thay thế việc chạy lại sau thay đổi mới.

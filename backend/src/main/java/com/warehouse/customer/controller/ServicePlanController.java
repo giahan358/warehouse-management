@@ -18,6 +18,7 @@ public class ServicePlanController {
     private final ServicePlanService service;
     public ServicePlanController(ServicePlanService service) { this.service = service; }
     @GetMapping
+    @PreAuthorize("permitAll()")
     public ApiResponse<List<ServicePlanResponse>> list() { return ApiResponse.success(service.list(), "Lấy thông tin gói dịch vụ thành công"); }
     @GetMapping("/me")
     @PreAuthorize("hasRole('CUSTOMER')")
