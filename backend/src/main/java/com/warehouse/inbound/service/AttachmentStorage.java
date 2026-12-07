@@ -69,8 +69,11 @@ public class AttachmentStorage {
     }
     private HttpRequest.Builder remote(String path) {
         if (!path.matches("inbound/[0-9]+/[a-f0-9-]+\\.(jpg|png|webp|pdf)") || url.isBlank() || key.isBlank()) throw missing();
-        return HttpRequest.newBuilder(URI.create(url + "/storage/v1/object/" + bucket + "/" + path))
-                .timeout(Duration.ofSeconds(30)).header("apikey", key).header("Authorization", "Bearer " + key);
+        var request = HttpRequest.newBuilder(URI.create(url + "/storage/v1/object/" + bucket + "/" + path))
+                .timeout(Duration.ofSeconds(30)).header("apikey", key);
+        // New secret keys are opaque API keys, not JWT bearer tokens.
+        if (!key.startsWith("sb_secret_")) request.header("Authorization", "Bearer " + key);
+        return request;
     }
     private HttpResponse<byte[]> send(HttpRequest request) throws IOException {
         try { return client.send(request, HttpResponse.BodyHandlers.ofByteArray()); }

@@ -155,7 +155,7 @@ export function CustomerHeader({ user }) {
   const logout = async () => {
     try {
       await customerApi.logout();
-      window.location.assign('/customer/login');
+      window.location.replace('/');
     } catch (error) {
       message.error(getApiErrorMessage(error));
     }

@@ -522,11 +522,15 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
                 && receipt.getStatus() != InboundStatus.RECEIVING) {
             throw invalidStatus();
         }
-        receipt.setStatus(InboundStatus.CANCELLED);
         String reason = request == null ? null : blankToNull(request.reason());
+        if (userRole != UserRole.CUSTOMER && reason == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "REJECTION_REASON_REQUIRED", "Vui lòng nhập lý do từ chối.");
+        }
+        receipt.setStatus(InboundStatus.CANCELLED);
         if (reason != null) {
             String prefix = blankToNull(receipt.getNote());
-            receipt.setNote(prefix == null ? "Lý do hủy: " + reason : prefix + "\nLý do hủy: " + reason);
+            String reasonNote = (userRole == UserRole.CUSTOMER ? "Lý do hủy: " : "Lý do từ chối: ") + reason;
+            receipt.setNote(prefix == null ? reasonNote : prefix + "\n" + reasonNote);
         }
         receiptRepository.saveAndFlush(receipt);
         return toDetail(receipt);

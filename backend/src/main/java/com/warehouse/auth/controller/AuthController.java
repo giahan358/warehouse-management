@@ -174,7 +174,9 @@ public class AuthController {
         return ResponseEntity.status(status)
                 .contentType(new MediaType("text", "html", StandardCharsets.UTF_8))
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .header("Referrer-Policy", "no-referrer")
+                // Keep the same-origin form POST's Origin intact; no-referrer turns it into null.
+                // Cross-origin requests still receive no referrer, protecting the verification token.
+                .header("Referrer-Policy", "same-origin")
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'")
                 .body(body);

@@ -32,6 +32,23 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class InboundReceiptServiceImplTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"   "})
+    void internalRejectionRequiresNonBlankReason(String reason) {
+        InboundReceipt receipt = new InboundReceipt();
+        receipt.setStatus(InboundStatus.RECEIVING);
+        when(receiptRepository.findByIdForUpdate(4L)).thenReturn(Optional.of(receipt));
+        for (String role : List.of("ADMIN", "WAREHOUSE_STAFF")) {
+            BusinessException error = assertThrows(BusinessException.class,
+                    () -> service.cancel(4L, "staff@example.com", role,
+                            new com.warehouse.inbound.dto.CancelInboundReceiptRequest(reason)));
+            assertEquals("REJECTION_REASON_REQUIRED", error.getCode());
+            assertEquals(InboundStatus.RECEIVING, receipt.getStatus());
+        }
+        verify(receiptRepository, never()).saveAndFlush(any());
+    }
+
     private final InboundReceiptRepository receiptRepository = mock(InboundReceiptRepository.class);
     private final InboundReceiptItemRepository itemRepository = mock(InboundReceiptItemRepository.class);
     private final CustomerRepository customerRepository = mock(CustomerRepository.class);

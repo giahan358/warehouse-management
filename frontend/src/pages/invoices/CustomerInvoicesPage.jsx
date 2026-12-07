@@ -1,3 +1,4 @@
+import { resolveVnpayResult } from '../../utils/vnpayResult';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CreditCardOutlined, EyeOutlined } from '@ant-design/icons';
@@ -47,24 +48,31 @@ export default function InvoicesPage() {
 
   useEffect(() => {
     const result = searchParams.get('paymentResult');
-    if (!result || handledPaymentResult.current) return;
-    const resultMessages = {
-      success: () => message.success('Thanh toán VNPay thành công.'),
-      pending: () => message.info('VNPay chưa xác nhận kết quả. Hóa đơn sẽ được cập nhật khi hệ thống nhận xác nhận thanh toán.'),
-      failed: () => message.error('Thanh toán không thành công. Hóa đơn vẫn chưa được thanh toán.'),
-      cancelled: () => message.warning('Bạn đã hủy thanh toán. Hóa đơn vẫn chưa được thanh toán.'),
-    };
-    const showResult = resultMessages[result];
-    if (!showResult) return;
-
-    handledPaymentResult.current = true;
-    showResult();
-    invoices.reload();
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      next.delete('paymentResult');
-      return next;
-    }, { replace: true });
+    const paymentId = searchParams.get('paymentId');
+    if (!['success', 'pending', 'failed', 'cancelled'].includes(result)) return;
+    const key = result + ':' + (paymentId ?? '');
+    if (handledPaymentResult.current?.key !== key) {
+      handledPaymentResult.current = { key, promise: resolveVnpayResult(result, paymentId, getPayment) };
+    }
+    let active = true;
+    handledPaymentResult.current.promise.then((latestResult) => {
+      if (!active) return;
+      const resultMessages = {
+        success: () => message.success('Thanh toán VNPay thành công.'),
+        pending: () => message.info('Giao dịch đang được đối soát. Vui lòng tải lại hóa đơn để xem trạng thái mới nhất.'),
+        failed: () => message.error('Giao dịch VNPay không thành công. Vui lòng kiểm tra trạng thái hóa đơn trước khi thử lại.'),
+        cancelled: () => message.warning('Bạn đã hủy giao dịch VNPay.'),
+      };
+      resultMessages[latestResult]();
+      invoices.reload();
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete('paymentResult');
+        next.delete('paymentId');
+        return next;
+      }, { replace: true });
+    });
+    return () => { active = false; };
   }, [searchParams, setSearchParams, invoices.reload]);
 
   const openDetails = async (invoice) => {

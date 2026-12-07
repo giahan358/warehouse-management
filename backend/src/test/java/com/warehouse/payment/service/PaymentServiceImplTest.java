@@ -303,13 +303,14 @@ class PaymentServiceImplTest {
     @Test
     void returnRedirectReportsPendingWithoutConfirmingPayment() throws Exception {
         Payment payment = new Payment();
+        payment.setId(7L);
         payment.setStatus(PaymentStatus.PENDING);
         when(payments.findByVnpTxnRef(TXN_REF)).thenReturn(Optional.of(payment));
         PaymentServiceImpl service = service();
 
         String redirect = service.getVnpayReturnResult(signed(Map.of("vnp_TxnRef", TXN_REF)));
 
-        assertEquals("http://localhost:5173/customer/invoices?paymentResult=pending", redirect);
+        assertEquals("http://localhost:5173/customer/invoices?paymentResult=pending&paymentId=7", redirect);
         assertEquals(PaymentStatus.PENDING, payment.getStatus());
         verify(payments, never()).save(payment);
     }

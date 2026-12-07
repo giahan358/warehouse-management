@@ -30,6 +30,7 @@ import useApiData from '../../utils/useApiData';
 import { formatCurrency, formatDate, formatNumber } from '../../utils/customerFormatters';
 import { outboundPaymentLabel, shippingFeeNotice } from '../../utils/outboundPayment';
 import { enumLabel } from '../../utils/enumLabels';
+import { formatQuantityInput as formatRequestedQuantity } from '../../utils/quantityInput';
 
 const pageSize = 10;
 const codStatusLabels = {
@@ -39,14 +40,6 @@ const codStatusLabels = {
   CONFIRMED: 'Đã xác nhận đối soát',
   RETURNED: 'Đã hoàn hàng',
 };
-
-function formatRequestedQuantity(value, info) {
-  if (info?.userTyping) return info.input;
-  if (value == null || value === '') return '';
-  const formatted = String(value);
-  if (!formatted.includes('.')) return formatted;
-  return formatted.replace(/0+$/, '').replace(/\.$/, '');
-}
 
 export default function OutboundPage() {
   const [page, setPage] = useState(0);

@@ -197,6 +197,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional
     public String getVnpayReturnResult(Map<String, String> parameters) {
         String outcome = "failed";
+        Long paymentId = null;
         if (isValidSignature(parameters)) {
             String txnRef = parameters.get("vnp_TxnRef");
             Payment payment = txnRef == null ? null : paymentRepository.findByVnpTxnRef(txnRef).orElse(null);
@@ -205,12 +206,14 @@ public class PaymentServiceImpl implements PaymentService {
                 processVnpayIpn(parameters);
                 payment = paymentRepository.findByVnpTxnRef(txnRef).orElse(null);
             }
+            if (payment != null) paymentId = payment.getId();
             if (payment != null && payment.getStatus() == PaymentStatus.SUCCESS) outcome = "success";
             else if ("24".equals(parameters.get("vnp_ResponseCode"))) outcome = "cancelled";
             else if (payment != null && payment.getStatus() == PaymentStatus.FAILED) outcome = "failed";
             else if (payment != null && payment.getStatus() == PaymentStatus.PENDING) outcome = "pending";
         }
-        return frontendBaseUrl + "/customer/invoices?paymentResult=" + outcome;
+        return frontendBaseUrl + "/customer/invoices?paymentResult=" + outcome
+                + (paymentId == null ? "" : "&paymentId=" + paymentId);
     }
 
     /** Simulates a VNPay IPN signed with the configured secret; disabled unless explicitly enabled. */

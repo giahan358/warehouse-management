@@ -273,7 +273,7 @@ class InboundReceiptQueryCoverageTest {
                 new CancelInboundReceiptRequest("  Damaged packaging  "));
 
         assertEquals(InboundStatus.CANCELLED, receipt.getStatus());
-        assertEquals("Original note\nLý do hủy: Damaged packaging", response.note());
+        assertEquals("Original note\nLý do từ chối: Damaged packaging", response.note());
     }
 
     @Test
@@ -663,7 +663,7 @@ class InboundReceiptQueryCoverageTest {
     }
 
     @Test
-    void customerCannotCancelReceivingReceiptAndAdminCanCancelWithoutReason() {
+    void customerCannotCancelReceivingReceiptAndAdminMustProvideReason() {
         mockOwner();
         InboundReceipt receiving = receipt(4L, 5L, InboundStatus.RECEIVING);
         when(receiptRepository.findByIdForUpdate(4L)).thenReturn(java.util.Optional.of(receiving));
@@ -675,9 +675,10 @@ class InboundReceiptQueryCoverageTest {
         when(receiptRepository.findByIdForUpdate(4L)).thenReturn(java.util.Optional.of(scheduled));
         when(itemRepository.findItemViews(4L)).thenReturn(List.of());
         when(customerRepository.findById(5L)).thenReturn(java.util.Optional.of(customer(5L, "100")));
-        service.cancel(4L, "admin@example.com", "ADMIN", null);
-
-        assertEquals(InboundStatus.CANCELLED, scheduled.getStatus());
+        BusinessException missingReason = assertThrows(BusinessException.class,
+                () -> service.cancel(4L, "admin@example.com", "ADMIN", null));
+        assertEquals("REJECTION_REASON_REQUIRED", missingReason.getCode());
+        assertEquals(InboundStatus.SCHEDULED, scheduled.getStatus());
         assertEquals(null, scheduled.getNote());
     }
 

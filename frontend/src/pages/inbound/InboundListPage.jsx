@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Input, Select, Space, Table, message } from 'antd'
+import { Button, Form, Input, Modal, Select, Space, Table, message } from 'antd'
 import { PlusCircleOutlined, SearchOutlined, WarningOutlined, CarOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import inboundApi from '../../api/inboundApi'
@@ -24,6 +24,9 @@ export default function InboundListPage() {
   const [dock, setDock] = useState('all')
   const [createOpen, setCreateOpen] = useState(false)
   const [detailReceiptId, setDetailReceiptId] = useState(null)
+  const [rejecting, setRejecting] = useState(null)
+  const [rejectBusy, setRejectBusy] = useState(false)
+  const [rejectForm] = Form.useForm()
 
   useEffect(() => {
     inboundApi.getAll({ page: 0, size: 100 }).then(setRows)
@@ -53,20 +56,20 @@ export default function InboundListPage() {
       && (status === 'all' || row.status === status) && (dock === 'all' || row.dock === dock)
   })
 
-  const setStatus = async (id, status) => {
+  const setStatus = async (id, status, reason) => {
     const row = rows.find((item) => item.id === id)
     if (!row) return
     try {
       const receiptId = row.receiptId ?? row.id
       const result = status === 'RECEIVING'
         ? await inboundApi.startReceipt(receiptId, row.dock)
-        : status === 'CONFIRMED'
-          ? await inboundApi.confirmReceipt(receiptId)
-          : await inboundApi.cancelReceipt(receiptId)
+        : await inboundApi.cancelReceipt(receiptId, { reason })
       setRows((current) => current.map((item) => item.id === id ? { ...item, status, phase: status === 'SCHEDULED' ? 'WAITING' : status === 'RECEIVING' ? 'AT_DOCK' : 'DONE', actual: result?.actualTotal == null ? item.actual : Number(result.actualTotal) } : item))
       message.success(`Đã cập nhật phiếu ${id} sang ${INBOUND_STATUS[status]?.label ?? enumLabel(status)}`)
+      return true
     } catch (error) {
       message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không cập nhật được phiếu nhập')
+      return false
     }
   }
 
@@ -107,10 +110,7 @@ export default function InboundListPage() {
       title: '', align: 'right',
       render: (_, r) => {
         if (r.status === 'RECEIVING') return (
-          <Space split="|" size={4}>
-            <a onClick={() => setStatus(r.id, 'CONFIRMED')}>Duyệt</a>
-            <a style={{ color: '#ba1a1a' }} onClick={() => setStatus(r.id, 'CANCELLED')}>Từ chối</a>
-          </Space>
+          <Button type="link" danger onClick={() => { rejectForm.resetFields(); setRejecting(r) }}>Từ chối</Button>
         )
         if (r.status === 'SCHEDULED') return <a onClick={() => setStatus(r.id, 'RECEIVING')}>Bắt đầu nhận</a>
         return r.status === 'CONFIRMED' || r.status === 'CANCELLED'
@@ -176,6 +176,24 @@ export default function InboundListPage() {
 
         onClose={() => setDetailReceiptId(null)}
       />
+      <Modal title="Từ chối phiếu nhập kho" open={rejecting != null}
+        onCancel={() => { if (!rejectBusy) setRejecting(null) }}
+        onOk={() => rejectForm.submit()} confirmLoading={rejectBusy} okText="Từ chối" cancelText="Đóng"
+        okButtonProps={{ danger: true }}>
+        <p>Phiếu: {rejecting?.id}</p>
+        <Form form={rejectForm} layout="vertical" onFinish={async ({ reason }) => {
+          if (rejectBusy || !rejecting) return
+          setRejectBusy(true)
+          try {
+            if (await setStatus(rejecting.id, 'CANCELLED', reason.trim())) setRejecting(null)
+          } finally { setRejectBusy(false) }
+        }}>
+          <Form.Item name="reason" label="Lý do từ chối"
+            rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập lý do từ chối.' }, { max: 1000 }]}>
+            <Input.TextArea rows={4} maxLength={1000} showCount placeholder="Nhập lý do từ chối tiếp nhận hàng" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   )
 }
