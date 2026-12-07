@@ -153,10 +153,18 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         if (!selfPickup && request.paymentMethod() == null) {
             throw badRequest("Phương thức thanh toán là bắt buộc với đơn vị vận chuyển giao hàng");
         }
+        if (!selfPickup && request.paymentMethod() != PaymentMethod.COD
+                && request.paymentMethod() != PaymentMethod.PAID_EXTERNALLY
+                && request.paymentMethod() != PaymentMethod.NO_COLLECTION) {
+            throw badRequest("Chọn không thu hộ tiền hàng hoặc thu hộ COD");
+        }
+        if (selfPickup && request.paymentMethod() != null && request.paymentMethod() != PaymentMethod.NO_COLLECTION) {
+            throw badRequest("Nhận tại kho không hỗ trợ thu hộ tiền hàng");
+        }
         BigDecimal codAmount = request.codAmount() == null ? ZERO : request.codAmount();
         if (codAmount.signum() < 0 || (request.paymentMethod() == PaymentMethod.COD && codAmount.signum() <= 0)
                 || (request.paymentMethod() != PaymentMethod.COD && codAmount.signum() != 0)) {
-            throw badRequest("codAmount phải lớn hơn 0 với COD và bằng 0 hoặc bỏ trống với VNPAY");
+            throw badRequest("Số tiền thu hộ phải lớn hơn 0 với COD và bằng 0 khi không thu hộ");
         }
         OutboundOrder order = new OutboundOrder();
         order.setOrderCode("TMP-" + UUID.randomUUID());
@@ -164,11 +172,11 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         order.setCreatedBy(user.getId());
         order.setRecipientName(request.recipientName().trim());
         order.setRecipientPhone(request.recipientPhone().trim());
-        order.setDeliveryAddress(blankToNull(request.deliveryAddress()));
+        order.setDeliveryAddress(selfPickup ? null : blankToNull(request.deliveryAddress()));
         order.setCarrier(request.carrier());
         order.setNote(blankToNull(request.note()));
         order.setStatus(OutboundStatus.PENDING);
-        order.setPaymentMethod(selfPickup ? null : request.paymentMethod());
+        order.setPaymentMethod(selfPickup ? PaymentMethod.NO_COLLECTION : request.paymentMethod());
         order.setCodAmount(codAmount);
         order.setCodStatus(CodStatus.NONE);
         order.setCreatedAt(now());
@@ -286,7 +294,12 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         if (order.getStatus() != OutboundStatus.PACKED && order.getStatus() != OutboundStatus.IN_DELIVERY) {
             throw invalidStatus();
         }
-        order.setCarrier(request.carrier());
+        if (order.getCarrier() == Carrier.SELF_PICKUP) {
+            throw badRequest("Đơn nhận tại kho không sử dụng mã vận đơn");
+        }
+        if (request.carrier() != order.getCarrier()) {
+            throw badRequest("Không được thay đổi đơn vị vận chuyển đã chọn trên đơn xuất");
+        }
         order.setTrackingCode(request.trackingCode().trim());
         return detail(orderRepository.save(order), customerName(order.getCustomerId()), itemRepository.findByOrderIdOrderById(id));
     }
@@ -297,6 +310,9 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
     public OutboundOrderDetailResponse markInDelivery(Long id, String email) {
         OutboundOrder order = lockOrder(id);
         requireStatus(order, OutboundStatus.PACKED);
+        if (order.getCarrier() == Carrier.SELF_PICKUP) {
+            throw badRequest("Đơn nhận tại kho cần xác nhận đã nhận tại kho, không bàn giao vận chuyển");
+        }
         order.setStatus(OutboundStatus.IN_DELIVERY);
         if (order.getCodAmount().signum() > 0) {
             order.setCodStatus(CodStatus.PENDING_RECONCILE);
@@ -311,7 +327,11 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
     @Transactional
     public OutboundOrderDetailResponse markDelivered(Long id) {
         OutboundOrder order = lockOrder(id);
-        requireStatus(order, OutboundStatus.IN_DELIVERY);
+        if (order.getCarrier() == Carrier.SELF_PICKUP && order.getStatus() == OutboundStatus.PACKED) {
+            // Direct handover to the recipient; legacy IN_DELIVERY pickups can still complete below.
+        } else {
+            requireStatus(order, OutboundStatus.IN_DELIVERY);
+        }
         order.setStatus(OutboundStatus.DELIVERED);
         order = orderRepository.save(order);
         eventPublisher.publishEvent(new OutboundDeliveredEvent(order.getId()));

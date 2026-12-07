@@ -143,8 +143,8 @@ export default function InvoiceListPage() {
       {contextHolder}
  <InternalSummary loadSummary={invoiceApi.getSummary} fields={[["totalInvoices","Tổng hóa đơn"],["totalUnpaid","Chưa thanh toán"],["totalOverdue","Quá hạn"],["totalPaidAmount","Đã thanh toán (₫)"],["totalUnpaidAmount","Chưa thanh toán (₫)"]]} />
       <PageHeader
-        eyebrow="PORTAL QUẢN TRỊ / TÀI CHÍNH & CƯỚC PHÍ / HÓA ĐƠN & PHÍ DỊCH VỤ VNPAY"
-        title="Quản lý Hóa đơn phí dịch vụ thuê kho"
+        eyebrow="PORTAL QUẢN TRỊ / TÀI CHÍNH & CƯỚC PHÍ / HÓA ĐƠN DỊCH VỤ KHO"
+        title="Hóa đơn dịch vụ kho"
         extra={<Space><Button onClick={() => setTariffsOpen(true)}>Quản lý biểu phí</Button><Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Lập hóa đơn cước mới</Button></Space>}
       />
 
@@ -171,7 +171,7 @@ export default function InvoiceListPage() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, marginTop: 16 }}>
         <div className="card-flat">
           <b><ThunderboltOutlined style={{ color: '#006767' }} /> Giao dịch VNPay gần đây</b>
-          <div className="text-muted" style={{ marginBottom: 8 }}>Danh sách giao dịch từ backend; trạng thái được đối soát qua callback VNPay.</div>
+          <div className="text-muted" style={{ marginBottom: 8 }}>Chỉ gồm thanh toán hóa đơn dịch vụ kho. Tiền hàng và phí vận chuyển thanh toán bên ngoài không nằm trong danh sách này.</div>
           <Table size="small" rowKey={(r) => `${r.time}-${r.txn}`} pagination={{ pageSize: 10, showSizeChanger: false }} dataSource={ipnLogs} columns={[
             { title: 'THỜI GIAN', dataIndex: 'time', render: (v) => <span className="mono">{v}</span> },
             { title: 'TXNREF', dataIndex: 'txn', render: (v,r) => <Button type="link" onClick={() => setRecordTarget({path:'/payments/'+r.paymentId,title:'Chi tiết giao dịch'})}>{v}</Button> },

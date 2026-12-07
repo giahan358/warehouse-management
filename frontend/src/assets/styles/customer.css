@@ -1,4 +1,6 @@
 .customer-app-layout {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
   min-height: 100vh;
   background: #f5f7fc !important;
 }
@@ -60,7 +62,7 @@
 
 .customer-brand span {
   color: #78879b;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .customer-account {
@@ -73,7 +75,7 @@
 
 .customer-account-label {
   color: #8290a4;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .3px;
 }
@@ -86,7 +88,7 @@
 .customer-code {
   color: #78879c;
   font-family: Consolas, monospace;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .customer-menu {
@@ -107,7 +109,7 @@
   padding-inline: 10px !important;
   border-radius: 4px;
   color: #465a74;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .customer-menu .ant-menu-title-content {
@@ -144,7 +146,7 @@
   display: flex;
   justify-content: space-between;
   color: #48617e;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .capacity-heading strong {
@@ -154,7 +156,7 @@
 .capacity-subtitle {
   margin-top: 5px;
   color: #6d7f97;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .capacity-widget .ant-progress {
@@ -169,11 +171,11 @@
   justify-content: flex-end;
   margin-top: 2px;
   font-family: Consolas, monospace;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .sidebar-error {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .customer-hotline {
@@ -181,7 +183,7 @@
   align-items: center;
   gap: 6px;
   color: #6b7b91;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .customer-main-layout {
@@ -206,7 +208,7 @@
   align-items: center;
   gap: 7px;
   color: #395a82;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .topbar-spacer {
@@ -229,13 +231,13 @@
 
 .customer-user strong {
   color: #31455f;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .customer-user span:not(.customer-avatar) {
   margin-top: 2px;
   color: #7d8ba0;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .customer-notification-button {
@@ -262,7 +264,7 @@
 
 .customer-account-chevron {
   color: #65758b;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .customer-code-link {
@@ -300,7 +302,7 @@
 }
 
 .customer-page-header .ant-breadcrumb {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .customer-page-title-row {
@@ -316,14 +318,15 @@
 
 .customer-page-title-row h3.ant-typography {
   color: #193451;
-  font-size: 22px;
-  line-height: 1.3;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
 }
 
 .page-subtitle {
   margin-top: 5px !important;
   color: #667991;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .tenant-notice,
@@ -338,7 +341,7 @@
   border-left: 3px solid #176ccc;
   border-radius: 3px;
   background: #edf4ff;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .business-rule .ant-tag {
@@ -371,7 +374,7 @@
   gap: 5px;
   margin-bottom: 8px;
   color: #697b94;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .stat-symbol {
@@ -387,7 +390,7 @@
 
 .customer-stat-card .ant-statistic-content-suffix {
   color: #718198;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -420,14 +423,14 @@
 
 .capacity-stat .ant-statistic-content-suffix {
   color: #72829a;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .dashboard-facts {
   width: 100%;
   margin-top: 10px;
   color: #6b7d94;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .dashboard-facts strong {
@@ -477,34 +480,34 @@
 
 .customer-data-card .ant-tabs-tab {
   padding: 8px 10px;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .customer-data-card .ant-table {
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .customer-data-card .ant-table-thead > tr > th {
   color: #435d7e;
   background: #edf3ff;
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .customer-data-card .ant-table-tbody > tr > td {
   color: #394d68;
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .table-subtext {
   display: block;
   margin-top: 3px;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .customer-data-card .ant-pagination {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .full-width {
@@ -565,7 +568,7 @@
   padding: 10px;
   border-radius: 4px;
   background: #f4f6fa;
-  font-size: 10px;
+  font-size: 12px;
   white-space: pre-wrap;
 }
 
@@ -589,7 +592,7 @@
 
 .small-summary-card .ant-statistic-title {
   color: #708098;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .small-summary-card .ant-statistic-content {
@@ -641,12 +644,12 @@
 
 .profile-business-card .ant-descriptions-item-label {
   color: #73839a;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .profile-business-card .ant-descriptions-item-content {
   color: #354c69;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .capacity-profile-heading {
@@ -670,7 +673,7 @@
 
 .capacity-profile-card .ant-statistic-title {
   color: #708098;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .capacity-profile-card .ant-statistic-content {
@@ -680,7 +683,7 @@
 
 .capacity-profile-card .ant-statistic-content-suffix {
   color: #72839b;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .profile-form-card {
@@ -693,7 +696,7 @@
 }
 
 .profile-form-card .ant-tabs-tab {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .profile-form-footer,
@@ -710,7 +713,7 @@
 }
 
 .profile-form-footer > .ant-typography {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .profile-buttons {
@@ -721,14 +724,14 @@
   display: block;
   margin-top: -18px;
   margin-bottom: 14px;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .customer-footer {
   margin-top: auto;
   padding-top: 4px;
   color: #a0a9b8;
-  font-size: 9px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -793,7 +796,7 @@
   }
 
   .warehouse-label {
-    font-size: 9px;
+    font-size: 12px;
   }
 
   .customer-user {

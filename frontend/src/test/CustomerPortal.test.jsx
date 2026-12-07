@@ -61,7 +61,7 @@ describe('customer portal routes', () => {
     ['/customer/inbound', 'Đăng ký & Lịch nhập kho'],
     ['/customer/outbound', 'Yêu cầu xuất kho & Giao hàng'],
     ['/customer/products', 'Danh mục & Thông tin sản phẩm'],
-    ['/customer/invoices', 'Hóa đơn phí dịch vụ & Thanh toán'],
+    ['/customer/invoices', 'Hóa đơn dịch vụ kho'],
     ['/customer/profile', 'Hồ sơ Doanh nghiệp & Tài khoản'],
   ])('renders %s with API-backed data', async (path, title) => {
     mockCustomerApi();

@@ -1,0 +1,40 @@
+.landing-page { min-height: 100vh; background: #f8faff; color: #152d49; font-family: 'Inter', 'Segoe UI', sans-serif; }
+.landing-header { max-width: 1200px; margin: auto; padding: 22px 28px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid #e1e8f2; }
+.landing-brand { display: flex; align-items: center; gap: 12px; color: #152d49; font-size: 19px; font-weight: 700; text-decoration: none; }
+.landing-brand small { display: block; margin-top: 3px; color: #66798e; font-size: 12px; font-weight: 400; }
+.landing-brand-icon { width: 42px; height: 42px; border-radius: 12px; background: #0057c2; color: white; display: grid; place-items: center; font-size: 24px; }
+.landing-header nav { display: flex; align-items: center; gap: 12px; }
+.landing-packages-link { color: #41566f; margin-right: 14px; }
+.landing-hero { max-width: 960px; text-align: center; margin: auto; padding: 80px 24px 64px; }
+.landing-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .13em; color: #0057c2; }
+.landing-hero h1 { font-size: clamp(32px, 4.6vw, 54px); line-height: 1.23; letter-spacing: -.035em; margin: 20px 0; font-weight: 650; }
+.landing-hero h1 span { color: #0057c2; }
+.landing-hero > p { max-width: 670px; margin: 0 auto; color: #617187; font-size: 16px; line-height: 1.8; }
+.landing-explore { display: inline-flex; align-items: center; gap: 14px; margin-top: 26px; color: #0057c2; font-size: 14px; font-weight: 600; }
+.landing-highlights { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 28px; margin-top: 32px; font-size: 12px; color: #536a80; }
+.landing-highlights .anticon, .landing-plan li .anticon { color: #087e79; margin-right: 5px; }
+.landing-plans { max-width: 1200px; padding: 30px 28px 60px; margin: auto; scroll-margin-top: 24px; }
+.landing-section-heading { text-align: center; margin-bottom: 32px; }
+.landing-section-heading h2 { font-size: 28px; line-height: 1.4; margin: 12px 0; letter-spacing: -.02em; }
+.landing-section-heading p { color: #64768b; font-size: 14px; }
+.landing-plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.landing-plan { display: flex; flex-direction: column; padding: 28px; border: 1px solid #dfe6f0; border-radius: 16px; background: white; box-shadow: 0 5px 18px #193c6510; }
+.landing-plan-featured { border-color: #0057c2; box-shadow: 0 8px 26px #0057c218; }
+.landing-plan-name { font-size: 13px; letter-spacing: .08em; font-weight: 700; color: #0057c2; }
+.landing-plan-intro { min-height: 40px; font-size: 13px; line-height: 1.6; color: #617187; margin: 12px 0 22px; }
+.landing-capacity { font-size: 40px; font-weight: 650; letter-spacing: -.025em; }
+.landing-capacity span { font-size: 20px; font-weight: 400; }
+.landing-capacity-label { font-size: 12px; color: #708096; margin: 4px 0 20px; }
+.landing-plan-price { font-size: 17px; font-weight: 600; padding-bottom: 22px; border-bottom: 1px solid #e8edf5; overflow-wrap: anywhere; }
+.landing-plan dl { font-size: 12px; line-height: 1.5; margin: 20px 0; }
+.landing-plan dl > div { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.landing-plan dt { color: #65768c; }
+.landing-plan dd { margin: 0; text-align: right; font-weight: 500; }
+.landing-plan ul { padding: 0; margin: 0 0 26px; list-style: none; font-size: 12px; line-height: 1.7; }
+.landing-plan li { margin-bottom: 10px; }
+.landing-plan > .ant-btn { margin-top: auto; }
+.landing-pricing-note { max-width: 900px; margin: 26px auto 0; color: #6b7b90; font-size: 12px; line-height: 1.8; text-align: center; }
+.landing-loading { text-align: center; padding: 50px; color: #617187; }
+.landing-footer { max-width: 1144px; margin: auto; border-top: 1px solid #e1e8f2; padding: 24px 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 15px; color: #6b7b90; font-size: 12px; }
+@media (max-width: 850px) { .landing-plan-grid { grid-template-columns: 1fr; max-width: 520px; margin: auto; } .landing-plan-intro { min-height: auto; } .landing-hero { padding-top: 55px; } .landing-footer { margin: 0 24px; } }
+@media (max-width: 520px) { .landing-header { padding: 16px; gap: 10px; } .landing-header nav { gap: 6px; } .landing-packages-link { display: none; } .landing-brand { font-size: 15px; gap: 8px; } .landing-brand-icon { width: 34px; height: 34px; font-size: 20px; } .landing-plans { padding-inline: 16px; } .landing-section-heading h2 { font-size: 24px; } }

@@ -189,17 +189,20 @@ class OutboundOrderServiceImplTest {
         stubCustomerIdentity();
 
         CreateOutboundOrderRequest missingAddress = new CreateOutboundOrderRequest("Receiver", "0900000000", " ",
-                PaymentMethod.VNPAY, Carrier.GHN, null, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
+                PaymentMethod.NO_COLLECTION, Carrier.GHN, null, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
+        CreateOutboundOrderRequest legacyVnpay = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
+                PaymentMethod.VNPAY, Carrier.GHN, BigDecimal.ZERO, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
         CreateOutboundOrderRequest missingPayment = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
                 null, Carrier.GHN, null, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
         CreateOutboundOrderRequest vnpayWithCodAmount = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
-                PaymentMethod.VNPAY, Carrier.GHN, BigDecimal.ONE, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
+                PaymentMethod.NO_COLLECTION, Carrier.GHN, BigDecimal.ONE, null, List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
         CreateOutboundOrderRequest negativeCod = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
                 PaymentMethod.COD, Carrier.GHN, BigDecimal.ONE.negate(), null,
                 List.of(new OutboundItemRequest(11L, BigDecimal.ONE)));
 
         assertThrows(BusinessException.class, () -> service.create("owner@example.com", missingAddress));
         assertThrows(BusinessException.class, () -> service.create("owner@example.com", missingPayment));
+        assertThrows(BusinessException.class, () -> service.create("owner@example.com", legacyVnpay));
         assertThrows(BusinessException.class, () -> service.create("owner@example.com", vnpayWithCodAmount));
         assertThrows(BusinessException.class, () -> service.create("owner@example.com", negativeCod));
         verify(orders, org.mockito.Mockito.never()).save(any());
@@ -229,7 +232,7 @@ class OutboundOrderServiceImplTest {
 
         var created = service.create("owner@example.com", request);
 
-        assertEquals(null, created.paymentMethod());
+        assertEquals(PaymentMethod.NO_COLLECTION, created.paymentMethod());
         assertEquals(OutboundStatus.PENDING, created.status());
         assertEquals(null, created.deliveryAddress());
     }
@@ -344,7 +347,7 @@ class OutboundOrderServiceImplTest {
         when(inventories.findLockedByCustomerAndProduct(8L, 11L)).thenReturn(List.of(inventory));
         when(orders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         CreateOutboundOrderRequest request = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
-                PaymentMethod.VNPAY, null, null, null,
+                PaymentMethod.NO_COLLECTION, null, null, null,
                 List.of(new OutboundItemRequest(11L, new BigDecimal("4"))));
 
         BusinessException exception = assertThrows(BusinessException.class,
@@ -361,7 +364,7 @@ class OutboundOrderServiceImplTest {
         when(invoices.existsByCustomerIdAndStatus(8L, InvoiceStatus.OVERDUE)).thenReturn(true);
 
         BusinessException exception = assertThrows(BusinessException.class,
-                () -> service.create("owner@example.com", validRequest(null, PaymentMethod.VNPAY, null)));
+                () -> service.create("owner@example.com", validRequest(null, PaymentMethod.NO_COLLECTION, null)));
 
         assertEquals("OVERDUE_DEBT", exception.getCode());
         verify(orders, org.mockito.Mockito.never()).save(any());
@@ -372,7 +375,7 @@ class OutboundOrderServiceImplTest {
         stubCustomerIdentity();
 
         BusinessException exception = assertThrows(BusinessException.class,
-                () -> service.create("owner@example.com", validRequest(Carrier.GHTK, PaymentMethod.VNPAY, null)));
+                () -> service.create("owner@example.com", validRequest(Carrier.GHTK, PaymentMethod.NO_COLLECTION, null)));
 
         assertEquals("VALIDATION_ERROR", exception.getCode());
         verify(orders, org.mockito.Mockito.never()).save(any());
@@ -416,7 +419,7 @@ class OutboundOrderServiceImplTest {
         when(products.findAllById(any())).thenReturn(List.of(product));
         when(orderItems.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
         CreateOutboundOrderRequest request = new CreateOutboundOrderRequest("Receiver", "0900000000", "Address",
-                PaymentMethod.VNPAY, null, null, null,
+                PaymentMethod.NO_COLLECTION, null, null, null,
                 List.of(new OutboundItemRequest(11L, new BigDecimal("3"))));
 
         var response = service.create("owner@example.com", request);
@@ -565,6 +568,7 @@ class OutboundOrderServiceImplTest {
     @Test
     void trackingCanBeUpdatedAfterPackingAndIsTrimmed() {
         OutboundOrder order = order(OutboundStatus.PACKED);
+        order.setCarrier(Carrier.GHN);
         when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
         when(orders.save(order)).thenReturn(order);
         when(orderItems.findByOrderIdOrderById(21L)).thenReturn(List.of());
@@ -574,6 +578,20 @@ class OutboundOrderServiceImplTest {
         assertEquals(Carrier.GHN, order.getCarrier());
         assertEquals("TRACK-21", order.getTrackingCode());
         verify(orders).save(order);
+    }
+
+    @Test
+    void trackingRejectsCarrierChangesAndSelfPickup() {
+        OutboundOrder order = order(OutboundStatus.PACKED);
+        order.setCarrier(Carrier.VIETTEL_POST);
+        when(orders.findLockedById(21L)).thenReturn(Optional.of(order));
+        assertThrows(BusinessException.class,
+                () -> service.updateTracking(21L, new UpdateTrackingRequest(Carrier.GHN, "TRACK-21")));
+        assertEquals(Carrier.VIETTEL_POST, order.getCarrier());
+        order.setCarrier(Carrier.SELF_PICKUP);
+        assertThrows(BusinessException.class,
+                () -> service.updateTracking(21L, new UpdateTrackingRequest(Carrier.GHN, "TRACK-21")));
+        verify(orders, org.mockito.Mockito.never()).save(order);
     }
 
     @Test
@@ -674,7 +692,7 @@ class OutboundOrderServiceImplTest {
         order.setCustomerId(8L);
         order.setOrderCode("OUT-21");
         order.setStatus(status);
-        order.setPaymentMethod(PaymentMethod.VNPAY);
+        order.setPaymentMethod(PaymentMethod.NO_COLLECTION);
         order.setCodAmount(BigDecimal.ZERO);
         order.setCodStatus(CodStatus.NONE);
         return order;

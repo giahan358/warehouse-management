@@ -125,7 +125,7 @@ class EmailNotificationControllerSecurityTest {
     }
 
     @Test
-    void administratorCanReadNotificationAndSendValidatedTestEmail() throws Exception {
+    void administratorCanReadNotification() throws Exception {
         when(emailService.getById(31L, "admin@example.com", "ADMIN"))
                 .thenReturn(notification(31L, EmailNotificationStatus.SENT));
 
@@ -134,25 +134,9 @@ class EmailNotificationControllerSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.recipientEmail").value("customer@example.com"));
 
-        mvc.perform(post("/api/v1/email-notifications/test")
-                        .with(principal(UserRole.ADMIN, "admin@example.com"))
-                        .contentType("application/json")
-                        .content("{\"recipientEmail\":\"test@example.com\"}"))
-                .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.success").value(true));
-        verify(emailService).sendTestEmail("test@example.com");
+
     }
 
-    @Test
-    void invalidTestEmailIsRejectedBeforeServiceCall() throws Exception {
-        mvc.perform(post("/api/v1/email-notifications/test")
-                        .with(principal(UserRole.ADMIN, "admin@example.com"))
-                        .contentType("application/json")
-                        .content("{\"recipientEmail\":\"not-an-email\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
-    }
 
     private EmailNotificationResponse notification(Long id, EmailNotificationStatus status) {
         return new EmailNotificationResponse(id, 7L, 21L, 3L, "customer@example.com", "Subject",

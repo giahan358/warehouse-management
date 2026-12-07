@@ -54,6 +54,7 @@ class PaymentServiceImplTest {
     @Mock private OutboundOrderRepository orders;
     @Mock private CustomerRepository customers;
     @Mock private UserRepository users;
+    @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @Test
     void paymentSearchMapsInvoiceInformationAndValidatesFilters() {
@@ -197,7 +198,7 @@ class PaymentServiceImplTest {
 
     @Test
     void missingVnpayConfigurationReturnsControlledServiceError() {
-        PaymentServiceImpl unconfigured = new PaymentServiceImpl(payments, invoices, orders, customers, users,
+        PaymentServiceImpl unconfigured = new PaymentServiceImpl(payments, invoices, orders, customers, users, eventPublisher,
                 "", "", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "",
                 "http://localhost:5173", false, "test");
 
@@ -279,6 +280,7 @@ class PaymentServiceImplTest {
                 "vnp_TxnRef", TXN_REF, "vnp_Amount", "12550", "vnp_ResponseCode", "00")));
         assertEquals("00", duplicate.RspCode());
         verify(payments, org.mockito.Mockito.times(1)).save(payment);
+        verify(eventPublisher, org.mockito.Mockito.times(1)).publishEvent(new InvoicePaidEvent(invoice.getId()));
     }
 
     @Test
@@ -319,7 +321,7 @@ class PaymentServiceImplTest {
         when(payments.findByVnpTxnRef(TXN_REF)).thenReturn(Optional.of(payment));
         when(payments.findLockedByVnpTxnRef(TXN_REF)).thenReturn(Optional.of(payment));
         when(invoices.findLockedById(9L)).thenReturn(Optional.of(invoice));
-        PaymentServiceImpl developmentService = new PaymentServiceImpl(payments, invoices, orders, customers, users,
+        PaymentServiceImpl developmentService = new PaymentServiceImpl(payments, invoices, orders, customers, users, eventPublisher,
                 "TMN", SECRET, "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "http://localhost:8080/ipn",
                 "http://localhost:5173", false, "development");
 
@@ -432,7 +434,7 @@ class PaymentServiceImplTest {
         when(payments.findLockedByVnpTxnRef(TXN_REF)).thenReturn(Optional.of(payment));
         when(payments.findByVnpTxnRef(TXN_REF)).thenReturn(Optional.of(payment));
         when(invoices.findLockedById(9L)).thenReturn(Optional.of(invoice));
-        PaymentServiceImpl developmentService = new PaymentServiceImpl(payments, invoices, orders, customers, users,
+        PaymentServiceImpl developmentService = new PaymentServiceImpl(payments, invoices, orders, customers, users, eventPublisher,
                 "TMN", SECRET, "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "http://localhost:8080/ipn",
                 "http://localhost:5173", true, "development");
 
@@ -447,7 +449,7 @@ class PaymentServiceImplTest {
 
     @Test
     void developmentMockIpnRejectsMissingTransaction() {
-        PaymentServiceImpl developmentService = new PaymentServiceImpl(payments, invoices, orders, customers, users,
+        PaymentServiceImpl developmentService = new PaymentServiceImpl(payments, invoices, orders, customers, users, eventPublisher,
                 "TMN", SECRET, "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "http://localhost:8080/ipn",
                 "http://localhost:5173", true, "dev");
         when(payments.findLockedByVnpTxnRef("missing")).thenReturn(Optional.empty());
@@ -641,7 +643,7 @@ class PaymentServiceImplTest {
     }
 
     private PaymentServiceImpl service() {
-        return new PaymentServiceImpl(payments, invoices, orders, customers, users, "TMN", SECRET,
+        return new PaymentServiceImpl(payments, invoices, orders, customers, users, eventPublisher, "TMN", SECRET,
                 "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "http://localhost:8080/ipn",
                 "http://localhost:5173", false, "test");
     }

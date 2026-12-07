@@ -68,7 +68,7 @@ public class EmailService {
                 + "Người nhận: " + order.getRecipientName() + "\n"
                 + "Đơn vị vận chuyển: " + (order.getCarrier() == null ? "Chưa cập nhật" : order.getCarrier()) + "\n"
                 + "Mã vận đơn: " + (order.getTrackingCode() == null ? "Chưa cập nhật" : order.getTrackingCode()) + "\n";
-        return sendAndRecord(customer, order, actorEmail, subject, content);
+        return sendAndRecord(customer, order, actorEmail, subject, content + collectionInstructions(order));
     }
 
     /** Sends delivery confirmation in its own transaction after the status commits. */
@@ -77,15 +77,26 @@ public class EmailService {
         OutboundOrder order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Đơn xuất", orderId));
         Customer customer = customer(order.getCustomerId());
-        String subject = "Đơn xuất kho " + order.getOrderCode() + " đã giao hàng thành công";
+        boolean selfPickup = order.getCarrier() == com.warehouse.common.enums.Carrier.SELF_PICKUP;
+        String subject = "Đơn xuất kho " + order.getOrderCode() + (selfPickup ? " đã nhận tại kho" : " đã giao hàng thành công");
         String content = "Xin chào " + customer.getBusinessName() + ",\n\n"
-                + "Đơn hàng " + order.getOrderCode() + " đã được xác nhận giao hàng thành công.\n"
+                + "Đơn hàng " + order.getOrderCode() + (selfPickup ? " đã được bàn giao cho người nhận tại kho.\n" : " đã được xác nhận giao hàng thành công.\n")
                 + "Người nhận: " + order.getRecipientName() + "\n"
                 + "Địa chỉ giao hàng: " + (order.getDeliveryAddress() == null ? "Chưa cập nhật" : order.getDeliveryAddress()) + "\n"
                 + "Đơn vị vận chuyển: " + (order.getCarrier() == null ? "Chưa cập nhật" : order.getCarrier()) + "\n"
                 + "Mã vận đơn: " + (order.getTrackingCode() == null ? "Chưa cập nhật" : order.getTrackingCode()) + "\n\n"
                 + "Cảm ơn quý khách đã sử dụng dịch vụ kho.\n";
-        return sendAndRecord(customer, order, null, subject, content);
+        return sendAndRecord(customer, order, null, subject, content + collectionInstructions(order));
+    }
+
+    private String collectionInstructions(OutboundOrder order) {
+        if (order.getCarrier() == com.warehouse.common.enums.Carrier.SELF_PICKUP) return "\nNhận tại kho SGU, không thu hộ tiền hàng.\n";
+        String collection = order.getPaymentMethod() == null ? "Không thu hộ tiền hàng" : switch (order.getPaymentMethod()) {
+            case COD -> "Thu hộ COD: " + order.getCodAmount() + " đ";
+            case PAID_EXTERNALLY, NO_CHARGE, NO_COLLECTION -> "Không thu hộ tiền hàng";
+            default -> "Không thu hộ tiền hàng";
+        };
+        return "\nTiền hàng: " + collection + "\nPhí vận chuyển thanh toán trực tiếp với đơn vị vận chuyển, ngoài tiền thu hộ.\n";
     }
 
     /** Sends the same outbound notification on an administrator/staff request. */
@@ -100,7 +111,8 @@ public class EmailService {
         Invoice invoice = invoiceRepository.findById(invoiceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Hóa đơn", invoiceId));
         Customer customer = customer(invoice.getCustomerId());
-        String subject = "Hóa đơn " + invoice.getInvoiceCode() + " - Warehouse Management";
+        String subject = "Hóa đơn " + invoice.getInvoiceCode()
+                + (invoice.getStatus() == com.warehouse.common.enums.InvoiceStatus.PAID ? " - Đã thanh toán" : " - Warehouse Management");
         String content = "Xin chào " + customer.getBusinessName() + ",\n\n"
                 + "Hóa đơn: " + invoice.getInvoiceCode() + "\n"
                 + "Nội dung: " + invoice.getDescription() + "\n"
@@ -113,6 +125,17 @@ public class EmailService {
                     case CANCELLED -> "Đã hủy";
                 }) + "\n";
         return sendAndRecord(customer, null, actorEmail, subject, content);
+    }
+
+    /** Uses a new transaction because the VNPay transaction has already committed. */
+    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    public EmailNotificationResponse sendPaidInvoiceEmail(Long invoiceId) {
+        Invoice invoice = invoiceRepository.findById(invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Hóa đơn", invoiceId));
+        if (invoice.getStatus() != com.warehouse.common.enums.InvoiceStatus.PAID) {
+            throw new IllegalStateException("Payment confirmation requires a paid invoice");
+        }
+        return sendInvoiceEmail(invoiceId, null);
     }
 
     /** Returns paginated email history, scoped to customer ownership or staff sender. */
@@ -146,23 +169,6 @@ public class EmailService {
             if (!staffId.equals(notification.getSentBy())) throw new ResourceNotFoundException("Email notification", id);
         } else if (role != UserRole.CUSTOMER && role != UserRole.ADMIN) throw forbidden();
         return response(notification);
-    }
-
-    /** Sends a test email directly to an administrator-provided recipient. */
-    public void sendTestEmail(String recipientEmail) {
-        if (recipientEmail == null || recipientEmail.isBlank()) throw badRequest("recipientEmail là bắt buộc");
-        if (sender.isBlank()) throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_CONFIGURED", "Dịch vụ email chưa được cấu hình");
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(sender);
-        message.setTo(recipientEmail.trim());
-        message.setSubject("Warehouse Management - Email test");
-        message.setText("Đây là email thử nghiệm từ Warehouse Management.");
-        try {
-            mailSender.send(message);
-        } catch (MailException exception) {
-            log.error("Unable to send test email to {}", recipientEmail, exception);
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_SEND_FAILED", "Không thể gửi email thử nghiệm");
-        }
     }
 
     private EmailNotificationResponse sendAndRecord(Customer customer, OutboundOrder order,

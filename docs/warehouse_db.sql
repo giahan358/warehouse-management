@@ -180,7 +180,7 @@ CREATE TABLE `outbound_orders` (
   `tracking_code` varchar(50) COMMENT 'Mã vận đơn',
   `note` varchar(200),
   `status` varchar(30) NOT NULL COMMENT 'PENDING, PREPARING, PACKED, IN_DELIVERY, DELIVERED, RETURNED, CANCELLED',
-  `payment_method` varchar(20) DEFAULT NULL COMMENT 'COD, VNPAY; NULL for SELF_PICKUP',
+  `payment_method` varchar(20) DEFAULT NULL COMMENT 'COD, NO_COLLECTION (no collection of goods payment)',
   `cod_amount` decimal(15,2) NOT NULL DEFAULT 0 COMMENT 'Tiền thu hộ',
   `cod_status` varchar(25) NOT NULL DEFAULT 'NONE' COMMENT 'NONE, PENDING_RECONCILE, COLLECTED, CONFIRMED, RETURNED',
   `cod_confirmed_by` bigint COMMENT 'Chỉ ADMIN',
@@ -315,7 +315,7 @@ INSERT INTO `inbound_receipt_items` (`id`, `receipt_id`, `product_id`, `expected
 
 INSERT INTO `outbound_orders` (`id`, `order_code`, `customer_id`, `created_by`, `recipient_name`, `recipient_phone`, `delivery_address`, `carrier`, `tracking_code`, `note`, `status`, `payment_method`, `cod_amount`, `cod_status`, `cod_confirmed_by`, `cod_confirmed_at`, `created_at`) VALUES
 (1, 'OUT-2026-0001', 1, 3, 'Nguyễn Văn Nam', '0913000001', 'Quận 3, TP Hồ Chí Minh', 'GHN', 'GHN-8912401', NULL, 'DELIVERED', 'COD', 4850000.00, 'CONFIRMED', 1, '2026-10-19 13:30:00', '2026-10-16 13:51:42'),
-(2, 'OUT-2026-0002', 2, 4, 'Trần Thị Mai', '0913000002', 'Thủ Đức, TP Hồ Chí Minh', 'VIETTEL_POST', NULL, NULL, 'PENDING', 'VNPAY', 0.00, 'NONE', NULL, NULL, '2026-10-19 13:51:42');
+(2, 'OUT-2026-0002', 2, 4, 'Trần Thị Mai', '0913000002', 'Thủ Đức, TP Hồ Chí Minh', 'VIETTEL_POST', NULL, NULL, 'PENDING', 'NO_COLLECTION', 0.00, 'NONE', NULL, NULL, '2026-10-19 13:51:42');
 
 INSERT INTO `outbound_order_items` (`id`, `order_id`, `product_id`, `quantity_requested`, `quantity_actual`, `unit_price`) VALUES
 (1, 1, 1, 10.000, 10.000, 5000.00),
@@ -964,11 +964,11 @@ WHERE r.id > 0
 -- =====================================================================
 -- Bundled migration: 20261130_03__self_pickup_optional_fields.sql
 -- =====================================================================
--- SELF_PICKUP orders do not have a delivery address or a shipping payment method.
+-- SELF_PICKUP orders do not require a delivery address; collection instructions are normalized below.
 -- The Backend still validates that both fields are present for delivery carriers.
 ALTER TABLE outbound_orders
     MODIFY COLUMN delivery_address VARCHAR(500) NULL,
-    MODIFY COLUMN payment_method VARCHAR(20) NULL COMMENT 'COD, VNPAY; NULL for SELF_PICKUP';
+    MODIFY COLUMN payment_method VARCHAR(20) NULL COMMENT 'COD, NO_COLLECTION (no collection of goods payment)';
 
 -- =====================================================================
 -- Bundled migration: 20261130_04__warehouse_locations.sql
@@ -1225,3 +1225,11 @@ INSERT INTO inventory_movements
 SELECT i.customer_id,i.product_id,i.id,'OPENING_BALANCE',i.quantity,0,i.quantity,
        i.location_code,'INVENTORY',i.id,'Số dư đầu kỳ từ dữ liệu mẫu, không phải phiếu nhập đang chờ',i.updated_at
 FROM inventory i WHERE i.id IN (3,4,5);
+
+-- Outbound collection instructions (2026-12-08)
+-- Normalize outbound collection instructions only; invoice payments are unchanged.
+UPDATE outbound_orders
+SET payment_method = 'NO_COLLECTION'
+WHERE id > 0 AND cod_amount = 0
+  AND (payment_method IN ('VNPAY', 'PAID_EXTERNALLY', 'NO_CHARGE')
+       OR (carrier = 'SELF_PICKUP' AND payment_method IS NULL));

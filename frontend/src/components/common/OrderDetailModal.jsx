@@ -1,3 +1,4 @@
+import { outboundPaymentLabel, shippingFeeNotice } from '../../utils/outboundPayment'
 import { Button, Modal, Table, Tag } from 'antd'
 import { CheckCircleOutlined, CloseCircleOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import StatusTag from './StatusTag'
@@ -65,18 +66,22 @@ export default function OrderDetailModal({ order, onClose, onStart, reportMode =
             <div>
               <div style={label}>Thông tin người nhận & Địa chỉ</div>
               <b>{order.receiver}{order.phone && ` - ${order.phone}`}</b>
-              <div className="text-muted">{order.address}</div>
-              <div className="mono text-muted">Đơn vị vận chuyển: {enumLabel(order.carrier)} (Mã: {order.tracking})</div>
+              <div className="text-muted">{order.carrierCode === 'SELF_PICKUP' ? 'Nhận tại kho SGU' : order.address}</div>
+              <div>Thu tiền hàng: {outboundPaymentLabel(order)}</div>
+              {order.paymentMethod === 'COD' && <div>Số tiền hàng thu hộ: {Number(order.cod).toLocaleString('vi-VN')} đ</div>}
+              {order.carrierCode !== 'SELF_PICKUP' && <div className="text-muted">{shippingFeeNotice}</div>}
+              {order.carrierCode === 'SELF_PICKUP'
+                ? <div className="text-muted">Hình thức: Nhận tại kho</div>
+                : <><div className="text-muted">Hình thức: Giao hàng</div><div className="mono text-muted">Đơn vị vận chuyển: {enumLabel(order.carrier)} (Mã: {order.tracking})</div></>}
             </div>
             <div>
               <div style={label}>Trạng thái & Kiểm tra số lượng</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <StatusTag map={FULFILLMENT_STATUS} status={order.status} />
+                <StatusTag map={FULFILLMENT_STATUS} status={order.status} label={order.pickupCompleted ? 'Đã nhận tại kho' : undefined} />
                 {enough
                   ? <span style={{ color: '#006767', fontWeight: 500 }}><CheckCircleOutlined /> {order.status === 'PENDING' ? 'Tồn có thể xuất' : 'Số lượng đã soạn'}: ĐỦ HÀNG</span>
                   : <span style={{ color: '#ba1a1a', fontWeight: 500 }}><CloseCircleOutlined /> {order.status === 'PENDING' ? 'Tồn có thể xuất' : 'Số lượng đã soạn'}: CHƯA ĐỦ</span>}
               </div>
-              {order.dock && <div className="text-muted">Dock xuất dự kiến: {order.dock}</div>}
             </div>
           </div>
 

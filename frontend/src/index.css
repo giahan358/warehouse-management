@@ -1,5 +1,6 @@
 :root {
-  font-family: 'Be Vietnam Pro', 'Segoe UI', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
   color: #23324a;
   background: #f5f7fc;
   font-synthesis: none;

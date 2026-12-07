@@ -14,6 +14,7 @@ let refreshInFlight = null;
 axiosClient.interceptors.request.use((config) => {
   const path = String(config.url ?? '').split('?')[0].replace(/\/+$/, '')
   const publicEndpoints = new Set([
+    '/service-plans',
     '/auth/login',
     '/auth/register',
     '/auth/resend-verification',

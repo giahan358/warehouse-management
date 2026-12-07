@@ -102,7 +102,7 @@ class OutboundOrderControllerSecurityTest {
                 eq(null), eq(null), eq(999L), eq(Carrier.GHN), eq("OUT"), any(Pageable.class)))
                 .thenReturn(new PageResponse<>(List.of(new OutboundOrderResponse(21L, "OUT-21", "Acme",
                         "Receiver", "0900000000", "Address", Carrier.GHN, "TRACK-21", OutboundStatus.PENDING,
-                        PaymentMethod.VNPAY, BigDecimal.ZERO, CodStatus.NONE, 0, BigDecimal.ZERO,
+                        PaymentMethod.NO_COLLECTION, BigDecimal.ZERO, CodStatus.NONE, 0, BigDecimal.ZERO,
                         LocalDateTime.now())), 0, 10, 1, 1));
 
         mvc.perform(get("/api/v1/outbound-orders")
@@ -269,7 +269,7 @@ class OutboundOrderControllerSecurityTest {
 
     private OutboundOrderDetailResponse orderDetail(OutboundStatus status) {
         return new OutboundOrderDetailResponse(21L, "OUT-21", 8L, "Acme", "Receiver", "0900000000",
-                "Address", Carrier.GHN, "TRACK-21", null, status, PaymentMethod.VNPAY,
+                "Address", Carrier.GHN, "TRACK-21", null, status, PaymentMethod.NO_COLLECTION,
                 BigDecimal.ZERO, CodStatus.NONE, LocalDateTime.now(), List.of());
     }
 

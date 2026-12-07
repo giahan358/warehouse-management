@@ -12,6 +12,7 @@ import {
   Table,
   Tabs,
   Typography,
+  Tooltip,
 } from 'antd';
 import { customerApi, getApiErrorMessage } from '../../api/customerPortalApi';
 import { getPayment } from '../../api/paymentApi';
@@ -124,7 +125,7 @@ export default function InvoicesPage() {
       key: 'actions',
       render: (_, invoice) => (
         <Space>
-          <Button type="link" icon={<EyeOutlined />} onClick={() => openDetails(invoice)}>Chi tiết</Button>
+          <Tooltip title="Xem chi tiết"><Button type="text" aria-label="Xem chi tiết hóa đơn" icon={<EyeOutlined />} onClick={() => openDetails(invoice)} /></Tooltip>
           {['UNPAID', 'OVERDUE'].includes(invoice.status) && <Button type="primary" size="small" icon={<CreditCardOutlined />} loading={busy} onClick={() => payInvoice(invoice)}>Thanh toán</Button>}
         </Space>
       ),
@@ -157,9 +158,9 @@ export default function InvoicesPage() {
   return (
     <>
       <CustomerPageHeader
-        title="Hóa đơn phí dịch vụ & Thanh toán"
+        title="Hóa đơn dịch vụ kho"
         subtitle="Theo dõi phí lưu kho, phí nâng hạ và lịch sử giao dịch của doanh nghiệp."
-        breadcrumb={['Trang chủ', 'Tài chính & Phí kho', 'Hóa đơn & Thanh toán']}
+        breadcrumb={['Trang chủ', 'Tài chính & Phí kho', 'Hóa đơn dịch vụ kho']}
       />
       <Card className="customer-data-card" variant="borderless">
         <div className="list-toolbar">
