@@ -26,7 +26,7 @@ import servicePlanApi from '../../api/servicePlanApi';
 import ServicePlanDetails from '../../components/common/ServicePlanDetails';
 import servicePlanChangeApi from '../../api/servicePlanChangeApi';
 
-const PLAN_CAPACITY = { STANDARD: 100, PRO: 500, ENTERPRISE: 1500 };
+const PLAN_CAPACITY = { STANDARD: 100, PRO: 500, ENTERPRISE: 1000 };
 
 export default function ProfilePage() {
   const [form] = Form.useForm();
@@ -68,7 +68,7 @@ export default function ProfilePage() {
   };
 
   const currentPlan = subscription.data?.plan?.code ?? profile.data?.servicePackage;
-  const currentCapacity = PLAN_CAPACITY[currentPlan] ?? Number(profile.data?.capacityM3 ?? 0);
+  const currentCapacity = Number(profile.data?.capacityM3 ?? PLAN_CAPACITY[currentPlan] ?? 0);
   const upgradeOptions = Object.entries(PLAN_CAPACITY).filter(([, capacity]) => capacity > currentCapacity)
     .map(([value, capacity]) => ({ value, label: `${enumLabel(value)} · ${formatNumber(capacity)} m³` }));
   const activePlanRequest = planRequests.find((request) => ['PENDING', 'APPROVED'].includes(request.status));
@@ -174,7 +174,7 @@ export default function ProfilePage() {
                 {activePlanRequest ? <Alert type="info" showIcon
                   title={activePlanRequest.status === 'PENDING' ? `Yêu cầu nâng lên gói ${enumLabel(activePlanRequest.requestedPackage)} đang chờ Admin duyệt.` : `Yêu cầu nâng gói đã được duyệt; có hiệu lực từ ${activePlanRequest.effectiveDate}.`}
                 /> : <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                  <Typography.Text type="secondary">Muốn tăng hạn mức trong kỳ? Gửi yêu cầu để Admin duyệt. Gói mới có hiệu lực từ đầu tháng kế tiếp.</Typography.Text>
+                  <Typography.Text type="secondary">Liên hệ Admin để chọn gói phù hợp khi gia hạn hợp đồng</Typography.Text>
                   <Button disabled={!upgradeOptions.length} onClick={() => { setUpgradePlan(upgradeOptions[0]?.value ?? null); setUpgradeOpen(true); }}>Yêu cầu nâng gói</Button>
                 </div>}
               </Card>

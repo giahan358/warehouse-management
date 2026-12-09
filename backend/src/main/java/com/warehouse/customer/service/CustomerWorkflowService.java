@@ -19,7 +19,7 @@ public class CustomerWorkflowService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final JdbcTemplate jdbc;
     public CustomerWorkflowService(JdbcTemplate jdbc){this.jdbc=jdbc;}
-    @Transactional(readOnly=true) public List<Map<String,Object>> contracts(Long customerId,String status){existsCustomer(customerId);return jdbc.queryForList("SELECT * FROM customer_contracts WHERE customer_id=? AND (? IS NULL OR status=?) ORDER BY start_date DESC,id DESC",customerId,status,status);}
+    @Transactional(readOnly=true) public List<Map<String,Object>> contracts(Long customerId,String status){existsCustomer(customerId);return jdbc.queryForList("SELECT * FROM customer_contracts WHERE customer_id=? AND (? IS NULL OR status=?) ORDER BY created_at DESC,id DESC",customerId,status,status);}
     @Transactional(readOnly=true) public Map<String,Object> contract(Long customerId,Long contractId){existsCustomer(customerId);List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM customer_contracts WHERE customer_id=? AND id=?",customerId,contractId);if(rows.isEmpty())throw missing();return rows.get(0);}
     @Transactional public Map<String,Object> createContract(Long customerId,Map<String,Object> req,String email){
         existsCustomer(customerId);
@@ -31,7 +31,7 @@ public class CustomerWorkflowService {
                 ? jdbc.queryForObject("SELECT service_package FROM customers WHERE id=?",String.class,customerId)
                 : requestedPackage.toString();
         ServicePackage plan=parsePackage(packageValue);
-        return insertContract(customerId,Map.of("servicePackage",plan.name()),null,email);
+        return createPrepaid(customerId,plan,null,LocalDate.now(BUSINESS_ZONE));
     }
     @Transactional public Map<String,Object> renew(Long customerId,Long contractId,Map<String,Object> req,String email){
         jdbc.queryForObject("SELECT id FROM customers WHERE id=? FOR UPDATE",Long.class,customerId);
@@ -81,28 +81,19 @@ public class CustomerWorkflowService {
         body.put("startDate",start.toString());
         body.put("endDate",end.toString());
         if(newPlan==oldPlan)body.put("tariffId",old.get("tariff_id"));
-        return insertContract(customerId,body,contractId,email);
+        return createPrepaid(customerId,newPlan,contractId,start);
     }
-    private Map<String,Object> insertContract(Long customerId,Map<String,Object> r,Long previous,String email){
-        ServicePackage plan=parsePackage(String.valueOf(r.getOrDefault("servicePackage","STANDARD")));
-        BigDecimal capacity=plan.defaultCapacityM3();
-        LocalDate start=r.get("startDate")==null?LocalDate.now(BUSINESS_ZONE):LocalDate.parse(r.get("startDate").toString());
-        LocalDate end=r.get("endDate")==null?start.plusMonths(12).minusDays(1):LocalDate.parse(r.get("endDate").toString());
-        if(!end.equals(start.plusMonths(12).minusDays(1)))throw bad("Hợp đồng phải có thời hạn cố định 12 tháng");
-        String code="HD-"+customerId+"-"+LocalDate.now(BUSINESS_ZONE).toString().replace("-","")+"-"+UUID.randomUUID().toString().substring(0,6).toUpperCase();
-        Object tariff=r.get("tariffId");
-        jdbc.update("INSERT INTO customer_contracts(customer_id,contract_code,previous_contract_id,service_package,capacity_m3,tariff_id,start_date,end_date,status,signed_at,created_by,note) VALUES(?,?,?,?,?,?,?,?,'ACTIVE',?,(SELECT id FROM users WHERE LOWER(email)=LOWER(?)),?)",customerId,code,previous,plan.name(),capacity,tariff,start,end,LocalDateTime.now(BUSINESS_ZONE),email,r.get("note"));
-        if(!start.isAfter(LocalDate.now(BUSINESS_ZONE)))
-            jdbc.update("UPDATE customers SET service_package=?,capacity_m3=? WHERE id=?",plan.name(),capacity,customerId);
-        Long id=jdbc.queryForObject("SELECT id FROM customer_contracts WHERE contract_code=?",Long.class,code);
-        return contract(customerId,id);
+    private Map<String,Object> createPrepaid(Long customerId,ServicePackage plan,Long previous,LocalDate start) {
+        Long userId=jdbc.queryForObject("SELECT user_id FROM customers WHERE id=?",Long.class,customerId);
+        new RentalBillingService(jdbc).start(customerId,userId,plan,plan.defaultCapacityM3(),previous,start);
+        return jdbc.queryForMap("SELECT * FROM customer_contracts WHERE customer_id=? ORDER BY id DESC LIMIT 1",customerId);
     }
     private ServicePackage parsePackage(String value){
         try{return ServicePackage.valueOf(value.toUpperCase(java.util.Locale.ROOT));}
         catch(IllegalArgumentException|NullPointerException e){throw bad("Gói dịch vụ chỉ gồm STANDARD, PRO hoặc ENTERPRISE");}
     }
     private BigDecimal nvl(BigDecimal value){return value==null?BigDecimal.ZERO:value;}
-    @Transactional(readOnly=true) public List<Map<String,Object>> contacts(Long customerId){existsCustomer(customerId);return jdbc.queryForList("SELECT * FROM customer_authorized_contacts WHERE customer_id=? ORDER BY status,full_name",customerId);}
+    @Transactional(readOnly=true) public List<Map<String,Object>> contacts(Long customerId){existsCustomer(customerId);return jdbc.queryForList("SELECT * FROM customer_authorized_contacts WHERE customer_id=? ORDER BY id DESC",customerId);}
     @Transactional public Map<String,Object> createContact(Long customerId,Map<String,Object> r,String email){existsCustomer(customerId);jdbc.update("INSERT INTO customer_authorized_contacts(customer_id,full_name,phone,title,permission_type,created_by) VALUES(?,?,?,?,?,(SELECT id FROM users WHERE LOWER(email)=LOWER(?)))",customerId,r.get("fullName"),r.get("phone"),r.get("title"),r.get("permissionType"),email);Long id=jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class);return contact(customerId,id);}
     @Transactional public Map<String,Object> updateContact(Long customerId,Long id,Map<String,Object> r){contact(customerId,id);jdbc.update("UPDATE customer_authorized_contacts SET full_name=?,phone=?,title=?,permission_type=? WHERE customer_id=? AND id=?",r.get("fullName"),r.get("phone"),r.get("title"),r.get("permissionType"),customerId,id);return contact(customerId,id);}
     @Transactional public Map<String,Object> contactStatus(Long customerId,Long id,String status){contact(customerId,id);if(!List.of("ACTIVE","INACTIVE").contains(status))throw bad("status chỉ nhận ACTIVE hoặc INACTIVE");jdbc.update("UPDATE customer_authorized_contacts SET status=? WHERE customer_id=? AND id=?",status,customerId,id);return contact(customerId,id);}

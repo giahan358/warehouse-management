@@ -54,7 +54,7 @@ it('shows the selected package and submits its code without browser supplied pri
   await user.click(await screen.findByText('PRO', { selector: '.ant-select-item-option-content' }))
   expect(await screen.findByRole('heading', { name: 'Thông tin gói PRO' })).toBeInTheDocument()
   expect(screen.getByText('500 m³')).toBeInTheDocument()
-  expect(screen.getAllByText('Chưa cấu hình giá')).toHaveLength(3)
+  expect(screen.getAllByText('Chưa cấu hình giá')).toHaveLength(1)
   for (const [label, value] of [['Tên doanh nghiệp', 'Business'], ['Số điện thoại doanh nghiệp', '0900000000'], ['Địa chỉ doanh nghiệp', 'Address'], ['Mã số thuế', '0314892019']]) {
     await user.click(screen.getByLabelText(label)); await user.paste(value)
   }

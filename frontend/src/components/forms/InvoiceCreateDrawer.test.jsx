@@ -3,44 +3,22 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import InvoiceCreateDrawer from './InvoiceCreateDrawer'
 import customerApi from '../../api/customerApi'
-import invoiceApi from '../../api/invoiceApi'
-import tariffApi from '../../api/tariffApi'
-import servicePlanApi from '../../api/servicePlanApi'
-
+import rentalApi from '../../api/rentalApi'
 vi.mock('../../api/customerApi', () => ({ default: { getAll: vi.fn() } }))
-vi.mock('../../api/invoiceApi', () => ({ default: { create: vi.fn() } }))
-vi.mock('../../api/tariffApi', () => ({ default: { getAll: vi.fn() } }))
-vi.mock('../../api/servicePlanApi', () => ({ default: { getAll: vi.fn(), forBilling: vi.fn() } }))
-
+vi.mock('../../api/rentalApi', () => ({ default: { preview: vi.fn(), issue: vi.fn() } }))
 beforeEach(() => {
-  servicePlanApi.forBilling.mockImplementation(async id => ({ code: id === 2 ? 'PRO' : 'STANDARD', monthlyFee: { tariffId: id === 2 ? 22 : 11, unitPrice: id === 2 ? 200 : 100, unit: 'tháng' } }))
-  customerApi.getAll.mockResolvedValue([
-    { id: 1, name: 'Standard customer', plan: 'STANDARD', capacity: 100 },
-    { id: 2, name: 'Pro customer', plan: 'PRO', capacity: 500 },
-  ])
-  tariffApi.getAll.mockResolvedValue([
-    { id: 11, code: 'STD-MONTH', service_type: 'STORAGE', service_package: 'STANDARD', unit: 'tháng', unit_price: 100 },
-    { id: 22, code: 'PRO-MONTH', service_type: 'STORAGE', service_package: 'PRO', unit: 'tháng', unit_price: 200 },
-  ])
-  servicePlanApi.getAll.mockResolvedValue([
-    { code: 'STANDARD', monthlyFee: { tariffId: 11, unitPrice: 100, unit: 'tháng' } },
-    { code: 'PRO', monthlyFee: { tariffId: 22, unitPrice: 200, unit: 'tháng' } },
-  ])
-  invoiceApi.create.mockResolvedValue({ id: 'INV-TEST' })
+  customerApi.getAll.mockResolvedValue([{ id: 1, name: 'Doanh nghiệp mẫu', debt: 100 }])
+  rentalApi.preview.mockResolvedValue({ servicePackage: 'STANDARD', capacityM3: 100, periodStart: '2027-01-20', periodEnd: '2027-02-19', monthlyFee: 5000000, vatRate: 8 })
+  rentalApi.issue.mockResolvedValue(42)
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
-
-it('replaces the suggested monthly fee when changing customer and submits the matching tariff', async () => {
+it('uses the next contract period and server-calculated rental without editable handling fees', async () => {
   const user = userEvent.setup()
   render(<InvoiceCreateDrawer open defaultCustomerId={1} onClose={vi.fn()} />)
-  await waitFor(() => expect(screen.getAllByPlaceholderText('Đơn giá')[0]).toHaveValue('100'))
-  expect(screen.getByPlaceholderText('1 tháng')).toHaveValue('1')
-  await user.click(screen.getByRole('combobox', { name: /Khách Hàng Doanh Nghiệp/ }))
-  await user.click(await screen.findByText('Pro customer (2)'))
-  await waitFor(() => expect(screen.getAllByPlaceholderText('Đơn giá')[0]).toHaveValue('200'))
-  await user.click(screen.getByRole('button', { name: 'Phát hành Hóa đơn' }))
-  await waitFor(() => expect(invoiceApi.create).toHaveBeenCalledWith(expect.objectContaining({
-    customerId: 2,
-    items: [expect.objectContaining({ unit: 'tháng', quantity: 1, unitPrice: 200, tariffId: 22 })],
-  })))
+  expect(await screen.findByText('2027-01-20 — 2027-02-19')).toBeInTheDocument()
+  expect(screen.getByText('5.400.000 ₫')).toBeInTheDocument()
+  expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+  expect(screen.queryByText('Xử lý nhập hàng:')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Phát hành hóa đơn' }))
+  await waitFor(() => expect(rentalApi.issue).toHaveBeenCalledWith(1, '2027-01-20'))
 }, 10000)

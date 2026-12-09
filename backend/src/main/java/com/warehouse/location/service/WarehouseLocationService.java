@@ -24,7 +24,7 @@ public class WarehouseLocationService {
                 FROM warehouse_locations l
                 JOIN warehouse_zones z ON z.id=l.zone_id
                 WHERE (? = 0 OR (l.status='ACTIVE' AND z.status='ACTIVE'))
-                ORDER BY z.zone_code, l.rack_code, l.shelf_code, l.bin_code
+                ORDER BY l.id DESC
                 """, activeOnly != null && activeOnly);
     }
 

@@ -116,6 +116,12 @@ public class InvoiceServiceImpl implements InvoiceService {
     public InvoiceDetailResponse create(CreateInvoiceRequest request, String actorEmail) {
         Customer customer = customerRepository.findById(request.customerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Khách hàng", request.customerId()));
+        if (jdbc != null) {
+            Integer prepaid = jdbc.queryForObject("SELECT COUNT(*) FROM customer_contracts WHERE customer_id=? AND billing_mode='PREPAID'",Integer.class,customer.getId());
+            if (prepaid != null && prepaid > 0) throw new BusinessException(HttpStatus.CONFLICT,"RENTAL_INVOICE_REQUIRED",
+                    "Vui lòng phát hành hóa đơn theo kỳ hợp đồng tại chức năng hóa đơn thuê kho.");
+        }
+        if (request.outboundOrderId() != null) throw badRequest("Phí nhập/xuất tiêu chuẩn đã bao gồm trong tiền thuê; không lập hóa đơn riêng cho đơn xuất mới.");
         if (request.periodStart() != null && request.periodEnd() != null
                 && request.periodStart().isAfter(request.periodEnd())) {
             throw badRequest("periodStart không được sau periodEnd");

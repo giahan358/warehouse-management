@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, Col, Input, InputNumber, Modal, Row, Select, Steps, Table, Tag, Upload, message } from 'antd'
+import { Button, Col, Input, InputNumber, Modal, Row, Select, Table, Tag, Upload, message } from 'antd'
 import {
   CheckCircleOutlined, ExclamationCircleOutlined, FilterOutlined, InfoCircleOutlined,
   LockOutlined, SaveOutlined,
-  SkinOutlined, TableOutlined, UploadOutlined, CarOutlined, EnvironmentOutlined,
+  SkinOutlined, UploadOutlined, CarOutlined, EnvironmentOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useParams } from 'react-router-dom'
 import inboundApi from '../../api/inboundApi'
@@ -54,12 +54,25 @@ export default function InboundDetailPage() {
   const [reportLoading, setReportLoading] = useState(false)
   const [discrepancyReport, setDiscrepancyReport] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [placements, setPlacements] = useState([])
+  const [placementError, setPlacementError] = useState('')
 
   const load = useCallback(async () => {
     try {
       const r = await inboundApi.getReceiptById(id)
+      let locationRows = []
+      try {
+        if (r.status === 'RECEIVING') locationRows = await inboundApi.getLocationOptions(id)
+        setPlacementError('')
+      } catch (error) {
+        setPlacementError(error?.response?.data?.error?.message ?? 'Không tải được vị trí lưu kho. Vui lòng tải lại phiếu.')
+      }
+      setPlacements(locationRows)
       setReceipt(r)
-      setLines(r.lines ?? [])
+      setLines((r.lines ?? []).map(line => {
+        const placement = locationRows.find(row => row.itemId === line.itemId)
+        return placement?.locked ? { ...line, bin: placement.locationCode || '—' } : line
+      }))
     } catch (error) {
       message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không tải được chi tiết phiếu nhập')
     } finally {
@@ -67,7 +80,7 @@ export default function InboundDetailPage() {
     }
   }, [id])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { Promise.resolve().then(load) }, [load])
 
   const patchLine = useCallback((sku, patch) => {
     setLines((ls) => ls.map((l) => (l.sku === sku ? { ...l, ...patch } : l)))
@@ -90,14 +103,14 @@ export default function InboundDetailPage() {
   const reportLine = lines.find((line) => line.sku === reportSku)
 
   useEffect(() => {
-    if (!entryOpen || !reportLine?.itemId) {
-      setReportFiles([])
-      return
-    }
     let active = true
-    setReportFiles([])
-    inboundAttachmentApi.getAll(id, reportLine.itemId)
-      .then((rows) => { if (active) setReportFiles(rows.map((row) => ({ uid: String(row.id), id: row.id, name: row.originalFileName, status: 'done' }))) })
+    Promise.resolve().then(async () => {
+      if (!active) return
+      setReportFiles([])
+      if (!entryOpen || !reportLine?.itemId) return
+      const rows = await inboundAttachmentApi.getAll(id, reportLine.itemId)
+      if (active) setReportFiles(rows.map((row) => ({ uid: String(row.id), id: row.id, name: row.originalFileName, status: 'done' })))
+    })
       .catch(() => { if (active) setReportFiles([]) })
     return () => { active = false }
   }, [id, reportLine?.itemId, entryOpen])
@@ -108,6 +121,7 @@ export default function InboundDetailPage() {
       itemId: l.itemId,
       actualQuantity: l.actual == null ? null : l.actual - (drafts[l.sku]?.damaged ?? l.damaged ?? 0),
       damagedQuantity: drafts[l.sku]?.damaged ?? l.damaged,
+      locationCode: l.bin && l.bin !== '—' ? l.bin : undefined,
       note: formatCountingNote((drafts[l.sku]?.damaged ?? l.damaged ?? 0) > 0
         ? (drafts[l.sku] ?? l).appearance : 'OK', drafts[l.sku]?.note ?? l.note),
     })),
@@ -131,7 +145,7 @@ export default function InboundDetailPage() {
     try {
       const savedResult = await inboundApi.saveDraft(id, buildPayload())
       applyAssignedLocations(savedResult)
-      message.success('Đã lưu tạm; vị trí lưu kho được phân bổ tự động.')
+      message.success('Đã lưu tạm kết quả kiểm đếm và vị trí lưu kho.')
     } catch (error) {
       message.error(error?.response?.data?.message ?? 'Không lưu được kết quả kiểm đếm')
     }
@@ -188,6 +202,9 @@ export default function InboundDetailPage() {
   }, [allCounted, lines, startDiscrepancyReport])
 
   const doConfirm = async () => {
+    if (placementError) return message.error(placementError)
+    const missingLocation = lines.find(line => !line.bin || line.bin === '—')
+    if (missingLocation) return message.error(`Chọn vị trí BIN/Rack cho ${missingLocation.name} trước khi xác nhận nhập kho.`)
     const missingAppearance = lines.find(line => {
       const value = reportDrafts[line.sku] ?? line
       return value.damaged > 0 && !isDamageAppearance(value.appearance)
@@ -291,10 +308,32 @@ export default function InboundDetailPage() {
     },
     { title: 'CHÊNH LỆCH', width: 170, align: 'center', render: (_, l) => <DiffTag line={l} /> },
     {
-      title: 'VỊ TRÍ BIN/RACK', width: 210,
-      render: (_, l) => l.bin && l.bin !== '—'
-        ? <span className="mono">{l.bin}</span>
-        : <span className="text-muted">Tự động phân bổ khi tiếp nhận</span>,
+      title: 'VỊ TRÍ BIN/RACK', width: 270,
+      render: (_, l) => {
+        const placement = placements.find(row => row.itemId === l.itemId)
+        if (!canCount || placement?.locked) return <div>
+          <span className="mono">{l.bin || '—'}</span>
+          {canCount && <div className="text-muted">{placement.reason}</div>}
+        </div>
+        const requiredVolume = Number(placement?.volumeM3 ?? 0) * Math.max(0, (l.actual ?? l.expected) - (l.damaged ?? 0))
+        const options = (placement?.options ?? []).map(option => {
+          const planned = lines.filter(other => other.itemId !== l.itemId).reduce((sum, other) => {
+            const policy = placements.find(row => row.itemId === other.itemId)
+            const zoneId = policy?.locked ? policy.zoneId : policy?.options?.find(row => row.locationCode === other.bin)?.zoneId
+            return zoneId === option.zoneId ? sum + Number(policy?.volumeM3 ?? 0) * Math.max(0, (other.actual ?? other.expected) - (other.damaged ?? 0)) : sum
+          }, 0)
+          return { value: option.locationCode, label: `${option.locationCode} · ${option.zoneName}`,
+            disabled: requiredVolume + planned > Number(option.availableVolumeM3) }
+        })
+        return <div>
+          <Select showSearch optionFilterProp="label" style={{ width: '100%' }}
+            aria-label={`Vị trí lưu kho ${l.sku}`} placeholder="Chọn vị trí lưu kho"
+            value={l.bin && l.bin !== '—' ? l.bin : undefined} disabled={submitting || !!placementError || !placement}
+            options={options} onChange={value => setLines(current => current.map(line => line.itemId === l.itemId ? { ...line, bin: value } : line))}
+            notFoundContent="Không có vị trí phù hợp đủ sức chứa" />
+          <div className="text-muted">{placementError || 'Chọn BIN/Rack đang hoạt động, thuộc zone phù hợp và đủ sức chứa.'}</div>
+        </div>
+      },
     },
     {
       title: 'THAO TÁC', width: 110, align: 'center',
@@ -356,15 +395,6 @@ export default function InboundDetailPage() {
             {receipt.confirmedByRole && <span> · {enumLabel(receipt.confirmedByRole)}</span>}
           </Col>
         </Row>
-        <Steps
-          size="small" style={{ marginTop: 16 }} current={2}
-          items={[
-            { title: 'Chờ tiếp nhận (Đã duyệt PO)' },
-            { title: 'Đang tiếp nhận tại Dock' },
-            { title: 'Đang kiểm đếm thực tế' },
-            { title: 'Hoàn tất nhập kho' },
-          ]}
-        />
       </div>
 
       {/* Tiến độ kiểm đếm */}
@@ -380,7 +410,7 @@ export default function InboundDetailPage() {
               { value: Math.min((Math.abs(stats.shortage) / (stats.expected || 1)) * 100, 100 - stats.pct), color: '#ba1a1a' },
             ]} />
             <div className="text-muted mono" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, marginBottom: 12 }}>
-              <span>0 cái</span><span>MỤC TIÊU: {formatNumber(stats.expected)} CÁI</span>
+              <span>0 đơn vị</span><span>MỤC TIÊU: {formatNumber(stats.expected)} ĐƠN VỊ</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, textAlign: 'center' }}>
               {[
@@ -492,9 +522,9 @@ export default function InboundDetailPage() {
           <div>
             <p>Hệ thống sẽ cập nhật tồn kho cho <b>{receipt.customer}</b>.</p>
             <ul style={{ margin: 0, paddingLeft: 18 }}>
-              <li>Cộng vào tồn kho khả dụng: <b>{formatNumber(stats.counted - stats.damaged)} cái</b></li>
-              <li>Hàng hư hỏng không cộng tồn khả dụng: <b>{stats.damaged} cái</b></li>
-              <li>Thiếu so với ASN: <b>{Math.abs(stats.shortage)} cái</b></li>
+              <li>Cộng vào tồn kho khả dụng: <b>{formatNumber(stats.counted - stats.damaged)} đơn vị</b></li>
+              <li>Hàng hư hỏng không cộng tồn khả dụng: <b>{stats.damaged} đơn vị</b></li>
+              <li>Thiếu so với ASN: <b>{Math.abs(stats.shortage)} đơn vị</b></li>
             </ul>
             <p style={{ marginTop: 8, color: '#ba1a1a' }}>Không thể hoàn tác số lượng sau khi chốt giao dịch.</p>
           </div>
@@ -521,8 +551,9 @@ export default function InboundDetailPage() {
           columns={[
             { title: 'SKU / SẢN PHẨM', render: (_, item) => <><b>{item.sku}</b><div className="text-muted">{item.productName}</div></> },
             { title: 'DỰ KIẾN', dataIndex: 'expectedQuantity', align: 'right', render: (value) => formatNumber(value) },
-            { title: 'THỰC TẾ', dataIndex: 'actualQuantity', align: 'right', render: (value, item) => value == null ? '—' : formatNumber(Number(value) + Number(item.damagedQuantity ?? 0)) },
+            { title: 'THỰC ĐẾM', dataIndex: 'actualQuantity', align: 'right', render: (value, item) => value == null ? '—' : formatNumber(Number(value) + Number(item.damagedQuantity ?? 0)) },
             { title: 'HƯ HỎNG', dataIndex: 'damagedQuantity', align: 'right', render: (value) => formatNumber(value) },
+            { title: 'HÀNG TỐT', dataIndex: 'actualQuantity', align: 'right', render: (value) => value == null ? '—' : formatNumber(value) },
             { title: 'CHÊNH LỆCH', dataIndex: 'variance', align: 'right', render: (value) => value == null ? '—' : formatNumber(value) },
             { title: 'GHI CHÚ', dataIndex: 'note' },
           ]}

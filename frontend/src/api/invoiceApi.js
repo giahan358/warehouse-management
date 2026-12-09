@@ -35,8 +35,6 @@ export const getDetail = async (id) => {
     ...invoice,
     customer: invoice.customerName,
     tax: invoice.taxCode,
-    address: '—',
-    location: '—',
     items,
     subtotal: toNumber(invoice.amount),
     vat: toNumber(invoice.vatAmount),

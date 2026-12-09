@@ -92,7 +92,7 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                                AND (i.expiry_date IS NULL OR i.expiry_date > DATE_ADD(CURRENT_DATE, INTERVAL 20 DAY)))
                            OR (:stockStatus = 'SAFE' AND i.quantity - i.allocated_quantity > 100
                                AND (i.expiry_date IS NULL OR i.expiry_date > DATE_ADD(CURRENT_DATE, INTERVAL 20 DAY))))
-                    ORDER BY i.id
+                    ORDER BY i.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(*)

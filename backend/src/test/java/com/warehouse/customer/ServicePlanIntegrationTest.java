@@ -111,8 +111,10 @@ class ServicePlanIntegrationTest {
                     """, Integer.class, userId));
             mvc.perform(get("/api/v1/service-plans/me").with(authentication(auth(email, UserRole.CUSTOMER))))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.plan.code").value("PRO"))
-                    .andExpect(jsonPath("$.data.startDate").isNotEmpty()).andExpect(jsonPath("$.data.endDate").isNotEmpty());
+                    .andExpect(jsonPath("$.data.startDate").isEmpty()).andExpect(jsonPath("$.data.endDate").isEmpty());
         } finally {
+            jdbc.update("DELETE ii FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id JOIN customers c ON c.id=i.customer_id WHERE c.user_id=?",userId);
+            jdbc.update("DELETE i FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE c.user_id=?",userId);
             jdbc.update("DELETE co FROM customer_contracts co JOIN customers c ON c.id=co.customer_id WHERE c.user_id=?", userId);
             jdbc.update("DELETE FROM customers WHERE user_id=?", userId);
             jdbc.update("DELETE FROM users WHERE id=?", userId);

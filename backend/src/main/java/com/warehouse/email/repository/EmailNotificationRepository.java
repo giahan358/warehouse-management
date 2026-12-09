@@ -12,7 +12,7 @@ public interface EmailNotificationRepository extends JpaRepository<EmailNotifica
     @Query("select e from EmailNotification e where (:customerId is null or e.customerId = :customerId) "
             + "and (:sentBy is null or e.sentBy = :sentBy) "
             + "and (:status is null or e.status = :status) "
-            + "and (:orderId is null or e.outboundOrderId = :orderId) order by e.createdAt desc")
+            + "and (:orderId is null or e.outboundOrderId = :orderId) order by e.createdAt desc, e.id desc")
     Page<EmailNotification> search(@Param("customerId") Long customerId,
             @Param("sentBy") Long sentBy,
             @Param("status") EmailNotificationStatus status,

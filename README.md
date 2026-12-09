@@ -18,9 +18,9 @@ Hàng thuộc doanh nghiệp gửi kho. Hệ thống không quản lý hoạt đ
 
 1. Người dùng xem gói tại trang giới thiệu, đăng ký tài khoản Customer rồi xác minh email nếu hệ thống yêu cầu; hoặc đăng nhập bằng Google.
 2. Customer chưa có hồ sơ phải hoàn tất thông tin doanh nghiệp, liên hệ, email nhận hóa đơn và chọn gói dịch vụ.
-3. Backend cấp dung tích theo gói và tự tạo hợp đồng ACTIVE có thời hạn 12 tháng khi lưu hồ sơ mới. Luồng hiện tại không có bước chờ Admin duyệt hợp đồng ban đầu.
+3. Backend kiểm tra dung tích khả dụng, tạo hợp đồng PENDING_PAYMENT và hóa đơn thuê kỳ đầu. Giữ chỗ trong 24 giờ; Customer đọc, xác nhận điều khoản và thanh toán VNPay. Chỉ khi nhận thanh toán thành công đã xác thực mới kích hoạt hợp đồng 12 tháng. Chưa kích hoạt không tạo được phiếu nhập kho.
 4. Admin xem, quản lý hợp đồng và biểu phí; hợp đồng mới không được tạo trùng với hợp đồng đang tồn tại theo điều kiện hệ thống.
-5. Customer có thể yêu cầu nâng gói; Admin duyệt để áp dụng vào đầu tháng kế tiếp. Hạ gói chỉ thực hiện khi gia hạn và phải đáp ứng điều kiện dung tích tồn cùng lượng đang giữ chỗ.
+5. Hợp đồng trả trước mới giữ nguyên gói và giá đã xác nhận trong thời hạn; chọn gói khác khi gia hạn. Yêu cầu nâng gói của hợp đồng cũ vẫn được kiểm tra dung tích khi áp dụng.
 6. Gia hạn mở trong tháng cuối hợp đồng, bị chặn khi còn số dư hóa đơn chưa thanh toán. Hợp đồng kế tiếp bắt đầu ngay sau hợp đồng cũ, kéo dài 12 tháng.
 
 ### Gói và biểu phí
@@ -29,11 +29,11 @@ Hàng thuộc doanh nghiệp gửi kho. Hệ thống không quản lý hoạt đ
 | --- | ---: | ---: |
 | STANDARD | 100 m³ | 5.000.000đ |
 | PRO | 500 m³ | 25.000.000đ |
-| ENTERPRISE | 1.500 m³ | 75.000.000đ |
+| ENTERPRISE | 1.000 m³ | 50.000.000đ |
 
-Đơn giá mẫu là 50.000đ/m³/tháng, tính trên toàn bộ dung tích đã đăng ký dù chưa sử dụng hết. Đây là dữ liệu giả định của project, chưa gồm thuế và phí xử lý nhập/xuất. Thời hạn hợp đồng 12 tháng không có nghĩa giá hiển thị là giá cả năm; thanh toán theo hóa đơn tháng.
+Đơn giá mẫu là 50.000đ/m³/tháng, tính trên toàn bộ dung tích đã đăng ký dù chưa sử dụng hết. Đây là dữ liệu giả định của project, đã gồm xử lý nhập/xuất tiêu chuẩn, chưa gồm VAT và vận chuyển. Thời hạn hợp đồng 12 tháng không có nghĩa giá hiển thị là giá cả năm; thanh toán theo hóa đơn tháng.
 
-Admin quản lý biểu phí STORAGE, INBOUND, OUTBOUND trong mục Hóa đơn dịch vụ kho. STORAGE sử dụng đơn vị tháng hoặc month. Biểu phí riêng theo gói được ưu tiên hơn biểu phí chung; chỉ sử dụng biểu phí ACTIVE và đang hiệu lực. Giá áp dụng được xác nhận theo hợp đồng và biểu phí của kỳ.
+Giá mới cố định theo gói (50.000đ/m³/tháng). Hóa đơn thuê không thu riêng phí nhập/xuất; VAT demo 8% được tách rõ trước thanh toán. Kho cố định ba zone A/B/C, mỗi zone 2.000 m³, tổng 6.000 m³. BIN/RACK là mã vị trí, không có sức chứa riêng. Backend khóa kiểm tra dung tích hợp đồng để không bán vượt kho, kể cả hai người đăng ký đồng thời; hợp đồng chờ thanh toán hết hạn không còn giữ dung tích.
 
 ## 3. Nhập kho và kiểm đếm
 
@@ -76,13 +76,23 @@ Chỉ đơn có tiền thu hộ mới nằm trong đối soát COD. Sau giao th�
 
 ## 5. Hóa đơn dịch vụ kho và VNPay
 
-- Admin phát hành hóa đơn thủ công theo tháng dương lịch, gồm phí thuê gói và phí xử lý nhập/xuất theo số lượng sử dụng Admin nhập, cộng VAT đã cấu hình.
-- Backend kiểm tra kỳ bị chồng lấn với hóa đơn chưa hủy. Hạn trả mặc định là 15 ngày sau cuối kỳ.
+- Kỳ đầu tự tạo khi hoàn tất hồ sơ. Từ kỳ sau, Admin kiểm tra và phát hành kỳ thuê kế tiếp lấy từ hợp đồng; không nhập tay phí nhập/xuất. Mỗi kỳ trả trước, chỉ gồm tiền thuê và VAT.
+- Hợp đồng mới tính kỳ theo ngày kích hoạt; ngày cuối tháng được xử lý bằng cách luôn cộng tháng từ mốc gốc. Hạn thanh toán là đầu kỳ. Khi phát hành, backend kiểm tra lại kỳ đã xem để hai Admin không vô tình phát hành hai kỳ khác nhau từ cùng một bản xem trước.
+- Mỗi kỳ chỉ có một hóa đơn chưa hủy; backend khóa theo khách hàng và kiểm tra kỳ chồng lấn trước khi tạo. Chỉ được lập trước tối đa một kỳ kế tiếp. Khi mở lại form mà kỳ tiếp theo còn quá xa, nút phát hành bị khóa và hiển thị ngày có thể lập.
 - Khi chọn doanh nghiệp còn hóa đơn chưa thanh toán hoặc quá hạn, form hiển thị cảnh báo tổng công nợ. Vẫn cho lập hóa đơn kỳ mới; không cộng lại công nợ cũ thành phí mới.
 - Customer xem hóa đơn của mình và chọn thanh toán VNPay Sandbox. Số tiền giao dịch lấy từ tổng hóa đơn, không lấy từ tiền hàng đơn xuất.
 - Backend xác thực chữ ký, số tiền và trạng thái giao dịch trong callback VNPay trước khi cập nhật SUCCESS và hóa đơn PAID. Callback lặp không xử lý thành công thêm lần nữa.
 - Trên hosting, kết quả chính thức được xác nhận bằng IPN. Với profile Development, có luồng return fallback được kiểm tra như IPN để hỗ trợ localhost.
 - Không tự đánh dấu hóa đơn đã thanh toán chỉ vì người dùng quay lại trang frontend. Thất bại, hủy hoặc đang chờ xác nhận không được coi là thanh toán thành công.
+
+### Chuyển dữ liệu và triển khai
+
+- DB mới: import docs/warehouse_db.sql vào database rỗng.
+- DB đang dùng: sao lưu rồi chạy MỘT LẦN docs/migrations/20261208_02__prepaid_rental_capacity.sql trước khi deploy backend mới. Không import lại toàn bộ seed lên hosting đang có dữ liệu.
+- Migration giữ hóa đơn, giao dịch, giá và dung tích hợp đồng cũ; không hạ khách ENTERPRISE 1.500 m³ xuống 1.000 m³. Các hợp đồng cũ gắn billing_mode LEGACY; hóa đơn cũ vẫn xem/tải được.
+- Nếu có zone ngoài A/B/C hoặc lượng hàng hiện hữu vượt 2.000 m³/zone, migration dừng để xử lý dữ liệu trước.
+- Khoản tiền ngân hàng báo thành công sau khi chỗ đã được bán lại không tự kích hoạt vượt sức chứa; hợp đồng chuyển PAYMENT_REVIEW để kho xử lý.
+- Copy URL Customer sang trình duyệt chưa đăng nhập sẽ về trang giới thiệu khi API trả 401; không gọi logout/revoke để thu hồi phiên trình duyệt khác. Lỗi 5xx/mạng vẫn hiển thị lỗi và nút thử lại.
 
 ## 6. Email thông báo
 

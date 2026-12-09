@@ -176,17 +176,17 @@ class AuthServiceEmailVerificationTest {
         when(userRepository.save(user)).thenReturn(user);
         PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
         when(passwordEncoder.matches("old-password", "old-hash")).thenReturn(true);
-        when(passwordEncoder.encode("new-password")).thenReturn("new-hash");
+        when(passwordEncoder.encode("new-password1")).thenReturn("new-hash");
         AuthService authService = authService(
                 userRepository, mock(EmailVerificationService.class), passwordEncoder);
 
         authService.changePassword(
-                EMAIL, new ChangePasswordRequest("old-password", "new-password"));
+                EMAIL, new ChangePasswordRequest("old-password", "new-password1"));
 
         assertEquals("new-hash", user.getPasswordHash());
         verify(userRepository).save(user);
         verify(passwordEncoder).matches("old-password", "old-hash");
-        verify(passwordEncoder).encode("new-password");
+        verify(passwordEncoder).encode("new-password1");
     }
 
     @Test
@@ -205,7 +205,7 @@ class AuthServiceEmailVerificationTest {
         BusinessException exception = assertThrows(
                 BusinessException.class,
                 () -> authService.changePassword(
-                        EMAIL, new ChangePasswordRequest("wrong-password", "new-password")));
+                        EMAIL, new ChangePasswordRequest("wrong-password", "new-password1")));
 
         assertEquals("INVALID_CREDENTIALS", exception.getCode());
         org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never()).save(any(User.class));
@@ -226,9 +226,9 @@ class AuthServiceEmailVerificationTest {
                 userRepository, mock(EmailVerificationService.class), passwordEncoder);
 
         authService.changePassword(
-                EMAIL, new ChangePasswordRequest("old-password", "new-password"));
+                EMAIL, new ChangePasswordRequest("old-password", "new-password1"));
 
-        assertTrue(passwordEncoder.matches("new-password", user.getPasswordHash()));
+        assertTrue(passwordEncoder.matches("new-password1", user.getPasswordHash()));
         assertFalse(passwordEncoder.matches("old-password", user.getPasswordHash()));
     }
 

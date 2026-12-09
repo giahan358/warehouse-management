@@ -96,7 +96,7 @@ export default function StaffDashboard() {
     { title: 'KHÁCH HÀNG CHỦ SỞ HỮU', dataIndex: 'customer', ellipsis: true },
     { title: 'CỬA DOCK / VỊ TRÍ KỆ', dataIndex: 'location', render: (v) => <span className="code-chip">{v}</span> },
     {
-      title: 'HẠN HOÀN THÀNH (SLA)', dataIndex: 'sla',
+      title: 'HẠN HOÀN THÀNH', dataIndex: 'sla',
       render: (v, r) => (
         <span className="mono" style={{ fontSize: 12, color: r.urgent ? '#ba1a1a' : undefined }}>
           <ClockCircleOutlined /> {v}

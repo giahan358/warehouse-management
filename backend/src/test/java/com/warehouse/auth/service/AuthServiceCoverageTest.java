@@ -176,11 +176,11 @@ class AuthServiceCoverageTest {
         user.setPasswordSetupExpiresAt(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusHours(1));
         when(invitationService.hashToken("raw-token")).thenReturn("hashed-token");
         when(userRepository.findByPasswordSetupTokenHash("hashed-token")).thenReturn(Optional.of(user));
-        when(passwordEncoder.encode("new-password")).thenReturn("new-hash");
+        when(passwordEncoder.encode("new-password1")).thenReturn("new-hash");
         when(userRepository.save(user)).thenReturn(user);
         when(customerRepository.findByUserId(21L)).thenReturn(Optional.empty());
 
-        var response = service.setupPassword(new SetupPasswordRequest("raw-token", "new-password"));
+        var response = service.setupPassword(new SetupPasswordRequest("raw-token", "new-password1"));
 
         assertEquals("new-hash", user.getPasswordHash());
         assertNull(user.getPasswordSetupTokenHash());

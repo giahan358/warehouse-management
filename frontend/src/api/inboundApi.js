@@ -27,7 +27,7 @@ export const normalizeReceipt = (receipt) => {
     dockNote: '',
     dockTone: 'gray',
     qty: expected,
-    qtyLabel: `${fmtQty(expected)} kiện`,
+    qtyLabel: `${fmtQty(expected)} đơn vị`,
     declared: expected,
     actual,
     damaged,
@@ -81,6 +81,8 @@ export const getSchedule = async (params) => (await listReceipts(params)).items
 
 export const getStatusCounts = async (params) => unwrapApi(await axiosClient.get('/inbound-receipts/status-counts', { params }))
 
+export const getLocationOptions = async (id) => unwrapApi(await axiosClient.get(`/inbound-receipts/${id}/location-options`))
+
 export const createReceipt = async (payload) => unwrapApi(await axiosClient.post('/inbound-receipts', payload))
 
 export const getReceiptById = async (id) => {
@@ -118,7 +120,7 @@ export const saveDraft = async (id, payload) => {
 }
 
 export default {
-  getAll, getSchedule, getStatusCounts, createReceipt, getReceiptById, getAsnDetail,
+  getAll, getSchedule, getStatusCounts, getLocationOptions, createReceipt, getReceiptById, getAsnDetail,
   startReceipt, updateActualQuantity, saveCounting, confirmReceipt,
   cancelReceipt, getDiscrepancyReport, saveDraft,
 }

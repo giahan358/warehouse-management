@@ -29,37 +29,14 @@ export const create = async (payload) => {
   }
 
   if (payload.role === 'CUSTOMER') {
-    const customerUsers = unwrapPage(await axiosClient.get('/users', {
-      params: { keyword: payload.email, role: 'CUSTOMER', hasCustomerProfile: false, page: 0, size: 100 },
-    })).items
-    let account = customerUsers.find((user) => user.email?.toLowerCase() === payload.email.trim().toLowerCase())
-    const accountAlreadyExisted = Boolean(account)
-    if (!account) {
-      account = unwrapApi(await axiosClient.post('/auth/register', {
-        fullName: payload.fullName, email: payload.email, phone: payload.phone, password: payload.password,
-      }))
-    }
-    let profile
-    try {
-      profile = unwrapApi(await axiosClient.post('/customers', {
-        userId: account.id,
-        businessName: payload.businessName,
-        phone: payload.phone,
-        address: payload.address,
-        taxCode: payload.taxCode,
-        legalRepresentative: payload.legalRepresentative,
-        billingEmail: payload.email,
-        servicePackage: payload.servicePackage,
-        capacityM3: payload.capacityM3,
-      }))
-    } catch (error) {
-      throw new Error(`Tài khoản Customer đã tồn tại nhưng chưa tạo được hồ sơ doanh nghiệp: ${error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message}`)
-    }
+    const result = unwrapApi(await axiosClient.post('/users/customer-accounts', {
+      fullName: payload.fullName, email: payload.email, password: payload.password,
+      businessName: payload.businessName, taxCode: payload.taxCode,
+      phone: payload.phone, address: payload.address, servicePackage: payload.servicePackage,
+    }))
     return normalizeUser({
-      ...account,
-      role: 'CUSTOMER',
-      organization: profile.businessName,
-      accountAlreadyExisted,
+      ...result.account,
+      accountAlreadyExisted: result.accountAlreadyExisted,
     })
   }
 
@@ -72,7 +49,7 @@ export const updateStatus = async (id, status, reason) => {
 }
 
 // Backend has no role/scope mutation or delete endpoint; keep these calls explicit.
-export const updatePermissions = (id, scopes) => Promise.reject(new Error('Backend hiện chưa có API cập nhật ma trận phân quyền.'))
-export const remove = (id) => Promise.reject(new Error('Backend hiện chưa có API xóa tài khoản.'))
+export const updatePermissions = () => Promise.reject(new Error('Backend hiện chưa có API cập nhật ma trận phân quyền.'))
+export const remove = () => Promise.reject(new Error('Backend hiện chưa có API xóa tài khoản.'))
 
 export default { getAll, getSummary, getPermissionMatrix, getById, create, updateStatus, updatePermissions, remove }

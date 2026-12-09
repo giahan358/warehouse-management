@@ -81,7 +81,7 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
         </div>
         <div>
           <div style={label}>Quy mô lô hàng</div>
-          <b>{asn ? `Tổng ${formatNumber(asn.totalPackages)} kiện` : '--'}</b>
+          <b>{asn ? `Tổng ${formatNumber(asn.totalPackages)} đơn vị` : '--'}</b>
           <div style={{ color: '#006767', fontWeight: 600, fontSize: 12 }}>{asn?.weightNote}</div>
         </div>
       </div>

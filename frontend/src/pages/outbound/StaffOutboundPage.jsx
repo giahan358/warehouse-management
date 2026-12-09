@@ -103,7 +103,7 @@ export default function StaffOutboundPage() {
       case 'PACKED':
         return r.carrierCode === 'SELF_PICKUP'
           ? <Button size="small" onClick={() => Modal.confirm({ title: 'Xác nhận nhận tại kho', content: 'Xác nhận đã bàn giao hàng cho người nhận tại kho?', okText: 'Đã bàn giao', cancelText: 'Hủy', onOk: () => advance(r, 'DELIVERED') })}>Xác nhận đã nhận tại kho</Button>
-          : <Button size="small" icon={<InboxOutlined />} onClick={() => openTracking(r)}>Bàn giao xe 3PL</Button>
+          : <Button size="small" icon={<InboxOutlined />} onClick={() => openTracking(r)}>Bàn giao cho ĐVVC</Button>
       case 'IN_DELIVERY':
         return <span style={{ display: 'inline-flex', gap: 8 }}>
           <Button size="small" onClick={() => advance(r, 'DELIVERED')}>Đã giao</Button>
@@ -149,7 +149,7 @@ export default function StaffOutboundPage() {
   const stepCards = [
     { eyebrow: 'BƯỚC 1 • Chờ xử lý', title: 'Chờ lấy hàng ca trực', value: summary.pending, unit: 'đơn hàng chờ soạn', color: '#ba1a1a', icon: <ClockCircleOutlined />, bg: '#ffdad6', pct: 40 },
     { eyebrow: 'BƯỚC 2 • PREPARING', title: 'Soạn đồ & Đóng gói', value: summary.preparing, unit: 'đơn tại bàn phân loại', color: '#0057c2', icon: <CheckSquareOutlined />, bg: '#dce9ff', pct: 30 },
-    { eyebrow: 'BƯỚC 3 • SẴN SÀNG XUẤT', title: 'Chờ bàn giao xe 3PL', value: summary.ready, unit: 'kiện đã dán tem hoàn chỉnh', color: '#006767', icon: <ShoppingOutlined />, bg: '#dce9ff', pct: 70 },
+    { eyebrow: 'BƯỚC 3 • SẴN SÀNG XUẤT', title: 'Chờ bàn giao cho ĐVVC', value: summary.ready, unit: 'đơn vị đã dán tem hoàn chỉnh', color: '#006767', icon: <ShoppingOutlined />, bg: '#dce9ff', pct: 70 },
     { eyebrow: 'BƯỚC 4 • IN_DELIVERY', title: 'Đã nạp xe & Giao hàng', value: summary.delivering, unit: 'đơn giao xe thành công', color: '#0b1c30', icon: <SendOutlined />, bg: '#dce9ff', pct: 100 },
   ]
 

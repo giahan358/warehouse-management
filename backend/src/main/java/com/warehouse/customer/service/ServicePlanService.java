@@ -44,8 +44,8 @@ public class ServicePlanService {
                 """, today, today);
         return Arrays.stream(ServicePackage.values()).map(plan -> new ServicePlanResponse(
                 plan, plan.defaultCapacityM3(), 12,
-                "Thuê dung tích theo gói, thanh toán theo tháng; phí xử lý nhập/xuất tính riêng.",
-                fee(tariffs, plan, "STORAGE"), fee(tariffs, plan, "INBOUND"), fee(tariffs, plan, "OUTBOUND")))
+                "Thuê dung tích theo gói, trả trước từng kỳ; đã bao gồm xử lý nhập/xuất tiêu chuẩn. Chưa gồm VAT và vận chuyển.",
+                new Fee(null, "Thuê kho theo gói", "tháng", RentalBillingService.monthlyFee(plan)), null, null))
                 .toList();
     }
 
@@ -90,17 +90,15 @@ public class ServicePlanService {
 
     @Transactional
     public void startContract(Customer customer) {
-        LocalDate start = LocalDate.now(BUSINESS_ZONE);
-        jdbc.update("""
-                INSERT INTO customer_contracts(customer_id,contract_code,service_package,capacity_m3,
-                    start_date,end_date,status,created_by) VALUES(?,?,?,?,?,?,'ACTIVE',?)
-                """, customer.getId(), "HD-" + UUID.randomUUID(), customer.getServicePackage().name(),
-                customer.getCapacityM3(), start, start.plusMonths(12).minusDays(1), customer.getUserId());
+        new RentalBillingService(jdbc).start(customer);
     }
 
     @Transactional
     public void updateContract(Customer customer) {
         LocalDate today = LocalDate.now(BUSINESS_ZONE);
+        var contracts = jdbc.queryForList("SELECT id,start_date,end_date FROM customer_contracts WHERE customer_id=? AND status='ACTIVE' AND start_date<=? AND end_date>=? FOR UPDATE",customer.getId(),today,today);
+        for (var contract : contracts) new ContractCapacityGuard(jdbc).ensureAvailable(customer.getCapacityM3(),
+                date(contract.get("start_date")),date(contract.get("end_date")),((Number)contract.get("id")).longValue());
         jdbc.update("""
                 UPDATE customer_contracts SET service_package=?,capacity_m3=?
                 WHERE customer_id=? AND status='ACTIVE' AND start_date<=? AND end_date>=?

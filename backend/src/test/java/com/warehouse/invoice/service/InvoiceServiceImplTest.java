@@ -48,6 +48,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class InvoiceServiceImplTest {
+    @org.junit.jupiter.api.BeforeEach
+    void legacyCustomerHasNoPrepaidContract() {
+        org.mockito.Mockito.lenient().when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("billing_mode='PREPAID'"),org.mockito.ArgumentMatchers.eq(Integer.class),org.mockito.ArgumentMatchers.eq(7L))).thenReturn(0);
+    }
     @Mock private InvoiceRepository invoices;
     @Mock private InvoiceItemRepository items;
     @Mock private PaymentRepository payments;
@@ -241,11 +245,11 @@ class InvoiceServiceImplTest {
 
         OutboundOrder foreign = new OutboundOrder();
         foreign.setCustomerId(8L);
-        when(orders.findById(11L)).thenReturn(Optional.of(foreign));
+
         assertThrows(BusinessException.class, () -> service.create(createRequest(
                 11L, null, null, null, regularLine())));
-        when(orders.findById(12L)).thenReturn(Optional.empty());
-        assertThrows(ResourceNotFoundException.class, () -> service.create(createRequest(
+
+        assertThrows(BusinessException.class, () -> service.create(createRequest(
                 12L, null, null, null, regularLine())));
         verify(invoices, org.mockito.Mockito.never()).save(any());
     }
@@ -295,7 +299,7 @@ class InvoiceServiceImplTest {
         OutboundOrder order = new OutboundOrder();
         order.setCustomerId(7L);
         when(customers.findById(7L)).thenReturn(Optional.of(customer));
-        when(orders.findById(11L)).thenReturn(Optional.of(order));
+
         when(jdbc.queryForObject(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(Long.class),
                 org.mockito.ArgumentMatchers.eq("admin@example.com"))).thenReturn(3L);
         when(jdbc.queryForList(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(Object[].class)))
@@ -309,8 +313,8 @@ class InvoiceServiceImplTest {
         InvoiceLineRequest line = new InvoiceLineRequest("User text", new BigDecimal("2"), "month",
                 new BigDecimal("12.00"), 4L, "Approved adjustment");
 
-        InvoiceDetailResponse response = service.create(createRequest(11L, java.time.LocalDate.of(2026, 3, 1),
-                java.time.LocalDate.of(2026, 3, 31), null, line), "admin@example.com");
+        InvoiceDetailResponse response = service.create(createRequest(null, null,
+                null, null, line), "admin@example.com");
 
         assertEquals(new BigDecimal("24.00"), response.amount());
         assertEquals("Monthly storage", response.items().getFirst().description());

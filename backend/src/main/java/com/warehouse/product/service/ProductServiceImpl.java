@@ -199,7 +199,7 @@ public class ProductServiceImpl implements ProductService {
         product.setName(request.name().trim());
         product.setCategory(request.category());
         product.setDescription(blankToNull(request.description()));
-        product.setUnit(request.unit().trim());
+        product.setUnit(request.unit().trim().toLowerCase(Locale.ROOT));
         product.setLengthCm(request.lengthCm());
         product.setWidthCm(request.widthCm());
         product.setHeightCm(request.heightCm());
@@ -215,7 +215,7 @@ public class ProductServiceImpl implements ProductService {
         product.setName(request.name().trim());
         product.setCategory(request.category());
         product.setDescription(blankToNull(request.description()));
-        product.setUnit(request.unit().trim());
+        product.setUnit(request.unit().trim().toLowerCase(Locale.ROOT));
         product.setLengthCm(request.lengthCm());
         product.setWidthCm(request.widthCm());
         product.setHeightCm(request.heightCm());

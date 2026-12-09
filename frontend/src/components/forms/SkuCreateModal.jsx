@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Checkbox, Form, Input, InputNumber, Modal, Select, message, notification } from 'antd'
 import {
-  AppstoreAddOutlined, CheckCircleOutlined, ColumnHeightOutlined, ControlOutlined, LockOutlined,
+  AppstoreAddOutlined, CheckCircleOutlined, ColumnHeightOutlined, ControlOutlined,
   ShopOutlined, ThunderboltOutlined,
 } from '@ant-design/icons'
 import inventoryApi from '../../api/inventoryApi'
@@ -102,7 +102,7 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
   return (
     <Modal open={open} onCancel={onClose} width={860} centered afterClose={() => form.resetFields()}
       styles={{ ...modalStyles, body: { ...modalStyles.body, maxHeight: '68vh', overflowY: 'auto', background: '#f8f9ff' } }}
-      title={<PopupHeader icon={<AppstoreAddOutlined />} title="Khai Báo Mặt Hàng SKU Mới (Product Master Data)"
+      title={<PopupHeader icon={<AppstoreAddOutlined />} title="Khai Báo Mặt Hàng SKU Mới"
         subtitle="Thiết lập danh mục sản phẩm, quy cách đóng gói và điều kiện bảo quản cho đúng chủ hàng." />}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -132,19 +132,16 @@ export default function SkuCreateModal({ open, onClose, onCreated }) {
         </PopupSection>
 
         <PopupSection icon={<ColumnHeightOutlined />} title="2. QUY CÁCH LƯU KHO & KÍCH THƯỚC (STORAGE SPECS)">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', columnGap: 16 }}>
-            <Form.Item name="uom" label="Đơn vị tính cơ bản (UoM)" rules={required('Chọn ĐVT')}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', columnGap: 16 }}>
+            <Form.Item name="uom" label="Đơn vị quản lý tồn kho" extra="Số lượng nhập/xuất được tính theo đơn vị này." rules={required('Chọn ĐVT')}>
               <Select options={unitOptions} />
             </Form.Item>
-            <Form.Item name="dimensions" label="Kích thước D x R x C (cm)"
+            <Form.Item name="dimensions" label={`Kích thước một ${uom || 'đơn vị'} D x R x C (cm)`} extra="Gồm cả bao bì khi lưu kho."
               rules={[...required('Nhập kích thước'), { validator: (_, v) => (!v || toCbm(v) ? Promise.resolve() : Promise.reject(new Error('Dạng 12 x 8 x 16'))) }]}>
               <Input className="mono" placeholder="12 x 8 x 16" />
             </Form.Item>
-            <Form.Item label="Thể tích kiện (m³ / CBM)">
+            <Form.Item label={`Thể tích một ${uom || 'đơn vị'} (m³)`}>
               <Input readOnly className="mono" value={cbm ? `${cbm.toFixed(4)} m³` : '—'} style={{ background: '#e5eeff', color: '#006767', fontWeight: 700 }} />
-            </Form.Item>
-            <Form.Item name="weight" label="Trọng lượng tịnh (kg/kiện)" rules={[{ type: 'number', min: 0, message: '≥ 0' }]}>
-              <InputNumber min={0} step={0.01} style={{ width: '100%' }} />
             </Form.Item>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 16 }}>

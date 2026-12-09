@@ -67,7 +67,7 @@ public class DocumentReportService {
     }
 
     private String outboundCollectionLabel(OutboundOrderDetailResponse order) {
-        if (order.carrier() == com.warehouse.common.enums.Carrier.SELF_PICKUP) return "Không thu hộ — nhận tại kho";
+        if (order.carrier() == com.warehouse.common.enums.Carrier.SELF_PICKUP) return "Nhận tại kho";
         if (order.paymentMethod() == null) return "Không thu hộ tiền hàng";
         return switch (order.paymentMethod()) {
             case COD -> "Thu hộ COD: " + order.codAmount() + " đ";

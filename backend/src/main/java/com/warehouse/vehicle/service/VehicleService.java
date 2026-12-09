@@ -28,7 +28,7 @@ public class VehicleService {
                   AND (? IS NULL OR LOWER(plate_number) LIKE CONCAT('%',?,'%')
                        OR LOWER(vehicle_type) LIKE CONCAT('%',?,'%')
                        OR LOWER(carrier_name) LIKE CONCAT('%',?,'%'))
-                ORDER BY status = 'ACTIVE' DESC, plate_number
+                ORDER BY id DESC
                 """, (rs, row) -> new VehicleResponse(rs.getLong("id"), rs.getString("plate_number"),
                 rs.getString("vehicle_type"), rs.getString("carrier_name"), rs.getBigDecimal("capacity_tons"),
                 rs.getString("status")), activeOnly != null && activeOnly, query, query, query, query);

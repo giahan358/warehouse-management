@@ -16,7 +16,7 @@ import com.warehouse.user.model.User;
 import com.warehouse.user.repository.UserRepository;
 import com.warehouse.user.repository.UserSummaryProjection;
 import com.warehouse.user.repository.UserWithOrganizationProjection;
-import java.nio.charset.StandardCharsets;
+import com.warehouse.security.PasswordPolicy;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
@@ -110,10 +110,7 @@ public class UserServiceImpl implements UserService {
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw emailAlreadyExists();
         }
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Mật khẩu không được vượt quá 72 byte UTF-8");
-        }
+        PasswordPolicy.validate(request.password());
 
         User user = new User();
         user.setFullName(request.fullName().trim());

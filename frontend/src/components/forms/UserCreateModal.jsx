@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { passwordCharacterRule } from '../../utils/passwordRules'
+import { useEffect, useRef, useState } from 'react'
 import servicePlanApi from '../../api/servicePlanApi'
 import { Button, Form, Input, InputNumber, Modal, Select, message } from 'antd'
 import {
-  BankOutlined, CheckCircleOutlined, IdcardOutlined, SafetyCertificateOutlined,
+  BankOutlined, CheckCircleOutlined, IdcardOutlined,
   ShopOutlined, TeamOutlined, UserAddOutlined,
 } from '@ant-design/icons'
 import userApi from '../../api/userApi'
@@ -12,7 +13,7 @@ import metaApi from '../../api/metaApi'
 import { enumLabel } from '../../utils/enumLabels'
 
 const required = (msg) => [{ required: true, message: msg }]
-const passwordRules = [...required('Nhập mật khẩu'), { min: 8, max: 72, message: 'Mật khẩu phải từ 8 đến 72 ký tự' }]
+const passwordRules = [...required('Nhập mật khẩu'), { min: 8, message: 'Tối thiểu 8 ký tự' }, { max: 72, message: 'Mật khẩu quá dài.' }, passwordCharacterRule]
 const internalEmailRules = [...required('Nhập email'), { type: 'email', message: 'Email không hợp lệ' }]
 
 const ROLE_CARDS = [
@@ -20,13 +21,13 @@ const ROLE_CARDS = [
   { value: ROLES.STAFF, icon: <TeamOutlined />, title: 'Nhân viên kho', desc: 'Vận hành kho, soạn hàng', color: '#466082' },
 ]
 
-function RoleCards({ value, onChange }) {
+function RoleCards({ value, onChange, disabled }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
       {ROLE_CARDS.map((r) => {
         const active = value === r.value
         return (
-          <button key={r.value} type="button" onClick={() => onChange?.(r.value)}
+          <button key={r.value} type="button" disabled={disabled} onClick={() => onChange?.(r.value)}
             style={{
               textAlign: 'left', cursor: 'pointer', padding: 10, borderRadius: 8, position: 'relative',
               border: `2px solid ${active ? '#0057c2' : '#c1c6d7'}`, background: active ? '#eff4ff' : '#fff',
@@ -55,6 +56,7 @@ const grid = (cols) => ({ display: 'grid', gridTemplateColumns: cols, columnGap:
 export default function UserCreateModal({ open, onClose, onCreated }) {
   const [form] = Form.useForm()
   const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
   const [servicePackageOptions, setServicePackageOptions] = useState([])
   const [plans, setPlans] = useState([])
   useEffect(() => {
@@ -72,14 +74,17 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
   }, [open])
 
   const handleSubmit = async () => {
-    const v = await form.validateFields()
+    if (submittingRef.current) return
+    submittingRef.current = true
+    let v
+    try { v = await form.validateFields() } catch { submittingRef.current = false; return }
     setSubmitting(true)
     try {
       const payload = role === ROLES.CUSTOMER
         ? {
             role, email: v.email, password: v.password, fullName: v.contactName, phone: v.phone,
             businessName: v.companyName, taxCode: v.taxCode, legalRepresentative: v.contactName,
-            servicePackage: v.servicePlan, capacityM3: v.capacityM3, address: v.address,
+            servicePackage: v.servicePlan, address: v.address,
           }
         : { role, fullName: v.fullName, email: v.email, password: v.password, phone: v.phone }
       const row = await userApi.create(payload)
@@ -88,44 +93,50 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
           ? `Đã tạo hồ sơ doanh nghiệp cho tài khoản Customer ${row.email}; mật khẩu hiện tại được giữ nguyên.`
           : `Đã tạo tài khoản Customer và hồ sơ doanh nghiệp cho ${row.email}`
         : `Đã tạo tài khoản nhân viên kho ${row.email}`)
-      onCreated?.(row)
+      await onCreated?.(row)
       onClose()
     } catch (e) {
       message.error(e?.response?.data?.error?.message ?? e?.response?.data?.message ?? e.message ?? 'Không thể tạo tài khoản, vui lòng thử lại.')
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
     }
   }
 
   return (
-    <Modal open={open} onCancel={onClose} width={720} centered afterClose={() => form.resetFields()}
+    <Modal open={open} onCancel={() => { if (!submittingRef.current) onClose() }} closable={!submitting} maskClosable={!submitting} keyboard={!submitting} width={720} centered afterClose={() => form.resetFields()}
       styles={{ ...modalStyles, body: { ...modalStyles.body, maxHeight: '68vh', overflowY: 'auto' } }}
       title={<PopupHeader icon={<UserAddOutlined />} title="Tạo tài khoản mới" />}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span className="text-muted"><SafetyCertificateOutlined style={{ color: '#006767' }} /> Thông tin sẽ được mã hóa và xác thực RBAC</span>
+          <span className="text-muted">{role === ROLES.CUSTOMER ? 'Tạo tài khoản và hồ sơ doanh nghiệp cùng lúc' : 'Tạo tài khoản nhân viên kho'}</span>
           <div style={{ display: 'flex', gap: 8 }}>
-            <Button onClick={onClose}>Hủy bỏ</Button>
-            <Button type="primary" icon={<CheckCircleOutlined />} loading={submitting} onClick={handleSubmit}>Xác nhận tạo tài khoản</Button>
+            <Button disabled={submitting} onClick={onClose}>Hủy bỏ</Button>
+            <Button type="primary" icon={<CheckCircleOutlined />} loading={submitting} onClick={handleSubmit}>{role === ROLES.CUSTOMER ? 'Tạo tài khoản & hồ sơ' : 'Xác nhận tạo tài khoản'}</Button>
           </div>
         </div>
       }>
-      <Form form={form} layout="vertical" initialValues={{ role: ROLES.CUSTOMER }}>
-        <Form.Item name="role" label="Chọn vai trò người dùng (User Role)" rules={required('Chọn vai trò')}>
-          <RoleCards />
+      <Form form={form} disabled={submitting} layout="vertical" initialValues={{ role: ROLES.CUSTOMER }}>
+        <Form.Item name="role" label="Chọn vai trò người dùng" rules={required('Chọn vai trò')}>
+          <RoleCards disabled={submitting} />
         </Form.Item>
 
         {role === ROLES.CUSTOMER ? (
           <>
-          <Band icon={<BankOutlined />} title="Hồ sơ khách hàng doanh nghiệp" />
+          <Band icon={<IdcardOutlined />} title="Thông tin tài khoản Customer" />
+            <Form.Item name="contactName" label="Người đại diện liên hệ" rules={required('Nhập họ tên')}>
+              <Input placeholder="Họ và tên" />
+            </Form.Item>
             <div style={grid('1fr 1fr')}>
               <Form.Item name="email" label="Email đăng nhập" rules={[...required('Nhập email'), { type: 'email', message: 'Email không hợp lệ' }]}>
                 <Input placeholder="corp.lead@company.vn" />
               </Form.Item>
               <Form.Item name="password" label="Mật khẩu khởi tạo" rules={passwordRules}>
-                <Input.Password placeholder="Nhập ít nhất 8 ký tự" />
+                <Input.Password placeholder="Tối thiểu 8 ký tự" />
               </Form.Item>
             </div>
+            <div className="text-muted" style={{ marginBottom: 16 }}>Nếu email đã có tài khoản Customer đang hoạt động và chưa có hồ sơ doanh nghiệp, hệ thống liên kết hồ sơ và giữ nguyên mật khẩu hiện tại.</div>
+            <Band icon={<BankOutlined />} title="Hồ sơ khách hàng doanh nghiệp" />
             <div style={grid('1fr 1fr')}>
               <Form.Item name="companyName" label="Tên doanh nghiệp / Đơn vị" rules={required('Nhập tên doanh nghiệp')}>
                 <Input placeholder="Công ty Cổ phần / TNHH..." />
@@ -135,9 +146,6 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
               </Form.Item>
             </div>
             <div style={grid('1fr 1fr')}>
-              <Form.Item name="contactName" label="Người đại diện liên hệ" rules={required('Nhập họ tên')}>
-                <Input placeholder="Họ và tên" />
-              </Form.Item>
               <Form.Item name="phone" label="Số điện thoại Hotline" rules={[...required('Nhập số điện thoại'), { pattern: /^(0|\+84)[\d\s]{9,12}$/, message: 'Số điện thoại không hợp lệ' }]}>
                 <Input placeholder="090x xxx xxx" />
               </Form.Item>
@@ -171,7 +179,7 @@ export default function UserCreateModal({ open, onClose, onCreated }) {
                 <Input placeholder="staff@example.com" />
               </Form.Item>
               <Form.Item name="password" label="Mật khẩu khởi tạo" rules={passwordRules}>
-                <Input.Password placeholder="Mật khẩu ít nhất 8 ký tự" />
+                <Input.Password placeholder="Tối thiểu 8 ký tự" />
               </Form.Item>
               <Form.Item name="confirm" label="Xác nhận mật khẩu" dependencies={['password']}
                 rules={[...required('Nhập lại mật khẩu'), ({ getFieldValue }) => ({

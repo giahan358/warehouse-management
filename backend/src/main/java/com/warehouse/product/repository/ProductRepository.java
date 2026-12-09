@@ -76,7 +76,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                AND (i.expiry_date IS NULL OR i.expiry_date > DATE_ADD(CURRENT_DATE, INTERVAL 20 DAY)))
                            OR (:stockStatus = 'SAFE' AND COALESCE(i.quantity - i.allocated_quantity, 0) > 100
                                AND (i.expiry_date IS NULL OR i.expiry_date > DATE_ADD(CURRENT_DATE, INTERVAL 20 DAY))))
-                    ORDER BY p.id
+                    ORDER BY p.created_at DESC, p.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(*)

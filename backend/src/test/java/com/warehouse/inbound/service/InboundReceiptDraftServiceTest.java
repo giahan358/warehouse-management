@@ -37,7 +37,7 @@ class InboundReceiptDraftServiceTest {
         when(jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class)).thenReturn(77L);
         when(jdbc.queryForList(eq(DRAFT_BY_ID_QUERY), any(Object[].class))).thenReturn(List.of(draft));
         when(jdbc.queryForList(
-                        eq("SELECT d.id,d.customer_id,d.status,d.payload_json,d.created_at,d.updated_at FROM inbound_receipt_drafts d WHERE d.created_by=? AND d.status='DRAFT' ORDER BY d.updated_at DESC"),
+                        eq("SELECT d.id,d.customer_id,d.status,d.payload_json,d.created_at,d.updated_at FROM inbound_receipt_drafts d WHERE d.created_by=? AND d.status='DRAFT' ORDER BY d.created_at DESC,d.id DESC"),
                         any(Object[].class)))
                 .thenReturn(List.of(draft));
 
@@ -58,7 +58,7 @@ class InboundReceiptDraftServiceTest {
         stubOwnDraft(9L, 2L, original);
         when(mapper.writeValueAsString(updatePayload)).thenReturn("{\"title\":\"Updated\"}");
         when(jdbc.queryForList(
-                        eq("SELECT d.id,d.customer_id,d.status,d.payload_json,d.created_at,d.updated_at FROM inbound_receipt_drafts d WHERE d.created_by=? AND d.status='DRAFT' ORDER BY d.updated_at DESC"),
+                        eq("SELECT d.id,d.customer_id,d.status,d.payload_json,d.created_at,d.updated_at FROM inbound_receipt_drafts d WHERE d.created_by=? AND d.status='DRAFT' ORDER BY d.created_at DESC,d.id DESC"),
                         aryEq(new Object[] {2L})))
                 .thenReturn(List.of(original));
 

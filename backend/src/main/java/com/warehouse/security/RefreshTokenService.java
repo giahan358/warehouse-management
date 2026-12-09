@@ -53,7 +53,7 @@ public class RefreshTokenService {
         Long id = ((Number) row.get("id")).longValue();
         Long userId = ((Number) row.get("user_id")).longValue();
         String familyId = String.valueOf(row.get("family_id"));
-        LocalDateTime expiresAt = ((java.sql.Timestamp) row.get("expires_at")).toLocalDateTime();
+        LocalDateTime expiresAt = readExpiry(row.get("expires_at"));
         if (row.get("revoked_at") != null) {
             jdbcTemplate.update("UPDATE auth_refresh_tokens SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP) WHERE family_id = ?", familyId);
             throw invalidToken();
@@ -90,6 +90,14 @@ public class RefreshTokenService {
         } catch (java.security.NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 is unavailable", ex);
         }
+    }
+
+    private LocalDateTime readExpiry(Object value) {
+        // MySQL DATETIME can be returned as LocalDateTime or Timestamp,
+        // depending on the JDBC driver. Both represent the stored local time.
+        if (value instanceof LocalDateTime dateTime) return dateTime;
+        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toLocalDateTime();
+        throw invalidToken();
     }
 
     private BusinessException invalidToken() {

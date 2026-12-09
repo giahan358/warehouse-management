@@ -64,14 +64,14 @@ const taskDisplay = {
   RECEIVE_TRUCK: ['RECEIVE', 'Tiếp nhận xe tải Dock', 'Xem ASN & Kiểm', '/staff/counting'],
   COUNT: ['COUNT', 'Đếm hàng lô thực tế', 'Bắt đầu xử lý', '/staff/counting'],
   PICK_PACK: ['PICK', 'Soạn hàng & Đóng gói', 'Bắt đầu xử lý', '/staff/outbound'],
-  HANDOVER_3PL: ['HANDOVER', 'Bàn giao 3PL', 'Bàn giao 3PL', '/staff/outbound'],
+  HANDOVER_3PL: ['HANDOVER', 'Bàn giao cho ĐVVC', 'Bàn giao cho ĐVVC', '/staff/outbound'],
 }
 
 export const getStaffDashboard = async () => {
   
   const [summaryRes, tasksRes] = await Promise.all([
     axiosClient.get('/dashboard/staff'),
-    axiosClient.get('/dashboard/staff/tasks', { params: { page: 0, size: 100, sort: 'dueAt,asc' } }),
+    axiosClient.get('/dashboard/staff/tasks', { params: { page: 0, size: 100 } }),
   ])
   const summary = unwrapApi(summaryRes) ?? {}
   const { items: taskRows, totalElements } = unwrapPage(tasksRes)

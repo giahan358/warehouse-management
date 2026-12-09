@@ -6,11 +6,12 @@ import { enumLabel } from '../../utils/enumLabels'
 import servicePlanApi from '../../api/servicePlanApi'
 
 const customerFields = ['businessName', 'phone', 'address', 'taxCode', 'legalRepresentative', 'billingEmail', 'servicePackage', 'capacityM3']
-const productFields = ['sku', 'name', 'category', 'description', 'unit', 'lengthCm', 'widthCm', 'heightCm', 'weightKg', 'masterCartonDescription', 'fragile', 'minStockQuantity', 'maxStockQuantity']
-const labels = { businessName: 'Tên doanh nghiệp', phone: 'Điện thoại', address: 'Địa chỉ', taxCode: 'Mã số thuế', legalRepresentative: 'Người đại diện', billingEmail: 'Email nhận hóa đơn', servicePackage: 'Gói dịch vụ', capacityM3: 'Sức chứa (m³)', sku: 'SKU', name: 'Tên sản phẩm', category: 'Danh mục', description: 'Mô tả', unit: 'Đơn vị', lengthCm: 'Dài (cm)', widthCm: 'Rộng (cm)', heightCm: 'Cao (cm)', weightKg: 'Trọng lượng (kg)', unitsPerPallet: 'Đơn vị / pallet', palletTiers: 'Số tầng pallet', masterCartonDescription: 'Quy cách thùng ngoài', preferredZoneId: 'Zone phù hợp', fragile: 'Hàng dễ vỡ', minStockQuantity: 'Ngưỡng tồn tối thiểu', maxStockQuantity: 'Ngưỡng tồn tối đa', fullName: 'Họ tên', email: 'Email', role: 'Vai trò', status: 'Trạng thái', id: 'ID', amount: 'Số tiền', paymentMethod: 'Phương thức', invoiceId: 'ID hóa đơn', paidAt: 'Thanh toán lúc', createdAt: 'Ngày tạo', vnpTxnRef: 'Mã giao dịch', vnpTransactionNo: 'Mã VNPay', vnpBankCode: 'Ngân hàng', volumeM3: 'Thể tích (m³)', onHand: 'Tồn thực tế', available: 'Khả dụng' }
+const productFields = ['sku', 'name', 'category', 'description', 'unit', 'lengthCm', 'widthCm', 'heightCm', 'masterCartonDescription', 'fragile', 'minStockQuantity', 'maxStockQuantity']
+const labels = { businessName: 'Tên doanh nghiệp', phone: 'Điện thoại', address: 'Địa chỉ', taxCode: 'Mã số thuế', legalRepresentative: 'Người đại diện', billingEmail: 'Email nhận hóa đơn', servicePackage: 'Gói dịch vụ', capacityM3: 'Sức chứa (m³)', sku: 'SKU', name: 'Tên sản phẩm', category: 'Danh mục', description: 'Mô tả', unit: 'Đơn vị', lengthCm: 'Dài (cm)', widthCm: 'Rộng (cm)', heightCm: 'Cao (cm)', unitsPerPallet: 'Đơn vị / pallet', palletTiers: 'Số tầng pallet', masterCartonDescription: 'Quy cách thùng ngoài', preferredZoneId: 'Zone phù hợp', fragile: 'Hàng dễ vỡ', minStockQuantity: 'Ngưỡng tồn tối thiểu', maxStockQuantity: 'Ngưỡng tồn tối đa', fullName: 'Họ tên', email: 'Email', role: 'Vai trò', status: 'Trạng thái', id: 'ID', amount: 'Số tiền', paymentMethod: 'Phương thức', invoiceId: 'ID hóa đơn', paidAt: 'Thanh toán lúc', createdAt: 'Ngày tạo', vnpTxnRef: 'Mã giao dịch', vnpTransactionNo: 'Mã VNPay', vnpBankCode: 'Ngân hàng', volumeM3: 'Thể tích (m³)', onHand: 'Tồn thực tế', available: 'Khả dụng' }
 export default function InternalRecordModal({ target, onClose, onSaved }) {
   const [form] = Form.useForm()
   const [record, setRecord] = useState(null)
+  const stockUnit = Form.useWatch('unit', form) || record?.unit || 'đơn vị'
   const [options, setOptions] = useState({})
   const [plans, setPlans] = useState([])
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function InternalRecordModal({ target, onClose, onSaved }) {
   const save = async () => {
     const values = await form.validateFields()
     const payload = target.kind === 'product'
-      ? { ...values, preferredZoneId: record.preferredZoneId, unitsPerPallet: record.unitsPerPallet, palletTiers: record.palletTiers,
+      ? { ...values, weightKg: record.weightKg, preferredZoneId: record.preferredZoneId, unitsPerPallet: record.unitsPerPallet, palletTiers: record.palletTiers,
           trackExpiry: record.trackExpiry, expiryWarningDays: record.expiryWarningDays }
       : values
     setSaving(true)
@@ -49,9 +50,12 @@ export default function InternalRecordModal({ target, onClose, onSaved }) {
       {record && (target?.edit ? <Form form={form} layout="vertical">
         {target.kind === 'product' && record.dimensionsLocked && <Alert type="info" showIcon style={{ marginBottom: 12 }} title="Kích thước đang khóa vì sản phẩm còn tồn, giữ chỗ hoặc có phiếu nhập/xuất đang xử lý." />}
         {fields.map(name => {
-          const numeric = ['capacityM3', 'lengthCm', 'widthCm', 'heightCm', 'weightKg', 'minStockQuantity', 'maxStockQuantity'].includes(name)
+          const numeric = ['capacityM3', 'lengthCm', 'widthCm', 'heightCm', 'minStockQuantity', 'maxStockQuantity'].includes(name)
           const choices = name === 'servicePackage' ? options.servicePackages : name === 'category' ? options.categories : name === 'unit' ? (options.units ?? []) : null
-          return <Form.Item key={name} name={name} label={labels[name]} valuePropName={name === 'fragile' ? 'checked' : 'value'} rules={[{ required: required.includes(name), message: 'Vui lòng nhập ' + labels[name] }, ...(name === 'billingEmail' ? [{ type: 'email' }] : [])]}>
+          const productLabels = { unit: 'Đơn vị quản lý tồn kho', lengthCm: `Chiều dài một ${stockUnit} (cm)`, widthCm: `Chiều rộng một ${stockUnit} (cm)`, heightCm: `Chiều cao một ${stockUnit} (cm)` }
+          const label = target.kind === 'product' ? (productLabels[name] ?? labels[name]) : labels[name]
+          const extra = target.kind !== 'product' ? undefined : name === 'unit' ? 'Số lượng nhập/xuất được tính theo đơn vị này.' : ['lengthCm', 'widthCm', 'heightCm'].includes(name) ? 'Gồm cả bao bì khi lưu kho.' : undefined
+          return <Form.Item key={name} name={name} label={label} extra={extra} valuePropName={name === 'fragile' ? 'checked' : 'value'} rules={[{ required: required.includes(name), message: 'Vui lòng nhập ' + label }, ...(name === 'billingEmail' ? [{ type: 'email' }] : [])]}>
             {numeric ? <InputNumber min={0} style={{ width: '100%' }} disabled={(target?.kind === 'customer' && name === 'capacityM3') || (target?.kind === 'product' && record.dimensionsLocked && ['lengthCm', 'widthCm', 'heightCm'].includes(name))} /> : name === 'fragile' ? <Checkbox /> : choices ? <Select disabled={target?.kind === 'customer' && name === 'servicePackage'} options={choices.map(value => ({ value, label: enumLabel(value) }))} onChange={value => {
               if (name === 'servicePackage') {
                 const plan = plans.find(row => row.code === value)

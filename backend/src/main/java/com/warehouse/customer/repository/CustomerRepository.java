@@ -112,7 +112,7 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
                            OR (:feeStatus = 'PAID'
                                AND NOT EXISTS (SELECT 1 FROM invoices inv
                                                WHERE inv.customer_id = c.id AND inv.status IN ('UNPAID', 'OVERDUE'))))
-                    ORDER BY c.id
+                    ORDER BY c.created_at DESC, c.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(*)

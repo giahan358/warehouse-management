@@ -148,23 +148,23 @@ public class DashboardRepository {
         }, customerId);
     }
 
-    /** Returns the prioritized warehouse task queue with page limit/offset applied in SQL. */
+    /** Returns newest warehouse tasks with page limit/offset applied in SQL. */
     public List<DashboardTaskResponse> getStaffTasks(int limit, long offset) {
         String sql = """
                 SELECT * FROM (
                   SELECT 'RECEIVE_TRUCK' taskType,'INBOUND' refType,r.id refId,r.receipt_code refCode,
-                         c.business_name customerName,r.dock_code locationOrDock,r.expected_at dueAt,r.status
+                         c.business_name customerName,r.dock_code locationOrDock,r.expected_at dueAt,r.status,r.created_at createdAt
                     FROM inbound_receipts r JOIN customers c ON c.id=r.customer_id WHERE r.status='SCHEDULED'
                   UNION ALL
-                  SELECT 'COUNT','INBOUND',r.id,r.receipt_code,c.business_name,r.dock_code,r.expected_at,r.status
+                  SELECT 'COUNT','INBOUND',r.id,r.receipt_code,c.business_name,r.dock_code,r.expected_at,r.status,r.created_at
                     FROM inbound_receipts r JOIN customers c ON c.id=r.customer_id WHERE r.status='RECEIVING'
                   UNION ALL
-                  SELECT 'PICK_PACK','OUTBOUND',o.id,o.order_code,c.business_name,o.tracking_code,o.created_at,o.status
+                  SELECT 'PICK_PACK','OUTBOUND',o.id,o.order_code,c.business_name,o.tracking_code,o.created_at,o.status,o.created_at
                     FROM outbound_orders o JOIN customers c ON c.id=o.customer_id WHERE o.status IN ('PENDING','PREPARING')
                   UNION ALL
-                  SELECT 'HANDOVER_3PL','OUTBOUND',o.id,o.order_code,c.business_name,o.tracking_code,o.created_at,o.status
+                  SELECT 'HANDOVER_3PL','OUTBOUND',o.id,o.order_code,c.business_name,o.tracking_code,o.created_at,o.status,o.created_at
                     FROM outbound_orders o JOIN customers c ON c.id=o.customer_id WHERE o.status='PACKED'
-                ) tasks ORDER BY dueAt,refId LIMIT ? OFFSET ?
+                ) tasks ORDER BY createdAt DESC,refId DESC,refType DESC LIMIT ? OFFSET ?
                 """;
         return jdbc.query(sql, (rs, row) -> new DashboardTaskResponse(rs.getString("taskType"), rs.getString("refType"),
                 rs.getLong("refId"), rs.getString("refCode"), rs.getString("customerName"),

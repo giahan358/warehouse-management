@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { customerApi } from '../api/customerPortalApi';
@@ -33,15 +33,16 @@ describe('Customer outbound requests', () => {
     const productSelect = within(dialog).getAllByRole('combobox').find((input) => input.id.endsWith('productId'));
     await user.click(productSelect);
     await user.click(await screen.findByText(/SKU-7 · Hàng mẫu/));
-    await user.type(within(dialog).getByPlaceholderText('Số lượng xuất'), '2');
+    fireEvent.change(within(dialog).getByPlaceholderText('Số lượng xuất'), { target: { value: '2' } });
 
     const carrierSelect = within(dialog).getByRole('combobox', { name: 'Đơn vị vận chuyển' });
     await user.click(carrierSelect);
-    await user.click(await screen.findByText('Nhận tại kho'));
+    await user.click(await screen.findByText('Nhận tại kho', { selector: '.ant-select-item-option-content' }));
 
     expect(within(dialog).queryByLabelText('Địa chỉ giao hàng')).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText('Thu tiền hàng')).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Gửi yêu cầu' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: /Gửi yêu cầu/ })).toBeEnabled());
+    await user.click(within(dialog).getByRole('button', { name: /Gửi yêu cầu/ }));
 
     await waitFor(() => expect(createOrder).toHaveBeenCalledWith({
       recipientName: 'Nguyen Van A',
@@ -54,7 +55,7 @@ describe('Customer outbound requests', () => {
       items: [{ productId: 7, quantityRequested: 2 }],
     }));
     expect(await screen.findByText('Đã gửi yêu cầu xuất kho.')).toBeInTheDocument();
-  }, 10000); // This full Ant Design form flow needs extra headroom on CI runners.
+  }, 20000); // Match the other complete Ant Design form flows under parallel CI load.
 
   it('prefills recipient details from the current profile and permits edits for another recipient', async () => {
     mockEmptyOutboundPage();

@@ -21,7 +21,7 @@ public class TariffService {
     public PageResponse<Map<String,Object>> list(String type,String pack,String status,LocalDate effectiveOn,int page,int size) {
         checkPage(page,size); LocalDate on=effectiveOn==null?LocalDate.now():effectiveOn;
         Long total=jdbc.queryForObject("SELECT COUNT(*) FROM service_tariffs WHERE (? IS NULL OR service_type=?) AND (? IS NULL OR service_package=?) AND (? IS NULL OR status=?) AND (effective_from<=? AND (effective_to IS NULL OR effective_to>=?))",Long.class,type,type,pack,pack,status,status,on,on);
-        List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM service_tariffs WHERE (? IS NULL OR service_type=?) AND (? IS NULL OR service_package=?) AND (? IS NULL OR status=?) AND (effective_from<=? AND (effective_to IS NULL OR effective_to>=?)) ORDER BY effective_from DESC,id DESC LIMIT ? OFFSET ?",type,type,pack,pack,status,status,on,on,size,page*size);
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM service_tariffs WHERE (? IS NULL OR service_type=?) AND (? IS NULL OR service_package=?) AND (? IS NULL OR status=?) AND (effective_from<=? AND (effective_to IS NULL OR effective_to>=?)) ORDER BY id DESC LIMIT ? OFFSET ?",type,type,pack,pack,status,status,on,on,size,page*size);
         int count=total==null?0:total.intValue(); return new PageResponse<>(rows,page,size,count,(int)Math.ceil((double)count/size));
     }
     @Transactional(readOnly=true) public Map<String,Object> get(Long id){return one(id);}

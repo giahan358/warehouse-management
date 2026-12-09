@@ -14,7 +14,7 @@ export const skuCategoryOptions = [
   { value: 'OTHER', label: 'Khác' },
 ]
 
-export const uomOptions = ['cái', 'chiếc', 'chai', 'hộp', 'thùng', 'gói', 'kiện']
+export const uomOptions = ['cái', 'chai', 'hộp', 'thùng', 'gói']
   .map((l) => ({ value: l, label: l }))
 
 export const storageZoneOptions = [

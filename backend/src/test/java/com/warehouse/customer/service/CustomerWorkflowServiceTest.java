@@ -57,52 +57,27 @@ class CustomerWorkflowServiceTest {
     }
 
     @Test
-    void createContractPersistsDefaultsAndReturnsThePersistedContract() {
+    void createContractStartsPendingPaymentAndDoesNotActivateCustomerEarly() {
         when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(3L))).thenReturn(1);
-        when(jdbc.queryForObject(
-                        eq("SELECT id FROM customer_contracts WHERE contract_code=?"),
-                        eq(Long.class),
-                        any(Object[].class)))
-                .thenReturn(9L);
-        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(
-                List.of(Map.of("id", 9L, "status", "ACTIVE")));
-
-        Map<String, Object> result = service.createContract(
-                3L,
-                Map.of("capacityM3", 120, "servicePackage", "STANDARD", "note", "renewal"),
-                "owner@example.com");
-
-        assertEquals(9L, result.get("id"));
-        verify(jdbc).update(
-                eq("UPDATE customers SET service_package=?,capacity_m3=? WHERE id=?"),
-                eq("STANDARD"), eq(new java.math.BigDecimal("100")), eq(3L));
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("SUM(capacity_m3)"),eq(java.math.BigDecimal.class))).thenReturn(new java.math.BigDecimal("6000"));
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("WHERE contract_code"),eq(Long.class),any(Object[].class))).thenReturn(9L);
+        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of("id",9L,"status","PENDING_PAYMENT"));
+        var result=service.createContract(3L,Map.of("servicePackage","STANDARD"),"owner@example.com");
+        assertEquals("PENDING_PAYMENT",result.get("status"));
+        verify(jdbc,never()).update(eq("UPDATE customers SET service_package=?,capacity_m3=? WHERE id=?"),any(),any(),any());
     }
 
     @Test
-    void renewUsesDefaultsAndPreviousContractValues() {
+    void renewalReservesTheNextTermAndRequiresItsFirstPayment() {
         when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(3L))).thenReturn(1);
-        when(jdbc.queryForObject(
-                        eq("SELECT id FROM customer_contracts WHERE contract_code=?"),
-                        eq(Long.class),
-                        any(Object[].class)))
-                .thenReturn(10L);
-        Map<String, Object> oldContract = Map.of(
-                "id", 8L,
-                "status", "ACTIVE",
-                "start_date", Date.valueOf(LocalDate.now().minusMonths(11)),
-                "end_date", Date.valueOf(LocalDate.now().plusDays(15)),
-                "service_package", "PRO",
-                "capacity_m3", 500,
-                "tariff_id", 6L);
-        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(
-                List.of(oldContract), List.of(Map.of("id", 10L, "status", "ACTIVE")));
-
-        Map<String, Object> renewed = service.renew(3L, 8L, Map.of(), "owner@example.com");
-
-        assertEquals(10L, renewed.get("id"));
-        verify(jdbc, never()).update(
-                eq("UPDATE customers SET service_package=?,capacity_m3=? WHERE id=?"),
-                any(), any(), eq(3L));
+        var old=Map.<String,Object>of("id",8L,"status","ACTIVE","start_date",Date.valueOf(LocalDate.now().minusMonths(11)),"end_date",Date.valueOf(LocalDate.now().plusDays(15)),"service_package","PRO","capacity_m3",new java.math.BigDecimal("500"));
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("WHERE customer_id=? AND id=?"),any(Object[].class))).thenReturn(List.of(old));
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("SUM(capacity_m3)"),eq(java.math.BigDecimal.class))).thenReturn(new java.math.BigDecimal("6000"));
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("WHERE contract_code"),eq(Long.class),any(Object[].class))).thenReturn(10L);
+        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of("id",10L,"status","PENDING_PAYMENT"));
+        var renewed=service.renew(3L,8L,Map.of(),"owner@example.com");
+        assertEquals("PENDING_PAYMENT",renewed.get("status"));
+        verify(jdbc).update("UPDATE customer_contracts SET previous_contract_id=? WHERE id=?",8L,10L);
     }
 
     @Test

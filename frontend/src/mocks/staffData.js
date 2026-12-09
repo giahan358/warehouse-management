@@ -8,7 +8,7 @@ export const staffDashboardMock = {
     { id: 'TSK-202410-091', receiptId: 'NK-202410-0891', type: 'RECEIVE', typeLabel: 'Tiếp nhận xe tải Dock', customer: 'CTCP Điện Máy Xanh Toàn Cầu', location: 'Dock A-03', sla: '11:15', urgent: true, status: 'RECEIVING', actionLabel: 'Xem ASN & Kiểm', primary: true, to: '/staff/counting/NK-202410-0891' },
     { id: 'TSK-202410-094', type: 'COUNT', typeLabel: 'Đếm hàng lô thực tế', customer: 'Thời Trang Nhanh Fashtech', location: 'Kệ B-12-04', sla: '11:45', urgent: false, status: 'PENDING', actionLabel: 'Bắt đầu xử lý', primary: false, to: '/staff/counting' },
     { id: 'TSK-202410-098', type: 'PICK', typeLabel: 'Soạn hàng & Trừ on-hand', customer: 'Dược Y Tế An Phát', location: 'Kệ C-01-08', sla: '12:00', urgent: true, status: 'PREPARING', actionLabel: 'Bắt đầu xử lý', primary: true, to: '/staff/outbound' },
-    { id: 'TSK-202410-102', type: 'HANDOVER', typeLabel: 'Bàn giao 3PL (UC11 / UC12)', customer: 'CTCP Điện Máy Xanh Toàn Cầu', location: 'Cửa Xuất B-01', sla: '13:30', urgent: false, status: 'IN_DELIVERY', actionLabel: 'Bàn giao 3PL', primary: false, to: '/staff/outbound' },
+    { id: 'TSK-202410-102', type: 'HANDOVER', typeLabel: 'Bàn giao cho ĐVVC (UC11 / UC12)', customer: 'CTCP Điện Máy Xanh Toàn Cầu', location: 'Cửa Xuất B-01', sla: '13:30', urgent: false, status: 'IN_DELIVERY', actionLabel: 'Bàn giao cho ĐVVC', primary: false, to: '/staff/outbound' },
   ],
 }
 
@@ -24,12 +24,12 @@ export const staffInventoryMock = [
 export const inboundScheduleMock = [
   { id: 'NK-202410-0912', timeLabel: 'Hẹn: 08:30', customer: 'An Phát Tech Corp', plan: 'Enterprise', truck: 'CONTAINER 51D-894.22', qtyLabel: '350 thùng', skuCount: 12, qty: 350, unloaded: 0, dock: 'Dock A-02', dockNote: 'Hàng khô', dockTone: 'primary', status: 'RECEIVING', phase: 'AT_DOCK', progress: null },
   { id: 'NK-202410-0908', timeLabel: 'Bắt đầu lúc: 08:05', customer: 'Dược Phẩm SunStar', plan: 'Kho Lạnh Zone D', truck: '29H-671.05', qtyLabel: '180 thùng', skuCount: 4, skuSuffix: 'Lạnh', qty: 180, unloaded: 130, dock: 'Dock A-05', dockNote: 'Đệm lạnh', dockTone: 'cyan', status: 'RECEIVING', phase: 'UNLOADING', progress: 72 },
-  { id: 'NK-202410-0915', timeLabel: 'Hẹn: 09:15', customer: 'Việt Cosmetics JSC', plan: 'Tiêu chuẩn', truck: '60C-512.88', qtyLabel: '620 kiện', skuCount: 28, qty: 620, unloaded: 0, dock: 'Dock A-01', dockNote: 'Chờ ghép', dockTone: 'gray', status: 'SCHEDULED', phase: 'WAITING', progress: null },
-  { id: 'NK-202410-0902', timeLabel: 'Bắt đầu lúc: 07:45', customer: 'Tập đoàn Logistics Đông Nam', plan: 'Enterprise', truck: '50H-119.45', qtyLabel: '1,240 kiện', skuCount: 18, qty: 1240, unloaded: 1054, dock: 'Dock A-04', dockNote: 'Hàng nặng', dockTone: 'primary', status: 'RECEIVING', phase: 'UNLOADING', progress: 85 },
+  { id: 'NK-202410-0915', timeLabel: 'Hẹn: 09:15', customer: 'Việt Cosmetics JSC', plan: 'Tiêu chuẩn', truck: '60C-512.88', qtyLabel: '620 đơn vị', skuCount: 28, qty: 620, unloaded: 0, dock: 'Dock A-01', dockNote: 'Chờ ghép', dockTone: 'gray', status: 'SCHEDULED', phase: 'WAITING', progress: null },
+  { id: 'NK-202410-0902', timeLabel: 'Bắt đầu lúc: 07:45', customer: 'Tập đoàn Logistics Đông Nam', plan: 'Enterprise', truck: '50H-119.45', qtyLabel: '1,240 đơn vị', skuCount: 18, qty: 1240, unloaded: 1054, dock: 'Dock A-04', dockNote: 'Hàng nặng', dockTone: 'primary', status: 'RECEIVING', phase: 'UNLOADING', progress: 85 },
   { id: 'NK-202410-0916', timeLabel: 'Hẹn: 09:40', customer: 'Mộc Cao Nguyên Coffee', plan: 'Tiêu chuẩn', truck: '47C-228.31', qtyLabel: '300 bao', skuCount: 3, qty: 300, unloaded: 0, dock: 'Dock A-06', dockNote: 'Chờ ghép', dockTone: 'gray', status: 'SCHEDULED', phase: 'WAITING', progress: null },
-  { id: 'NK-202410-0917', timeLabel: 'Hẹn: 10:10', customer: 'PetStore VN', plan: 'Tiêu chuẩn', truck: '61C-775.02', qtyLabel: '210 kiện', skuCount: 9, qty: 210, unloaded: 0, dock: null, dockNote: null, dockTone: 'gray', status: 'SCHEDULED', phase: 'WAITING', progress: null },
-  { id: 'NK-202410-0903', timeLabel: 'Bắt đầu lúc: 08:20', customer: 'Thời Trang Havico', plan: 'Enterprise', truck: '51D-330.18', qtyLabel: '540 kiện', skuCount: 15, qty: 540, unloaded: 0, dock: 'Dock A-03', dockNote: 'Hàng khô', dockTone: 'primary', status: 'RECEIVING', phase: 'AT_DOCK', progress: null },
-  { id: 'NK-202410-0899', timeLabel: 'Hoàn tất: 07:30', customer: 'Bách Hóa Á Châu Trading', plan: 'Tiêu chuẩn', truck: '51C-448.19 (Xe 5 Tấn)', qtyLabel: '970 kiện', skuCount: 11, qty: 970, unloaded: 970, dock: 'Dock A-03', dockNote: 'Đã giải phóng', dockTone: 'gray', status: 'CONFIRMED', phase: 'DONE', progress: 100 },
+  { id: 'NK-202410-0917', timeLabel: 'Hẹn: 10:10', customer: 'PetStore VN', plan: 'Tiêu chuẩn', truck: '61C-775.02', qtyLabel: '210 đơn vị', skuCount: 9, qty: 210, unloaded: 0, dock: null, dockNote: null, dockTone: 'gray', status: 'SCHEDULED', phase: 'WAITING', progress: null },
+  { id: 'NK-202410-0903', timeLabel: 'Bắt đầu lúc: 08:20', customer: 'Thời Trang Havico', plan: 'Enterprise', truck: '51D-330.18', qtyLabel: '540 đơn vị', skuCount: 15, qty: 540, unloaded: 0, dock: 'Dock A-03', dockNote: 'Hàng khô', dockTone: 'primary', status: 'RECEIVING', phase: 'AT_DOCK', progress: null },
+  { id: 'NK-202410-0899', timeLabel: 'Hoàn tất: 07:30', customer: 'Bách Hóa Á Châu Trading', plan: 'Tiêu chuẩn', truck: '51C-448.19 (Xe 5 Tấn)', qtyLabel: '970 đơn vị', skuCount: 11, qty: 970, unloaded: 970, dock: 'Dock A-03', dockNote: 'Đã giải phóng', dockTone: 'gray', status: 'CONFIRMED', phase: 'DONE', progress: 100 },
 ]
 
 export const countingReceiptMock = {
@@ -75,7 +75,7 @@ export const fulfillmentMock = {
       items: [
         { sku: 'SKU-HV-3021', name: 'Áo sơ mi Oxford Slim Fit - Navy L', bin: 'ZA-F08-S04-B02', unit: 'áo', qty: 40, avail: 8300 },
       ] },
-    { id: 'OUT-2024-0009', createdAt: '08:30', customer: 'An Phát Tech Corp', receiver: 'Phạm Quốc Hùng', phone: '0914.331.xxx', address: 'Tòa nhà Landmark 81, P22, Bình Thạnh', itemsLabel: '01 kiện tiêu chuẩn (2.4kg)', carrier: 'GHN', carrierTone: 'gray', tracking: 'VN442019941GT', speed: 'EXPRESS', status: 'HANDED_OVER', shortage: false,
+    { id: 'OUT-2024-0009', createdAt: '08:30', customer: 'An Phát Tech Corp', receiver: 'Phạm Quốc Hùng', phone: '0914.331.xxx', address: 'Tòa nhà Landmark 81, P22, Bình Thạnh', itemsLabel: '01 đơn vị tiêu chuẩn (2.4kg)', carrier: 'GHN', carrierTone: 'gray', tracking: 'VN442019941GT', speed: 'EXPRESS', status: 'HANDED_OVER', shortage: false,
       contract: 'APT-2023-F09', dock: 'Cửa Xuất D03 • Kho SGU',
       items: [
         { sku: 'SKU-AP-4412', name: 'Module Cảm biến siêu âm HC-SR04 Pro', bin: 'ZB-E01-S01-B04', unit: 'hộp', qty: 1, avail: 75 },

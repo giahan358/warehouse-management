@@ -9,7 +9,7 @@ const buildInvoiceDetail = ({ id, customer, tax, address, location, m3, days, tr
   const items = [
     { name: 'Thuê dung tích lưu kho sàn', spec: `Tiêu chuẩn m³/ngày, ${period}`, qty: `${m3} m³ x ${days} ngày`, price: 5000, priceUnit: '/m³/ngày', amount: m3 * days * 5000 },
     { name: 'Phí xe nâng & Dỡ hàng Cont Inbound', spec: 'Xe cont 40ft (bốc dỡ pallet cơ giới)', qty: `${trips} xe`, price: 1200000, priceUnit: '/xe', amount: trips * 1200000 },
-    { name: 'Phí hoàn tất đóng gói & In tem Outbound', spec: 'Thùng carton chuẩn 5 lớp + tem barcode', qty: `${pieces} kiện`, price: 5000, priceUnit: '/kiện', amount: pieces * 5000 },
+    { name: 'Phí hoàn tất đóng gói & In tem Outbound', spec: 'Thùng carton chuẩn 5 lớp + tem barcode', qty: `${pieces} đơn vị`, price: 5000, priceUnit: '/đơn vị', amount: pieces * 5000 },
   ]
   const subtotal = items.reduce((s, i) => s + i.amount, 0)
   const vat = Math.round(subtotal * VAT_RATE)
@@ -103,8 +103,7 @@ export const skuCategoryOptions = [
   { value: 'FASHION', label: 'Thời trang & May mặc (Apparel & Fashion)' },
 ]
 
-export const uomOptions = ['Chai (Bottle)', 'Hộp (Box)', 'Thùng (Carton)', 'Gói (Pack)']
-  .map((l) => ({ value: l.split(' (')[0], label: l }))
+export { uomOptions } from '../constants/internalOptions'
 
 export const storageZoneOptions = [
   { value: 'A', title: 'Zone A - Mát 18°C - 24°C', desc: 'Hàng Khô / Mỹ Phẩm / FMCG' },
