@@ -1,3 +1,4 @@
+import { passwordCharacterRule } from '../../utils/passwordRules'
 import { useState } from 'react'
 import { Alert, Button, Form, Input, message } from 'antd'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -35,7 +36,7 @@ export default function SetPasswordPage() {
           <Alert type="success" showIcon message="Mật khẩu đã được thiết lập." style={{ marginBottom: 16 }} />
           <Button type="primary" block onClick={() => navigate('/login')}>Đến trang đăng nhập nội bộ</Button>
         </> : <Form form={form} layout="vertical" onFinish={submit}>
-          <Form.Item name="password" label="Mật khẩu mới" rules={[{ required: true, message: 'Nhập mật khẩu mới.' }, { min: 8, max: 72, message: 'Mật khẩu phải từ 8 đến 72 ký tự.' }]}>
+          <Form.Item name="password" label="Mật khẩu mới" rules={[{ required: true, message: 'Nhập mật khẩu mới.' }, { min: 8, message: 'Tối thiểu 8 ký tự' }, { max: 72, message: 'Mật khẩu quá dài.' }, passwordCharacterRule]}>
             <Input.Password prefix={<LockOutlined />} autoComplete="new-password" />
           </Form.Item>
           <Form.Item name="confirmPassword" label="Nhập lại mật khẩu" dependencies={['password']} rules={[{ required: true, message: 'Nhập lại mật khẩu.' }, ({ getFieldValue }) => ({ validator(_, value) { return !value || getFieldValue('password') === value ? Promise.resolve() : Promise.reject(new Error('Hai mật khẩu không khớp.')) } })]}>

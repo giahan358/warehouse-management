@@ -100,7 +100,6 @@ export const createSku = async (payload) => {
     customerId: Number(payload.tenantId),
     name: payload.name, category: payload.category, unit: payload.uom,
     lengthCm: dimensions[0], widthCm: dimensions[1], heightCm: dimensions[2],
-    weightKg: payload.weight == null ? null : Number(payload.weight),
     unitsPerPallet: payload.unitsPerPallet == null ? null : Number(payload.unitsPerPallet),
     palletTiers: payload.palletTiers == null ? null : Number(payload.palletTiers),
     masterCartonDescription: payload.masterCarton || null,

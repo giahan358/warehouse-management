@@ -30,6 +30,8 @@ public class CustomerPlanChangeService {
         var customer = customers.findCustomerDetailsByUserEmail(email).orElseThrow(() ->
                 new BusinessException(HttpStatus.NOT_FOUND, "CUSTOMER_PROFILE_NOT_FOUND", "Chưa có hồ sơ khách hàng"));
         jdbc.queryForObject("SELECT id FROM customers WHERE id=? FOR UPDATE", Long.class, customer.getId());
+        Integer prepaid=jdbc.queryForObject("SELECT COUNT(*) FROM customer_contracts WHERE customer_id=? AND billing_mode='PREPAID'",Integer.class,customer.getId());
+        if(prepaid!=null && prepaid>0) throw badRequest("Hợp đồng trả trước giữ gói và giá đã xác nhận; hãy chọn gói mới khi gia hạn.");
         if (requestedPackage.defaultCapacityM3().compareTo(customer.getCapacityM3()) <= 0) {
             throw badRequest("Trong thời hạn hợp đồng chỉ được gửi yêu cầu nâng lên gói có dung tích cao hơn");
         }
@@ -92,7 +94,7 @@ public class CustomerPlanChangeService {
                     r.effective_date AS effectiveDate,u.email AS requestedBy
                 FROM customer_plan_change_requests r
                 JOIN customers c ON c.id=r.customer_id JOIN users u ON u.id=r.requested_by
-                WHERE r.status='PENDING' ORDER BY r.requested_at,r.id
+                WHERE r.status='PENDING' ORDER BY r.requested_at DESC,r.id DESC
                 """);
     }
 
@@ -158,6 +160,13 @@ public class CustomerPlanChangeService {
             jdbc.queryForObject("SELECT id FROM customers WHERE id=? FOR UPDATE", Long.class, customerId);
             ServicePackage plan = ServicePackage.valueOf(String.valueOf(row.get("requested_package")));
             LocalDate effective = asDate(row.get("effective_date"));
+            var activeContracts=jdbc.queryForList("SELECT id,start_date,end_date FROM customer_contracts WHERE customer_id=? AND status='ACTIVE' AND start_date<=? AND end_date>=? FOR UPDATE",customerId,effective,effective);
+            boolean available=true;
+            for(var contract:activeContracts) {
+                try { new ContractCapacityGuard(jdbc).ensureAvailable(plan.defaultCapacityM3(),effective,asDate(contract.get("end_date")),((Number)contract.get("id")).longValue()); }
+                catch(BusinessException full) { if(!"WAREHOUSE_CAPACITY_EXCEEDED".equals(full.getCode())) throw full; available=false; break; }
+            }
+            if(!available) continue;
             int contracts = jdbc.update("""
                     UPDATE customer_contracts SET service_package=?,capacity_m3=?
                     WHERE customer_id=? AND status='ACTIVE' AND start_date<=? AND end_date>=?

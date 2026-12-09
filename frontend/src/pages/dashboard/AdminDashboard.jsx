@@ -75,7 +75,7 @@ export default function AdminDashboard() {
         <Col xs={24} md={12} xl={{ flex: '20%' }}>
           <Kpi label="Nhập kho ASN" icon={<ImportOutlined />}>
             <div><span className="value">{kpi.inbound.today}</span> <span className="chip">phiếu hẹn hôm nay</span></div>
-            <div className="text-muted">Check-in Dock: {kpi.inbound.parcels} kiện tiếp nhận</div>
+            <div className="text-muted">Check-in Dock: {kpi.inbound.parcels} đơn vị tiếp nhận</div>
           </Kpi>
         </Col>
 

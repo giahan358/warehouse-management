@@ -20,8 +20,8 @@ import { formatNumber } from '../../utils/formatCurrency'
 const FILTERS = [
   { key: 'ALL', label: 'Tất cả' },
   { key: 'SAFE', label: 'Tồn An Toàn' },
-  { key: 'LOW', label: 'Tồn Thấp / Cảnh Báo' },
-  { key: 'OUT', label: 'Hết Hàng / Stock-out' },
+  { key: 'LOW', label: 'Tồn Thấp' },
+  { key: 'OUT', label: 'Hết Hàng' },
 ]
 
 export default function InventoryPage() {
@@ -99,7 +99,6 @@ export default function InventoryPage() {
       render: (_, r) => (
         <Space size={0} wrap>
  <Button size="small" onClick={() => setRecordTarget({path:'/products/'+r.productId, title:'Chi tiết sản phẩm'})}>Chi tiết</Button>
- <Button size="small" onClick={() => setRecordTarget({path:'/products/'+r.productId, kind:'product', edit:true, title:'Sửa sản phẩm'})}>Sửa</Button>
  <Button size="small" onClick={async () => { try { await setProductStatus(r.productId, r.productStatus === 'HIDDEN' ? 'ACTIVE' : 'HIDDEN'); message.success('Đã cập nhật trạng thái sản phẩm'); await load() } catch(e) { message.error(internalError(e)) } }}>{r.productStatus === 'HIDDEN' ? 'Hiện sản phẩm' : 'Ẩn sản phẩm'}</Button>
           <Tooltip title="Lịch sử biến động tồn kho"><Button type="text" icon={<HistoryOutlined />} onClick={() => setHistory({ open: true, item: r })} /></Tooltip>
           <Tooltip title="Điều chuyển vị trí Rack">
@@ -119,8 +118,8 @@ export default function InventoryPage() {
         subtitle="Theo dõi thực tế, phân bổ vị trí Bin/Rack và kiểm soát hàng quá hạn cho các tài khoản đối tác lưu kho."
         extra={(
           <Space>
-            <Button size="large" onClick={() => setZoneManageOpen(true)}>Cấu hình zone</Button>
-            <Button type="primary" size="large" icon={<PlusSquareOutlined />} onClick={() => setCreateOpen(true)}>Khai Báo SKU Mới</Button>
+            <Button size="large" onClick={() => setZoneManageOpen(true)}>Xem zone</Button>
+            <Button type="primary" size="large" icon={<PlusSquareOutlined />} onClick={() => setCreateOpen(true)}>Khai báo sản phẩm mới hỗ trợ khách hàng</Button>
           </Space>
         )}
       />

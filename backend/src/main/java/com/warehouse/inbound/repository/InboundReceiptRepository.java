@@ -36,7 +36,7 @@ public interface InboundReceiptRepository extends JpaRepository<InboundReceipt, 
                              WHEN EXISTS (SELECT 1 FROM inbound_receipt_items i
                                            WHERE i.receipt_id = r.id AND i.actual_quantity IS NULL)
                              THEN NULL
-                             ELSE COALESCE((SELECT SUM(i.actual_quantity - i.expected_quantity)
+                             ELSE COALESCE((SELECT SUM(i.actual_quantity + COALESCE(i.damaged_quantity,0) - i.expected_quantity)
                                               FROM inbound_receipt_items i WHERE i.receipt_id = r.id), 0)
                            END AS variance
                     FROM inbound_receipts r

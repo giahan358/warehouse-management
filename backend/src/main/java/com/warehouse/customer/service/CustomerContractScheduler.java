@@ -16,6 +16,7 @@ public class CustomerContractScheduler {
     @Scheduled(fixedDelay = 60000, initialDelay = 10000)
     @Transactional
     public void activateRenewals() {
+        new RentalBillingService(jdbc).expireHolds();
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         var due = jdbc.queryForList("""
                 SELECT n.* FROM customer_contracts n JOIN customer_contracts old ON old.id=n.previous_contract_id

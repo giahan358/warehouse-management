@@ -21,12 +21,23 @@ export default function InvoiceDetailDrawer({ open, invoice, onClose }) {
 
   useEffect(() => {
     if (!open || !invoice) return
-    setLoading(true)
-    setDetail(null)
-    invoiceApi.getDetail(invoice.invoiceId ?? invoice.id)
-      .then(setDetail)
-      .catch((error) => message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không tải được chi tiết hóa đơn'))
-      .finally(() => setLoading(false))
+    let active = true
+    const load = async () => {
+      await Promise.resolve()
+      if (!active) return
+      setLoading(true)
+      setDetail(null)
+      try {
+        const result = await invoiceApi.getDetail(invoice.invoiceId ?? invoice.id)
+        if (active) setDetail(result)
+      } catch (error) {
+        if (active) message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không tải được chi tiết hóa đơn')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    load()
+    return () => { active = false }
   }, [open, invoice])
 
   const st = invoice ? INVOICE_STATUS[invoice.status] : null
@@ -72,8 +83,6 @@ export default function InvoiceDetailDrawer({ open, invoice, onClose }) {
             <PopupSection title="Thông tin Khách Hàng Doanh Nghiệp (Chủ Hàng)">
               <Row k="Doanh nghiệp:" v={detail.customer} />
               <Row k="Mã số thuế:" v={<span className="mono">{detail.tax}</span>} />
-              <Row k="Địa chỉ đăng ký cước:" v={detail.address} />
-              <Row k="Vị trí thuê:" v={detail.location} />
             </PopupSection>
 
             <PopupSection title="Bảng kê chi tiết phí dịch vụ kho vận phát sinh">

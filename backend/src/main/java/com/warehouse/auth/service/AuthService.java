@@ -14,6 +14,7 @@ import com.warehouse.common.exception.BusinessException;
 import com.warehouse.common.util.DatabaseConstraintUtils;
 import com.warehouse.customer.model.Customer;
 import com.warehouse.customer.repository.CustomerRepository;
+import com.warehouse.security.PasswordPolicy;
 import com.warehouse.user.model.User;
 import com.warehouse.user.repository.UserRepository;
 import com.warehouse.user.service.AccountInvitationService;
@@ -59,7 +60,7 @@ public class AuthService {
     @Transactional
     public AuthUserResponse register(RegisterRequest request) {
         String email = normalizeEmail(request.email());
-        validatePasswordLength(request.password());
+        PasswordPolicy.validate(request.password());
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw emailAlreadyExists();
         }
@@ -174,7 +175,7 @@ public class AuthService {
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Tài khoản không còn tồn tại"));
         ensureActive(user);
-        validatePasswordLength(request.newPassword());
+        PasswordPolicy.validate(request.newPassword());
         if (user.getPasswordHash() == null) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "Tài khoản Google chưa có mật khẩu hiện tại");
@@ -189,7 +190,7 @@ public class AuthService {
 
     @Transactional
     public AuthUserResponse setupPassword(SetupPasswordRequest request) {
-        validatePasswordLength(request.password());
+        PasswordPolicy.validate(request.password());
         User user = userRepository.findByPasswordSetupTokenHash(accountInvitationService.hashToken(request.token()))
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.BAD_REQUEST, "INVALID_OR_EXPIRED_SETUP_TOKEN", "Link thiết lập mật khẩu không hợp lệ"));
@@ -254,13 +255,4 @@ public class AuthService {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
-    private void validatePasswordLength(String password) {
-        int length = password.getBytes(StandardCharsets.UTF_8).length;
-        if (password.length() < 8 || length > 72) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "VALIDATION_ERROR",
-                    "Mật khẩu phải có ít nhất 8 ký tự và không vượt quá 72 byte UTF-8");
-        }
-    }
 }

@@ -5,7 +5,7 @@ import { FilterOutlined, InboxOutlined, ReloadOutlined, SearchOutlined, UndoOutl
 import inventoryApi from '../../api/inventoryApi'
 import PageHeader from '../../components/common/PageHeader'
 import StatusTag from '../../components/common/StatusTag'
-import { STAFF_STOCK_STATUS } from '../../constants/statuses'
+import { STOCK_STATUS } from '../../constants/statuses'
 import { getAvailable, getStockStatus } from '../../utils/stockStatus'
 import { formatNumber } from '../../utils/formatCurrency'
 import { formatDateTime } from '../../utils/formatDate'
@@ -42,7 +42,7 @@ export default function StaffInventoryPage() {
       setLoading(false)
     })
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { Promise.resolve().then(load) }, [])
 
   const owners = useMemo(
     () => [...new Map(rows.map((r) => [r.ownerId, r.owner])).entries()].map(([value, label]) => ({ value, label })),
@@ -84,7 +84,7 @@ export default function StaffInventoryPage() {
       render: (_, r) => <b style={{ color: getStockStatus(r) === 'OUT' ? '#ba1a1a' : '#0057c2' }}>{formatNumber(getAvailable(r))}</b>,
     },
     { title: 'DUNG TÍCH ĐANG CHỨA (M³)', dataIndex: 'occupiedVolumeM3', align: 'right', render: (v) => v == null ? '—' : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 9 }) },
-    { title: 'TÌNH TRẠNG', align: 'center', render: (_, r) => <StatusTag map={STAFF_STOCK_STATUS} status={getStockStatus(r)} /> },
+    { title: 'TRẠNG THÁI TỒN KHO', align: 'center', render: (_, r) => <StatusTag map={STOCK_STATUS} status={getStockStatus(r)} /> },
   ]
 
   return (
@@ -110,9 +110,9 @@ export default function StaffInventoryPage() {
             <Input allowClear prefix={<SearchOutlined />} placeholder="Nhập mã SKU hoặc tên sản phẩm..." value={keyword} onChange={(e) => setKeyword(e.target.value)} />
           </div>
           <div>
-            <div className="text-muted" style={{ marginBottom: 4 }}>Tình trạng tồn khả dụng:</div>
+            <div className="text-muted" style={{ marginBottom: 4 }}>Trạng thái tồn kho:</div>
             <Select style={{ width: '100%' }} value={status} onChange={setStatus}
-              options={[{ value: 'all', label: 'Tất cả trạng thái' }, ...Object.entries(STAFF_STOCK_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
+              options={[{ value: 'all', label: 'Tất cả trạng thái' }, ...Object.entries(STOCK_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
           </div>
         </div>
       </div>
@@ -120,8 +120,8 @@ export default function StaffInventoryPage() {
       <div className="card-flat" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16 }}>
         {[
           ['Tổng mặt hàng tồn', summary?.total],
-          ['Tồn an toàn', summary?.safe],
-          ['Tồn thấp', summary?.low],
+          ['Tồn kho an toàn', summary?.safe],
+          ['Tồn kho thấp', summary?.low],
           ['Hết hàng', summary?.outOfStock],
         ].map(([label, value]) => (
           <div key={label}>
@@ -137,10 +137,8 @@ export default function StaffInventoryPage() {
             <b style={{ fontSize: 15 }}>Bảng dữ liệu Thẻ kho & Tồn khả dụng</b>{' '}
             <span className="chip">Hiển thị: {filtered.length} / {rows.length} sản phẩm</span>
           </div>
-          <div style={{ display: 'flex', gap: 16 }}>
-            <span className="legend"><i style={{ background: '#006767' }} /> Đủ an toàn (&gt;100)</span>
-            <span className="legend"><i style={{ background: '#91caff' }} /> Sắp hết hàng (≤100)</span>
-            <span className="legend"><i style={{ background: '#ba1a1a' }} /> Hết hàng (0)</span>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            {Object.entries(STOCK_STATUS).map(([key, value]) => <span key={key} className="legend"><i style={{ background: value.color }} /> {value.label}</span>)}
           </div>
         </div>
         <Table

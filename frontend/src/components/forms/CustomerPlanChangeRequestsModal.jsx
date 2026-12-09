@@ -4,7 +4,7 @@ import dayjs from 'dayjs'
 import servicePlanChangeApi from '../../api/servicePlanChangeApi'
 import { enumLabel } from '../../utils/enumLabels'
 
-const CAPACITY = { STANDARD: 100, PRO: 500, ENTERPRISE: 1500 }
+const CAPACITY = { STANDARD: 100, PRO: 500, ENTERPRISE: 1000 }
 
 export default function CustomerPlanChangeRequestsModal({ open, onClose, onChanged }) {
   const [rows, setRows] = useState([])

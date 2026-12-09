@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { passwordCharacterRule } from '../../utils/passwordRules'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Divider, Form, Input, Typography, message } from 'antd'
 import { IdcardOutlined, LockOutlined, PhoneOutlined, ShopOutlined, UserOutlined } from '@ant-design/icons'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import authApi from '../../api/authApi'
 import axiosClient from '../../api/axiosClient'
 import { useAuth } from '../../contexts/AuthContext'
@@ -9,6 +10,11 @@ import GoogleGIcon from '../../components/common/GoogleGIcon'
 
 export default function CustomerRegisterPage() {
   const { isAuthenticated, isLoading } = useAuth()
+  const [params] = useSearchParams()
+  const selectedPlan = params.get('plan')
+  useEffect(() => {
+    if (['STANDARD', 'PRO', 'ENTERPRISE'].includes(selectedPlan)) sessionStorage.setItem('selected_service_plan', selectedPlan)
+  }, [selectedPlan])
   const [form] = Form.useForm()
   const [loading, setLoading] = useState(false)
   const [submittedEmail, setSubmittedEmail] = useState('')
@@ -69,7 +75,7 @@ export default function CustomerRegisterPage() {
             <Form.Item name="phone" label="Số điện thoại (không bắt buộc)" rules={[{ max: 20 }]}>
               <Input size="large" prefix={<PhoneOutlined />} maxLength={20} autoComplete="tel" />
             </Form.Item>
-            <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: 'Vui lòng tạo mật khẩu.' }, { min: 8, message: 'Mật khẩu cần ít nhất 8 ký tự.' }, { max: 72 }]}>
+            <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: 'Vui lòng tạo mật khẩu.' }, { min: 8, message: 'Tối thiểu 8 ký tự' }, { max: 72, message: 'Mật khẩu quá dài.' }, passwordCharacterRule]}>
               <Input.Password size="large" prefix={<LockOutlined />} autoComplete="new-password" />
             </Form.Item>
             <Form.Item name="confirmPassword" label="Nhập lại mật khẩu" dependencies={['password']}

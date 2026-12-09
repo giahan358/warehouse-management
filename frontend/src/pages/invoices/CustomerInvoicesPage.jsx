@@ -24,6 +24,7 @@ import useApiData from '../../utils/useApiData';
 import { formatCurrency, formatDate, formatNumber } from '../../utils/customerFormatters';
 import { enumLabel } from '../../utils/enumLabels';
 import { downloadDocumentPdf } from '../../api/documentReportApi';
+import RentalAgreementCard from '../../components/common/RentalAgreementCard';
 
 const pageSize = 10;
 
@@ -167,9 +168,10 @@ export default function InvoicesPage() {
     <>
       <CustomerPageHeader
         title="Hóa đơn dịch vụ kho"
-        subtitle="Theo dõi phí lưu kho, phí nâng hạ và lịch sử giao dịch của doanh nghiệp."
+        subtitle="Theo dõi tiền thuê kho và lịch sử thanh toán. Đã bao gồm xử lý nhập/xuất tiêu chuẩn."
         breadcrumb={['Trang chủ', 'Tài chính & Phí kho', 'Hóa đơn dịch vụ kho']}
       />
+      <RentalAgreementCard revision={invoices.data} />
       <Card className="customer-data-card" variant="borderless">
         <div className="list-toolbar">
           <Input.Search

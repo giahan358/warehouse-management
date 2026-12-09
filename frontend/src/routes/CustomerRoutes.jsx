@@ -12,12 +12,19 @@ import CustomerEmailHistoryPage from '../pages/emails/CustomerEmailHistoryPage';
 import CustomerRegisterPage from '../pages/auth/CustomerRegisterPage';
 import CustomerProfileCompletionPage from '../pages/profile/CustomerProfileCompletionPage';
 import useApiData from '../utils/useApiData';
+import rentalApi from '../api/rentalApi';
+import { getAccessToken } from '../api/authToken';
 
 function CustomerRoleRoute() {
-  const { data: user, loading, error, reload } = useApiData(customerApi.getIdentity);
+  const { data: user, loading, error, errorStatus, reload } = useApiData(customerApi.getIdentity);
 
   if (loading) {
     return <div className="customer-auth-loading"><Spin size="large" /></div>;
+  }
+
+  // A URL contains no login credentials. Redirect this browser without logging out other sessions.
+  if (errorStatus === 401 || (!error && !user) || (error && !getAccessToken())) {
+    return <Navigate to="/" replace />;
   }
 
   if (error) {
@@ -53,6 +60,15 @@ function CustomerProfileGate() {
   return <Outlet context={outletContext} />;
 }
 
+function CustomerRentalGate() {
+  const context = useOutletContext();
+  const rental = useApiData(rentalApi.mine);
+  if (rental.loading) return <Spin />;
+  if (rental.error) return <Result status="error" title="Không tải được trạng thái hợp đồng" subTitle={rental.error} extra={<Button onClick={rental.reload}>Thử lại</Button>} />;
+  if (rental.data?.billing_mode === 'PREPAID' && !rental.data.operational) return <Navigate to="/customer/invoices" replace />;
+  return <Outlet context={context} />;
+}
+
 export default function CustomerRoutes() {
   return (
     <Routes>
@@ -62,10 +78,12 @@ export default function CustomerRoutes() {
         <Route element={<CustomerProfileGate />}>
           <Route element={<CustomerLayout />}>
             <Route index element={<Navigate to="overview" replace />} />
+            <Route element={<CustomerRentalGate />}>
             <Route path="overview" element={<CustomerDashboard />} />
             <Route path="inbound" element={<CustomerInboundPage />} />
             <Route path="outbound" element={<CustomerOutboundPage />} />
             <Route path="products" element={<CustomerProductsPage />} />
+            </Route>
             <Route path="invoices" element={<CustomerInvoicesPage />} />
             <Route path="emails" element={<CustomerEmailHistoryPage />} />
             <Route path="profile" element={<CustomerProfilePage />} />

@@ -60,6 +60,8 @@ public class PaymentServiceImpl implements PaymentService {
     private static final DateTimeFormatter VNPAY_DATE = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private final PaymentRepository paymentRepository;
     private final InvoiceRepository invoiceRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.warehouse.customer.service.RentalBillingService rentalBillingService;
     private final OutboundOrderRepository orderRepository;
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
@@ -104,6 +106,7 @@ public class PaymentServiceImpl implements PaymentService {
         ensureVnpayConfigured();
         Invoice invoice = invoiceRepository.findLockedById(invoiceId).orElseThrow(() -> invoiceNotFound(invoiceId));
         if (!ownCustomer(email).getId().equals(invoice.getCustomerId())) throw invoiceNotFound(invoiceId);
+        if (rentalBillingService != null) rentalBillingService.ensurePayable(invoiceId);
         if (invoice.getStatus() != InvoiceStatus.UNPAID && invoice.getStatus() != InvoiceStatus.OVERDUE) {
             throw new BusinessException(HttpStatus.CONFLICT, "INVOICE_ALREADY_PAID", "Hóa đơn không còn cần thanh toán");
         }

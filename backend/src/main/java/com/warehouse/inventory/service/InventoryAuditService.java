@@ -24,7 +24,7 @@ public class InventoryAuditService {
     public PageResponse<Map<String,Object>> list(String status,Long zoneId,String keyword,int page,int size){
         pageCheck(page,size);
         Long count=jdbc.queryForObject("SELECT COUNT(*) FROM inventory_audits a WHERE (? IS NULL OR a.status=?) AND (? IS NULL OR a.zone_id=?) AND (? IS NULL OR LOWER(a.name) LIKE CONCAT('%',?,'%') OR LOWER(a.audit_code) LIKE CONCAT('%',?,'%'))",Long.class,status,status,zoneId,zoneId,keyword,keyword,keyword);
-        List<Map<String,Object>> rows=jdbc.queryForList("SELECT a.*,u.full_name AS created_by_name FROM inventory_audits a LEFT JOIN users u ON u.id=a.created_by WHERE (? IS NULL OR a.status=?) AND (? IS NULL OR a.zone_id=?) AND (? IS NULL OR LOWER(a.name) LIKE CONCAT('%',?,'%') OR LOWER(a.audit_code) LIKE CONCAT('%',?,'%')) ORDER BY a.created_at DESC LIMIT ? OFFSET ?",status,status,zoneId,zoneId,keyword,keyword,keyword,size,page*size);
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT a.*,u.full_name AS created_by_name FROM inventory_audits a LEFT JOIN users u ON u.id=a.created_by WHERE (? IS NULL OR a.status=?) AND (? IS NULL OR a.zone_id=?) AND (? IS NULL OR LOWER(a.name) LIKE CONCAT('%',?,'%') OR LOWER(a.audit_code) LIKE CONCAT('%',?,'%')) ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",status,status,zoneId,zoneId,keyword,keyword,keyword,size,page*size);
         int total=count==null?0:count.intValue();return new PageResponse<>(rows,page,size,total,(int)Math.ceil((double)total/size));
     }
 

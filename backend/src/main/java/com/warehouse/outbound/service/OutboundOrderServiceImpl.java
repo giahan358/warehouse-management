@@ -94,8 +94,12 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         validatePageable(pageable);
         UserRole role = parseRole(roleValue);
         Long customerId = role == UserRole.CUSTOMER ? ownCustomer(email).getId() : requestedCustomerId;
-        OutboundStatus status = parseEnum(statusValue, OutboundStatus.class, "status");
-        Page<OutboundOrder> page = orderRepository.searchOrders(customerId, status, carrier,
+        boolean completedFilter = "PICKED_UP".equals(statusValue) || "DELIVERED_TO_RECIPIENT".equals(statusValue);
+        OutboundStatus status = completedFilter ? OutboundStatus.DELIVERED : parseEnum(statusValue, OutboundStatus.class, "status");
+        Page<OutboundOrder> page = completedFilter
+                ? orderRepository.searchCompletedDeliveries(customerId,carrier,"PICKED_UP".equals(statusValue),
+                    from == null ? null : from.atStartOfDay(), to == null ? null : to.plusDays(1).atStartOfDay(),blankToNull(keyword),pageable)
+                : orderRepository.searchOrders(customerId, status, carrier,
                 from == null ? null : from.atStartOfDay(), to == null ? null : to.plusDays(1).atStartOfDay(),
                 blankToNull(keyword), pageable);
         List<Long> customerIds = page.getContent().stream().map(OutboundOrder::getCustomerId).distinct().toList();
@@ -131,10 +135,13 @@ public class OutboundOrderServiceImpl implements OutboundOrderService {
         List<OutboundStatusCountProjection> rows = orderRepository.countByStatus(customerId,
                 from == null ? null : from.atStartOfDay(), to == null ? null : to.plusDays(1).atStartOfDay());
         rows.forEach(row -> counts.put(row.getStatus(), row.getCount()));
+        long pickedUp = orderRepository.countCompletedPickups(customerId,
+                from == null ? null : from.atStartOfDay(), to == null ? null : to.plusDays(1).atStartOfDay());
         return new OutboundStatusCountsResponse(counts.getOrDefault(OutboundStatus.PENDING, 0L),
                 counts.getOrDefault(OutboundStatus.PREPARING, 0L), counts.getOrDefault(OutboundStatus.PACKED, 0L),
                 counts.getOrDefault(OutboundStatus.IN_DELIVERY, 0L), counts.getOrDefault(OutboundStatus.DELIVERED, 0L),
-                counts.getOrDefault(OutboundStatus.RETURNED, 0L), counts.getOrDefault(OutboundStatus.CANCELLED, 0L));
+                counts.getOrDefault(OutboundStatus.RETURNED, 0L), counts.getOrDefault(OutboundStatus.CANCELLED, 0L),
+                pickedUp, Math.max(0,counts.getOrDefault(OutboundStatus.DELIVERED,0L)-pickedUp));
     }
 
     /** Creates an order and reserves all requested stock atomically. */

@@ -7,6 +7,7 @@ import productApi from '../../api/productApi'
 import inboundApi from '../../api/inboundApi'
 import inboundDraftApi from '../../api/inboundDraftApi'
 import vehicleApi from '../../api/vehicleApi'
+import { uomOptions } from '../../constants/internalOptions'
 
 
 import { modalStyles } from '../common/PopupHeader'
@@ -19,8 +20,6 @@ const DOCK_OPTIONS = [
   { value: 'D-03', label: 'Dock D-03 (Hàng cồng kềnh)' },
   { value: 'D-Cold', label: 'Dock Lạnh C-01 (Dược phẩm & Mỹ phẩm)' },
 ]
-
-const BASE_UNITS = ['Thùng', 'Kiện', 'Hộp', 'Cuộn', 'Chai', 'Cái']
 
 const GRID = '1.5fr 1.8fr 110px 110px 1.5fr 36px'
 
@@ -122,9 +121,6 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
     value: p.id, label: p.sku, name: p.name, search: `${p.sku} ${p.name}`,
   })), [products])
 
-  const unitOptions = (productUnit) =>
-    [...new Set([productUnit, ...BASE_UNITS].filter((u) => u && !['bộ', 'pallet'].includes(u.trim().toLowerCase())))].map((u) => ({ value: u, label: u }))
-
   const codePrefix = `NK-${(expectedAt ?? dayjs()).format('YYYYMM')}-`
 
   // Đổi khách hàng thì xóa các dòng SKU cũ (vì SKU thuộc khách hàng khác)
@@ -132,7 +128,7 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
 
   const onProductChange = (index, productId) => {
     const p = productMap.get(productId)
-    form.setFieldValue(['items', index, 'unit'], p?.unit)
+    form.setFieldValue(['items', index, 'unit'], p?.unit?.trim().toLowerCase())
   }
 
   // ----- Lưu nháp trên backend -----
@@ -323,7 +319,7 @@ export default function AsnCreateModal({ open, onClose, onCreated }) {
                         </div>
 
                         <Form.Item name={[field.name, 'unit']} style={{ marginBottom: 0 }}>
-                          <Select size="small" options={unitOptions(product?.unit)} placeholder="Đơn vị" />
+                          <Select size="small" options={uomOptions} placeholder="Đơn vị" />
                         </Form.Item>
 
                         <Form.Item name={[field.name, 'expectedQuantity']} style={{ marginBottom: 0 }}

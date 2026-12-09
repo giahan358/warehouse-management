@@ -37,6 +37,7 @@ import useApiData from '../../utils/useApiData';
 import { formatDate, formatNumber } from '../../utils/customerFormatters';
 import { enumLabel } from '../../utils/enumLabels';
 import { formatQuantityInput } from '../../utils/quantityInput';
+import { countedQuantity, countedVariance } from '../../utils/inboundQuantities';
 
 const pageSize = 10;
 
@@ -290,6 +291,9 @@ export default function InboundPage() {
     { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value) => <span className="customer-code-link">{value}</span> },
     { title: 'Đơn vị', dataIndex: 'unit', key: 'unit' },
     { title: 'Số lượng khai báo', dataIndex: 'expectedQuantity', key: 'expectedQuantity', render: (value) => formatNumber(value) },
+    { title: 'Thực đếm', key: 'countedQuantity', render: (_, item) => item.actualQuantity == null ? '—' : formatNumber(countedQuantity(item.actualQuantity, item.damagedQuantity)) },
+    { title: 'Hỏng', dataIndex: 'damagedQuantity', key: 'damagedQuantity', render: (value, item) => item.actualQuantity == null ? '—' : formatNumber(value ?? 0) },
+    { title: selectedReceipt?.status === 'CONFIRMED' ? 'Nhập tồn khả dụng' : 'Hàng tốt dự kiến nhập', dataIndex: 'actualQuantity', key: 'actualQuantity', render: (value) => value == null ? '—' : formatNumber(value) },
     ...(selectedReceipt?.status === 'SCHEDULED' ? [{
       title: 'Thao tác',
       key: 'action',
@@ -307,7 +311,19 @@ export default function InboundPage() {
     { title: 'Ngày thực nhận', dataIndex: 'receivedAt', key: 'receivedAt', render: (value) => formatDate(value, true) },
     { title: 'Giờ dự kiến', dataIndex: 'expectedAt', key: 'expectedAt', render: (value) => <Space><CalendarOutlined />{formatDate(value, true)}</Space> },
     { title: 'Biển số xe', dataIndex: 'vehiclePlate', key: 'vehiclePlate', render: (value) => value || '—' },
-    { title: 'Khai báo', dataIndex: 'declaredTotal', key: 'declaredTotal', render: (value) => formatNumber(value) },
+    { title: 'Khai báo / Thực đếm', key: 'quantities', render: (_, record) => {
+      const counted = record.actualTotal != null && !['SCHEDULED', 'DRAFT'].includes(record.status) && record.variance !== null;
+      const total = counted ? countedQuantity(record.actualTotal, record.damagedTotal) : null;
+      const diff = counted ? countedVariance(record.declaredTotal, record.actualTotal, record.damagedTotal) : null;
+      return <div>
+        <div>{formatNumber(record.declaredTotal)} / <b>{total == null ? '—' : formatNumber(total)}</b> đơn vị</div>
+        {counted && <>
+          <div>Hỏng: {formatNumber(record.damagedTotal ?? 0)} đơn vị</div>
+          {diff !== 0 && <div style={{ color: diff > 0 ? '#ad6800' : '#ba1a1a' }}>{diff > 0 ? 'Dư' : 'Thiếu'}: {formatNumber(Math.abs(diff))} đơn vị</div>}
+          <div>{record.status === 'CONFIRMED' ? 'Nhập kho khả dụng' : 'Hàng tốt dự kiến nhập'}: {formatNumber(record.actualTotal)} đơn vị</div>
+        </>}
+      </div>;
+    } },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value) => <CustomerStatusTag status={value} /> },
     {
       title: 'Thao tác',
@@ -450,14 +466,18 @@ export default function InboundPage() {
             <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedReceipt?.status} /></Descriptions.Item>
             <Descriptions.Item label="Tổng thiếu">{formatNumber(discrepancyReport.totalShortage)}</Descriptions.Item>
             <Descriptions.Item label="Tổng hư hỏng">{formatNumber(discrepancyReport.totalDamaged)}</Descriptions.Item>
+            <Descriptions.Item label="Tổng dư">{formatNumber((discrepancyReport.items ?? []).reduce((sum, item) => sum + Math.max(0, countedVariance(item.expectedQuantity, item.actualQuantity, item.damagedQuantity) ?? 0), 0))}</Descriptions.Item>
           </Descriptions>
+          <Typography.Paragraph type="secondary">Thực đếm gồm hàng tốt và hàng hỏng. Chênh lệch = thực đếm − khai báo; hàng hỏng không cộng vào tồn kho khả dụng.</Typography.Paragraph>
           <Table size="small" rowKey={(item) => item.itemId ?? item.productId} dataSource={discrepancyReport.items || []} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 760 }} columns={[
             { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName' },
             { title: 'SKU', dataIndex: 'sku', key: 'sku', render: (value) => <span className="customer-code-link">{value || '—'}</span> },
+            { title: 'Đơn vị', dataIndex: 'unit', key: 'unit' },
             { title: 'Khai báo', dataIndex: 'expectedQuantity', key: 'expectedQuantity', render: (value) => formatNumber(value) },
-            { title: 'Thực nhận', dataIndex: 'actualQuantity', key: 'actualQuantity', render: (value) => formatNumber(value) },
+            { title: 'Thực đếm', dataIndex: 'actualQuantity', key: 'actualQuantity', render: (value, item) => value == null ? '—' : formatNumber(countedQuantity(value, item.damagedQuantity)) },
             { title: 'Hư hỏng', dataIndex: 'damagedQuantity', key: 'damagedQuantity', render: (value) => formatNumber(value) },
-            { title: 'Chênh lệch', dataIndex: 'variance', key: 'variance', render: (value) => formatNumber(value) },
+            { title: 'Nhập tồn khả dụng', dataIndex: 'actualQuantity', key: 'goodQuantity', render: (value) => value == null ? '—' : formatNumber(value) },
+            { title: 'Chênh lệch', key: 'variance', render: (_, item) => item.actualQuantity == null ? '—' : formatNumber(countedVariance(item.expectedQuantity, item.actualQuantity, item.damagedQuantity)) },
             { title: 'Vị trí', dataIndex: 'locationCode', key: 'locationCode', render: (value) => value || '—' },
             { title: 'Ghi chú', dataIndex: 'note', key: 'note', render: (value) => value || '—' },
             { title: 'Ảnh', key: 'evidence', render: (_, item) => <Button type="link" icon={<FileImageOutlined />} onClick={() => openEvidence(item)}>Xem ảnh</Button> },

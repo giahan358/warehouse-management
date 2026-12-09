@@ -23,6 +23,7 @@ function response(data, meta = null) {
 
 function mockCustomerApi(role = 'CUSTOMER') {
   vi.spyOn(axiosClient, 'get').mockImplementation(async (path) => {
+    if (path === '/rentals/me') return response({ status: 'ACTIVE', billing_mode: 'LEGACY', operational: true });
     if (path === '/auth/me') return response({ role, fullName: 'Tài khoản', email: 'customer@example.com', customerCode: 'CUST-TEST' });
     if (path === '/customers/me') return response(profile);
     if (path === '/service-plans/me') return response({ plan: { code: 'STANDARD', capacityM3: 100, contractMonths: 12 }, startDate: null, endDate: null });
@@ -52,10 +53,46 @@ function mockCustomerApi(role = 'CUSTOMER') {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
 describe('customer portal routes', () => {
+  it.each([500, undefined])('redirects a browser without a token when identity fails with %s', async (status) => {
+    vi.spyOn(axiosClient, 'get').mockImplementation(async path => {
+      if (path === '/service-plans') return response([]);
+      throw { response: status ? { status } : undefined, message: 'An unexpected error occurred' };
+    });
+    const post = vi.spyOn(axiosClient, 'post');
+    window.history.replaceState({}, '', '/customer/invoices');
+    render(<App />);
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('keeps the retry screen and token when identity has a server error in an existing session', async () => {
+    sessionStorage.setItem('warehouse_access_token', 'existing-session');
+    vi.spyOn(axiosClient, 'get').mockRejectedValue({ response: { status: 500 }, message: 'Server error' });
+    window.history.replaceState({}, '', '/customer/invoices');
+    render(<App />);
+    expect(await screen.findByText('Không thể xác thực tài khoản')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/customer/invoices');
+    expect(sessionStorage.getItem('warehouse_access_token')).toBe('existing-session');
+  });
+
+  it('redirects an unauthenticated copied Customer URL to the landing page without revoking sessions', async () => {
+    vi.spyOn(axiosClient, 'get').mockImplementation(async path => {
+      if (path === '/service-plans') return response([]);
+      throw { response: { status: 401, data: { error: { message: 'Chưa đăng nhập' } } } };
+    });
+    const post = vi.spyOn(axiosClient, 'post');
+    window.history.replaceState({}, '', '/customer/inbound');
+    render(<App />);
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(await screen.findByRole('heading', { name: 'Chọn không gian phù hợp với bạn' })).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['/customer/overview', 'Tổng quan & Tồn kho của tôi'],
     ['/customer/inbound', 'Đăng ký & Lịch nhập kho'],

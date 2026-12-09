@@ -14,12 +14,12 @@ export default function ServicePlanDetails({ plan, showCapacity = true }) {
       {showCapacity && <Descriptions.Item label="Dung tích được cấp">{formatNumber(plan.capacityM3)} m³</Descriptions.Item>}
       <Descriptions.Item label="Phí thuê kho theo tháng">{formatPlanFee(plan.monthlyFee)}</Descriptions.Item>
       {plan.monthlyFee && Number(plan.capacityM3) > 0 && <Descriptions.Item label="Đơn giá gói quy đổi">{formatCurrency(Number(plan.monthlyFee.unitPrice) / Number(plan.capacityM3))}/m³/tháng</Descriptions.Item>}
-      <Descriptions.Item label="Phí xử lý nhập">{formatPlanFee(plan.inboundFee)}</Descriptions.Item>
-      <Descriptions.Item label="Phí xử lý xuất">{formatPlanFee(plan.outboundFee)}</Descriptions.Item>
+      <Descriptions.Item label="Phí xử lý nhập">Đã bao gồm trong tiền thuê</Descriptions.Item>
+      <Descriptions.Item label="Phí xử lý xuất">Đã bao gồm trong tiền thuê</Descriptions.Item>
       <Descriptions.Item label="Thời hạn hợp đồng mặc định">{plan.contractMonths} tháng, thanh toán theo tháng</Descriptions.Item>
     </Descriptions>
     <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-      Phí thuê tháng áp dụng cho dung tích của gói, kể cả khi chưa dùng hết. Phí nhập/xuất tính theo số lượng sử dụng. Đơn giá chưa bao gồm thuế.
+      Phí thuê tháng áp dụng cho dung tích của gói, kể cả khi chưa dùng hết. Đã bao gồm xử lý nhập/xuất kho tiêu chuẩn. Đơn giá chưa bao gồm VAT và vận chuyển. Trả trước từng kỳ một tháng kể từ ngày kích hoạt.
     </Typography.Paragraph>
     {!plan.monthlyFee && <Alert type="info" showIcon style={{ marginTop: 12 }} title="Phí thuê tháng chưa được cấu hình. Vui lòng liên hệ Admin để xác nhận mức phí áp dụng." />}
   </div>

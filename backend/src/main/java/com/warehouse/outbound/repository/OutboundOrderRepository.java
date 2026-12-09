@@ -30,6 +30,7 @@ public interface OutboundOrderRepository extends JpaRepository<OutboundOrder, Lo
                    or lower(o.recipientName) like lower(concat('%', :keyword, '%'))
                    or o.recipientPhone like concat('%', :keyword, '%')
                    or lower(coalesce(o.trackingCode, '')) like lower(concat('%', :keyword, '%')))
+            order by o.createdAt desc, o.id desc
             """,
             countQuery = """
             select count(o) from OutboundOrder o
@@ -64,13 +65,41 @@ public interface OutboundOrderRepository extends JpaRepository<OutboundOrder, Lo
 
     long countByCustomerIdAndStatusIn(Long customerId, List<OutboundStatus> statuses);
 
+    @Query("""
+            select o from OutboundOrder o where o.status=com.warehouse.common.enums.OutboundStatus.DELIVERED
+              and (:customerId is null or o.customerId=:customerId)
+              and (:carrier is null or o.carrier=:carrier)
+              and ((:pickup=true and o.carrier=com.warehouse.common.enums.Carrier.SELF_PICKUP)
+                or (:pickup=false and (o.carrier is null or o.carrier<>com.warehouse.common.enums.Carrier.SELF_PICKUP)))
+              and (:fromDate is null or o.createdAt>=:fromDate) and (:toDate is null or o.createdAt<:toDate)
+              and (:keyword is null or :keyword='' or lower(o.orderCode) like lower(concat('%',:keyword,'%'))
+                or lower(o.recipientName) like lower(concat('%',:keyword,'%'))
+                or o.recipientPhone like concat('%',:keyword,'%')
+                or lower(coalesce(o.trackingCode,'')) like lower(concat('%',:keyword,'%')))
+            order by o.createdAt desc,o.id desc
+            """)
+    Page<OutboundOrder> searchCompletedDeliveries(@Param("customerId") Long customerId,
+            @Param("carrier") com.warehouse.common.enums.Carrier carrier, @Param("pickup") boolean pickup,
+            @Param("fromDate") LocalDateTime fromDate, @Param("toDate") LocalDateTime toDate,
+            @Param("keyword") String keyword, Pageable pageable);
+
+    @Query("""
+            select count(o) from OutboundOrder o
+            where o.status=com.warehouse.common.enums.OutboundStatus.DELIVERED
+              and o.carrier=com.warehouse.common.enums.Carrier.SELF_PICKUP
+              and (:customerId is null or o.customerId=:customerId)
+              and (:fromDate is null or o.createdAt>=:fromDate) and (:toDate is null or o.createdAt<:toDate)
+            """)
+    long countCompletedPickups(@Param("customerId") Long customerId,
+            @Param("fromDate") LocalDateTime fromDate, @Param("toDate") LocalDateTime toDate);
+
     @Query("select o from OutboundOrder o where o.codAmount > 0 "
             + "and (:customerId is null or o.customerId = :customerId) "
             + "and (:codStatus is null or o.codStatus = :codStatus) "
             + "and (:carrier is null or o.carrier = :carrier) "
             + "and (:keyword is null or :keyword = '' or lower(o.orderCode) like lower(concat('%', :keyword, '%')) "
             + "or lower(coalesce(o.trackingCode, '')) like lower(concat('%', :keyword, '%'))) "
-            + "order by o.createdAt desc")
+            + "order by o.createdAt desc, o.id desc")
     Page<OutboundOrder> searchCodOrders(@Param("customerId") Long customerId,
             @Param("codStatus") com.warehouse.common.enums.CodStatus codStatus,
             @Param("carrier") com.warehouse.common.enums.Carrier carrier,

@@ -141,7 +141,7 @@ export default function UserListPage() {
         onCancel={() => setLockTarget(null)} />
 
       <UserCreateModal open={createOpen}
-        onClose={() => setCreateOpen(false)} onCreated={(row) => setRows((rs) => [row, ...rs])} />
+        onClose={() => setCreateOpen(false)} onCreated={(row) => setRows((rs) => [row, ...rs.filter(existing => existing.id !== row.id)])} />
       <InternalRecordModal target={recordTarget} onClose={() => setRecordTarget(null)} onSaved={undefined} />
     </div>
   )

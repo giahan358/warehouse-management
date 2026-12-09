@@ -1,6 +1,7 @@
 import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
 import { clearAccessToken } from './authToken'
 import servicePlanApi from './servicePlanApi'
+import { outboundFilterStatus } from '../utils/outboundStatusFilters'
 import {
   customerPortalMock,
   filterCustomerMockRows,
@@ -244,16 +245,23 @@ export const customerApi = {
   },
 
   outbound: {
-    getList: async (params = {}) => USE_MOCK
-      ? mockResolve(makeCustomerMockPage(filterCustomerMockRows(customerPortalMock.outboundOrders, params, ['orderCode', 'recipientName', 'recipientPhone']), params))
-      : getPage(await axiosClient.get('/outbound-orders', { params })),
+    getList: async (params = {}) => {
+      if (!USE_MOCK) return getPage(await axiosClient.get('/outbound-orders', { params }))
+      const { status, ...filters } = params
+      const rows = filterCustomerMockRows(customerPortalMock.outboundOrders, filters, ['orderCode', 'recipientName', 'recipientPhone', 'trackingCode'])
+        .filter(row => !status || (status === 'DELIVERED' ? row.status === status : outboundFilterStatus(row) === status))
+      return mockResolve(makeCustomerMockPage(rows,params))
+    },
     getStatusCounts: async (params) => USE_MOCK
-      ? mockResolve(getMockStatusCounts(customerPortalMock.outboundOrders, [
+      ? mockResolve({ ...getMockStatusCounts(customerPortalMock.outboundOrders, [
         { status: 'PENDING', key: 'pending' }, { status: 'PREPARING', key: 'preparing' },
         { status: 'PACKED', key: 'packed' }, { status: 'IN_DELIVERY', key: 'inDelivery' },
         { status: 'DELIVERED', key: 'delivered' }, { status: 'RETURNED', key: 'returned' },
         { status: 'CANCELLED', key: 'cancelled' },
-      ]))
+      ]),
+        pickedUp: customerPortalMock.outboundOrders.filter(row => outboundFilterStatus(row) === 'PICKED_UP').length,
+        deliveredToRecipient: customerPortalMock.outboundOrders.filter(row => outboundFilterStatus(row) === 'DELIVERED_TO_RECIPIENT').length,
+      })
       : unwrap(await axiosClient.get('/outbound-orders/status-counts', { params })),
     getById: async (id) => USE_MOCK ? mockResolve(getMockOrder(id)) : unwrap(await axiosClient.get(`/outbound-orders/${id}`)),
     create: async (payload) => {
@@ -347,7 +355,7 @@ export const customerApi = {
       const invoice = getMockInvoice(id)
       if (!['UNPAID', 'OVERDUE'].includes(invoice.status)) throw new Error('Hóa đơn mock này không cần thanh toán.')
       invoice.status = 'PAID'
-      invoice.payments.push({ id: nextCustomerMockId(), paymentMethod: 'VNPAY', vnpTransactionNo: `MOCK-${Date.now()}`, amount: invoice.totalAmount, paidAt: new Date().toISOString(), status: 'SUCCESS' })
+      invoice.payments.unshift({ id: nextCustomerMockId(), paymentMethod: 'VNPAY', vnpTransactionNo: `MOCK-${Date.now()}`, amount: invoice.totalAmount, paidAt: new Date().toISOString(), status: 'SUCCESS' })
       return mockResolve({ mock: true, invoice })
     },
   },

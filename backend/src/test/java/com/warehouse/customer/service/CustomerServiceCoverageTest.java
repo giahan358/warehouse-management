@@ -80,6 +80,7 @@ class CustomerServiceCoverageTest {
         Customer customer = new Customer();
         ReflectionTestUtils.setField(customer, "id", 3L);
         customer.setServicePackage(ServicePackage.STANDARD);
+        customer.setCapacityM3(new BigDecimal("100"));
         when(customerRepository.findLockedById(3L)).thenReturn(Optional.of(customer));
         when(customerRepository.sumStoredVolume(3L)).thenReturn(new BigDecimal("98"));
         when(customerRepository.sumReservedInboundVolume(3L)).thenReturn(new BigDecimal("3"));
@@ -96,6 +97,7 @@ class CustomerServiceCoverageTest {
     void updateAppliesTrimmedFieldsWhenCapacityIsSufficient() {
         Customer customer = new Customer();
         customer.setServicePackage(ServicePackage.STANDARD);
+        customer.setCapacityM3(new BigDecimal("100"));
         ReflectionTestUtils.setField(customer, "id", 3L);
         when(customerRepository.findLockedById(3L)).thenReturn(Optional.of(customer));
         when(customerRepository.sumStoredVolume(3L)).thenReturn(new BigDecimal("8"));

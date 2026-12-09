@@ -79,6 +79,8 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
     private final InventoryMovementRecorder movementRecorder;
     private final InvoiceRepository invoiceRepository;
     private final WarehouseZoneCapacityService zoneCapacityService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.warehouse.customer.service.RentalBillingService rentalBillingService;
     private final VehicleService vehicleService;
 
     @Autowired
@@ -291,7 +293,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public InboundReceiptItemResponse updateActualQuantity(
             Long id, Long itemId, UpdateInboundActualQuantityRequest request) {
         InboundReceipt receipt = lockReceipt(id);
@@ -302,19 +304,19 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             item.setDamagedQuantity(request.damagedQuantity());
         }
         validateDamagedQuantity(item);
-        if (zoneCapacityService == null && request.locationCode() != null) {
+        if (request.locationCode() != null) {
             item.setLocationCode(normalizeLocationCode(request.locationCode()));
         }
         if (request.note() != null) {
             item.setNote(blankToNull(request.note()));
         }
-        assignInboundLocations(receipt.getCustomerId(), List.of(item), false);
+        assignInboundLocations(receipt.getId(), receipt.getCustomerId(), List.of(item), false);
         itemRepository.saveAndFlush(item);
         return findItemView(id, itemId);
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public InboundReceiptDetailResponse saveCounting(Long id, InboundCountingRequest request) {
         InboundReceipt receipt = lockReceipt(id);
         ensureReceiving(receipt);
@@ -337,18 +339,16 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             item.setActualQuantity(count.actualQuantity());
             item.setDamagedQuantity(count.damagedQuantity() == null ? BigDecimal.ZERO : count.damagedQuantity());
             validateDamagedQuantity(item);
-            if (zoneCapacityService == null) {
-                item.setLocationCode(normalizeLocationCode(count.locationCode()));
-            }
+            item.setLocationCode(normalizeLocationCode(count.locationCode()));
             item.setNote(blankToNull(count.note()));
         }
-        assignInboundLocations(receipt.getCustomerId(), items, false);
+        assignInboundLocations(receipt.getId(), receipt.getCustomerId(), items, false);
         itemRepository.saveAllAndFlush(items);
         return toDetail(receipt);
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public InboundReceiptItemResponse scan(Long id, InboundScanRequest request) {
         InboundReceipt receipt = lockReceipt(id);
         ensureReceiving(receipt);
@@ -369,13 +369,13 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         BigDecimal increment = request.quantity() == null ? BigDecimal.ONE : request.quantity();
         BigDecimal current = item.getActualQuantity() == null ? BigDecimal.ZERO : item.getActualQuantity();
         item.setActualQuantity(current.add(increment));
-        assignInboundLocations(receipt.getCustomerId(), List.of(item), false);
+        assignInboundLocations(receipt.getId(), receipt.getCustomerId(), List.of(item), false);
         itemRepository.saveAndFlush(item);
         return findItemView(id, item.getId());
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public InboundReceiptDetailResponse start(Long id, StartInboundReceiptRequest request) {
         InboundReceipt receipt = lockReceipt(id);
         ensureStatus(receipt, InboundStatus.SCHEDULED);
@@ -385,7 +385,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             receipt.setDockCode(blankToNull(request.dockCode()));
         }
         List<InboundReceiptItem> items = itemRepository.findByReceiptIdOrderById(id);
-        assignInboundLocations(receipt.getCustomerId(), items, false);
+        assignInboundLocations(receipt.getId(), receipt.getCustomerId(), items, false);
         itemRepository.saveAllAndFlush(items);
         receiptRepository.saveAndFlush(receipt);
         return toDetail(receipt);
@@ -406,7 +406,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public InboundReceiptDetailResponse confirm(Long id, String email) {
         InboundReceipt receipt = lockReceipt(id);
         ensureReceiving(receipt);
@@ -424,7 +424,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
                     "Cần có vị trí lưu kho cho tất cả sản phẩm trước khi xác nhận nhập kho");
         }
         Long actorId = findUser(email).getId();
-        assignInboundLocations(receipt.getCustomerId(), items, true);
+        assignInboundLocations(receipt.getId(), receipt.getCustomerId(), items, true);
         itemRepository.saveAllAndFlush(items);
         LocalDateTime receivedAt = now();
         for (InboundReceiptItem item : items) {
@@ -436,7 +436,8 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             BigDecimal before = beforeRow == null ? BigDecimal.ZERO : beforeRow.getQuantity();
             Product product = productRepository.findById(item.getProductId()).orElseThrow();
             Long targetZoneId = zoneCapacityService == null ? null : zoneCapacityService.resolveZoneId(item.getLocationCode(), product.getPreferredZoneId());
-            if (beforeRow != null && targetZoneId != null && beforeRow.getZoneId() != null && !targetZoneId.equals(beforeRow.getZoneId()))
+            if (beforeRow != null && (before.signum() > 0 || (beforeRow.getAllocatedQuantity() != null && beforeRow.getAllocatedQuantity().signum() > 0))
+                    && targetZoneId != null && beforeRow.getZoneId() != null && !targetZoneId.equals(beforeRow.getZoneId()))
                 throw new BusinessException(HttpStatus.CONFLICT,"SKU_ZONE_CHANGE_REQUIRES_RELOCATION","SKU đã nằm ở zone khác; điều chuyển vị trí trước khi nhập thêm");
             BigDecimal receivedQuantity = item.getActualQuantity();
             BigDecimal volumeToAdd = product.getVolumeM3().multiply(receivedQuantity);
@@ -462,10 +463,10 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
         return toDetail(receipt);
     }
 
-    private void assignInboundLocations(Long customerId, List<InboundReceiptItem> items, boolean enforceCapacity) {
+    private void assignInboundLocations(Long receiptId, Long customerId, List<InboundReceiptItem> items, boolean enforceCapacity) {
         if (zoneCapacityService == null) return;
+        lockCustomer(customerId);
         Map<Long, BigDecimal> plannedVolumeByZone = new HashMap<>();
-        Map<String, Integer> plannedItemsByLocation = new HashMap<>();
 
         for (InboundReceiptItem item : items) {
             Product product = productRepository.findById(item.getProductId()).orElseThrow();
@@ -478,34 +479,25 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
                     ? product.getVolumeM3().multiply(existingInventory.getQuantity()) : BigDecimal.ZERO;
             BigDecimal volumeToPlan = receivedVolume.add(unzonedExistingVolume);
 
-            String locationCode;
-            Long zoneId;
-            if (existingInventory != null && existingInventory.getLocationCode() != null
-                    && !existingInventory.getLocationCode().isBlank()) {
-                locationCode = existingInventory.getLocationCode();
-                zoneCapacityService.ensureLocationActive(locationCode);
-                zoneId = zoneCapacityService.resolveZoneId(locationCode,
-                        existingInventory.getZoneId() == null ? product.getPreferredZoneId() : existingInventory.getZoneId());
-                if (existingInventory.getZoneId() != null && zoneId != null
-                        && !existingInventory.getZoneId().equals(zoneId)) {
-                    throw new BusinessException(HttpStatus.CONFLICT, "INVENTORY_LOCATION_ZONE_MISMATCH",
-                            "Vị trí BIN/Rack đã lưu không khớp với zone của tồn kho hiện tại; cần kiểm tra lại dữ liệu vị trí trước khi nhập thêm");
-                }
-                if (enforceCapacity && zoneId != null) {
-                    zoneCapacityService.ensureCapacity(zoneId, volumeToPlan, plannedVolumeByZone.get(zoneId));
-                }
-            } else {
-                Long preferredZoneId = existingInventory != null && existingInventory.getZoneId() != null
-                        ? existingInventory.getZoneId() : product.getPreferredZoneId();
-                var assignment = zoneCapacityService.assignAutomaticLocation(
-                        preferredZoneId, volumeToPlan, plannedVolumeByZone, plannedItemsByLocation, enforceCapacity);
-                locationCode = assignment.locationCode();
-                zoneId = assignment.zoneId();
+            var state = zoneCapacityService.placementState(customerId,item.getProductId(),receiptId);
+            String locationCode = item.getLocationCode();
+            if (state.locked()) {
+                if (locationCode != null && state.locationCode() != null && !locationCode.equalsIgnoreCase(state.locationCode()))
+                    throw new BusinessException(HttpStatus.CONFLICT,"SKU_LOCATION_LOCKED","SKU đã có vị trí cố định; sử dụng chức năng điều chuyển để đổi BIN/Rack");
+                locationCode = state.locationCode();
             }
-
+            if (locationCode == null || locationCode.isBlank()) {
+                if (enforceCapacity) throw new BusinessException(HttpStatus.CONFLICT,"RECEIPT_LOCATION_REQUIRED",
+                        "Cần chọn vị trí BIN/Rack cho từng sản phẩm trước khi xác nhận. " + state.reason());
+                item.setLocationCode(null);
+                continue;
+            }
+            Long preferredZoneId = state.locked() && existingInventory != null && existingInventory.getZoneId() != null
+                    ? existingInventory.getZoneId() : product.getPreferredZoneId();
+            Long zoneId = zoneCapacityService.validatePlacement(locationCode,preferredZoneId);
+            if (enforceCapacity) zoneCapacityService.ensureCapacity(zoneId,volumeToPlan,plannedVolumeByZone.get(zoneId));
             item.setLocationCode(locationCode);
             if (zoneId != null) plannedVolumeByZone.merge(zoneId, volumeToPlan, BigDecimal::add);
-            plannedItemsByLocation.merge(locationCode, 1, Integer::sum);
         }
     }
 
@@ -549,7 +541,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
             if (actual == null) {
                 continue;
             }
-            BigDecimal variance = actual.subtract(item.getExpectedQuantity());
+            BigDecimal variance = actual.add(damaged).subtract(item.getExpectedQuantity());
             if (variance.signum() != 0 || damaged.signum() > 0) {
                 discrepancies.add(new InboundDiscrepancyReportResponse.DiscrepancyItem(
                         item.getItemId(),
@@ -674,6 +666,7 @@ public class InboundReceiptServiceImpl implements InboundReceiptService {
     }
 
     private void ensureCapacity(Customer customer, BigDecimal additionalVolume) {
+        if (rentalBillingService != null) rentalBillingService.ensureOperational(customer.getId());
         BigDecimal usedVolume = customerRepository.sumStoredVolume(customer.getId());
         BigDecimal reservedVolume = customerRepository.sumReservedInboundVolume(customer.getId());
         if (usedVolume.add(reservedVolume).add(additionalVolume).compareTo(customer.getCapacityM3()) > 0) {

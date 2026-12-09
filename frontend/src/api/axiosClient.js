@@ -64,7 +64,8 @@ axiosClient.interceptors.response.use(
       original.headers.Authorization = `Bearer ${accessToken}`;
       return axiosClient(original);
     } catch (refreshError) {
-      clearAccessToken();
+      // A temporary server/network failure does not invalidate this browser's token.
+      if ([401, 403].includes(refreshError.response?.status)) clearAccessToken();
       return Promise.reject(refreshError);
     }
   },

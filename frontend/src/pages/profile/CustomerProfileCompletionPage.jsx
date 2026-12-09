@@ -29,8 +29,8 @@ export default function CustomerProfileCompletionPage() {
         legalRepresentative: values.legalRepresentative?.trim() || undefined,
         billingEmail: values.billingEmail?.trim() || user?.email,
       })
-      message.success('Đã lưu hồ sơ doanh nghiệp. Bạn có thể bắt đầu sử dụng dịch vụ kho.')
-      navigate('/customer/overview', { replace: true })
+      message.success('Đã lưu hồ sơ. Vui lòng xác nhận hợp đồng và thanh toán kỳ đầu để kích hoạt dịch vụ.')
+      navigate('/customer/invoices', { replace: true })
     } catch (error) {
       message.error(getApiErrorMessage(error))
     } finally {
@@ -44,8 +44,8 @@ export default function CustomerProfileCompletionPage() {
         <Typography.Title level={3}><BankOutlined /> Hoàn tất hồ sơ doanh nghiệp</Typography.Title>
         <Alert showIcon type="info" style={{ marginBottom: 20 }}
           message="Vui lòng nhập thông tin hồ sơ trước khi sử dụng dịch vụ."
-          description={`Tài khoản ${user?.email || ''} đã được xác thực. Chọn gói dịch vụ phù hợp để hoàn thiện hồ sơ; Admin có thể điều chỉnh gói và dung tích sau.`} />
-        <Form form={form} layout="vertical" onFinish={onFinish} initialValues={{ servicePackage: 'STANDARD', billingEmail: user?.email, legalRepresentative: user?.fullName }}>
+          description={`Tài khoản ${user?.email || ''} đã được xác thực. Chọn gói dịch vụ phù hợp để hoàn thiện hồ sơ; Quý khách có thể đổi gói trước khi hoàn tất hồ sơ. Dung tích được cố định theo gói dịch vụ..`} />
+        <Form form={form} layout="vertical" onFinish={onFinish} initialValues={{ servicePackage: ['STANDARD', 'PRO', 'ENTERPRISE'].includes(sessionStorage.getItem('selected_service_plan')) ? sessionStorage.getItem('selected_service_plan') : 'STANDARD', billingEmail: user?.email, legalRepresentative: user?.fullName }}>
           <Form.Item name="servicePackage" label="Gói dịch vụ" rules={[{ required: true, message: 'Vui lòng chọn gói dịch vụ.' }]}>
             <Select loading={plans.loading} disabled={plans.loading || !!plans.error} placeholder="Chọn gói dịch vụ"
               options={(plans.data ?? []).map(plan => ({ value: plan.code, label: plan.code }))} />

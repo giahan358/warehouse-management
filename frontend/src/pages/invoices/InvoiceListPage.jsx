@@ -14,7 +14,7 @@ import paymentApi from '../../api/paymentApi'
 import PageHeader from '../../components/common/PageHeader'
 import InvoiceCreateDrawer from '../../components/forms/InvoiceCreateDrawer'
 import InvoiceDetailDrawer from '../../components/forms/InvoiceDetailDrawer'
-import TariffManagementModal from '../../components/forms/TariffManagementModal'
+import ServicePlansModal from '../../components/forms/ServicePlansModal'
 import ConfirmModal from '../../components/common/ConfirmModal'
 import StatusTag from '../../components/common/StatusTag'
 import { INVOICE_STATUS } from '../../constants/statuses'
@@ -38,7 +38,7 @@ export default function InvoiceListPage() {
   const [cancelTarget, setCancelTarget] = useState(null)
   const [createOpen, setCreateOpen] = useState(!!createFor)
   const [detail, setDetail] = useState({ open: false, invoice: null })
-  const [tariffsOpen, setTariffsOpen] = useState(false)
+  const [plansOpen, setPlansOpen] = useState(false)
 
   // async/await — setState chạy sau await, không phải sync
   const load = useCallback(async () => {
@@ -66,9 +66,13 @@ export default function InvoiceListPage() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let active = true
+    Promise.resolve().then(() => { if (active) return load() })
+    return () => { active = false }
+  }, [load])
 
-  const invoiceMonth = (row) => row.periodStart?.slice(0, 7) ?? row.id?.match(/^INV-(\d{4})(\d{2})/)?.slice(1).join('-')
+  const invoiceMonth = (row) => row.periodStart?.slice(0, 7) ?? String(row.id ?? '').match(/^INV-(\d{4})(\d{2})/)?.slice(1).join('-')
   const customers = [...new Map(rows.map((row) => [String(row.customerId ?? row.customer), row.customer]).filter(([value, label]) => value && label)).entries()]
   const months = [...new Set(rows.map(invoiceMonth).filter(Boolean))].sort().reverse()
   const filteredRows = rows.filter((row) =>
@@ -79,8 +83,8 @@ export default function InvoiceListPage() {
 
   const openDetail = (invoice) => setDetail({ open: true, invoice })
 
-  const handleCreated = (row) => {
-    setRows((rs) => [row, ...rs])
+  const handleCreated = async () => {
+    await load()
   }
 
   const cancelInvoice = async () => {
@@ -145,7 +149,7 @@ export default function InvoiceListPage() {
       <PageHeader
         eyebrow="PORTAL QUẢN TRỊ / TÀI CHÍNH & CƯỚC PHÍ / HÓA ĐƠN DỊCH VỤ KHO"
         title="Hóa đơn dịch vụ kho"
-        extra={<Space><Button onClick={() => setTariffsOpen(true)}>Quản lý biểu phí</Button><Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Lập hóa đơn cước mới</Button></Space>}
+        extra={<Space><Button onClick={() => setPlansOpen(true)}>Xem gói dịch vụ</Button><Button type="primary" size="large" icon={<PlusCircleOutlined />} onClick={() => setCreateOpen(true)}>Lập hóa đơn cước mới</Button></Space>}
       />
 
       <div className="card-flat" style={{ marginBottom: 16 }}>
@@ -187,7 +191,7 @@ export default function InvoiceListPage() {
         onClose={() => setCreateOpen(false)} onCreated={handleCreated} />
       <InvoiceDetailDrawer open={detail.open} invoice={detail.invoice}
         onClose={() => setDetail((d) => ({ ...d, open: false }))} />
-      <TariffManagementModal open={tariffsOpen} onClose={() => setTariffsOpen(false)} />
+      <ServicePlansModal open={plansOpen} onClose={() => setPlansOpen(false)} />
       <ConfirmModal open={!!cancelTarget} title="Hủy hóa đơn"
         content={`Xác nhận hủy hóa đơn ${cancelTarget?.id ?? ''}?`}
         onOk={cancelInvoice} onCancel={() => setCancelTarget(null)} />

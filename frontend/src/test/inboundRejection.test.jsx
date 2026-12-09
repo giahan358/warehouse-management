@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import inboundApi from '../api/inboundApi'
+import vehicleApi from '../api/vehicleApi'
 import InboundListPage from '../pages/inbound/InboundListPage'
 
 vi.mock('../components/forms/AsnCreateModal', () => ({ default: () => null }))
@@ -12,9 +13,12 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 it('requires a rejection reason and submits it with the receipt ID without a quick approval action', async () => {
   const user = userEvent.setup()
-  vi.spyOn(inboundApi, 'getAll').mockResolvedValue([{
+  const receipt = {
     id: 'NK-TEST', receiptId: 42, customer: 'An Phát', status: 'RECEIVING', declared: 10, actual: 0,
-  }])
+  }
+  vi.spyOn(inboundApi, 'getAll').mockResolvedValueOnce([receipt])
+    .mockResolvedValue([{ ...receipt, status: 'CANCELLED' }])
+  vi.spyOn(vehicleApi, 'getVehicles').mockResolvedValue([])
   const cancel = vi.spyOn(inboundApi, 'cancelReceipt').mockResolvedValue({})
   render(<MemoryRouter><InboundListPage /></MemoryRouter>)
   await user.click(await screen.findByRole('button', { name: 'Từ chối' }))

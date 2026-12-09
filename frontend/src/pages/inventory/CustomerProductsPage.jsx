@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import {
-  EditOutlined,
   EyeOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -26,12 +25,15 @@ import { customerApi, getApiErrorMessage } from '../../api/customerPortalApi';
 import ApiPanel from '../../components/common/ApiPanel';
 import CustomerPageHeader from '../../components/common/CustomerPageHeader';
 import CustomerStatusTag from '../../components/common/CustomerStatusTag';
+import StatusTag from '../../components/common/StatusTag';
+import { STOCK_STATUS } from '../../constants/statuses';
 import useApiData from '../../utils/useApiData';
 import { formatNumber } from '../../utils/customerFormatters';
 import { enumLabel } from '../../utils/enumLabels';
 import metaApi from '../../api/metaApi';
 
 const pageSize = 10;
+const stockStatusKey = (value) => ({ OUT_OF_STOCK: 'OUT', NEAR_EXPIRY: 'EXPIRING' }[value] ?? value);
 const categories = [
   { value: 'ELECTRONIC', label: 'Điện tử' },
   { value: 'COSMETIC', label: 'Mỹ phẩm' },
@@ -53,6 +55,7 @@ export default function ProductsPage() {
   const [busy, setBusy] = useState(false);
   const [statusBusyProductId, setStatusBusyProductId] = useState(null);
   const [form] = Form.useForm();
+  const stockUnit = Form.useWatch('unit', form) || 'đơn vị';
 
   const loadProducts = useCallback(
     () => customerApi.products.getList({
@@ -74,30 +77,10 @@ export default function ProductsPage() {
     setFormOpen(true);
   };
 
-  const openEdit = (record) => {
-    setSelectedProduct(record);
-    form.setFieldsValue({
-      sku: record.sku,
-      name: record.name,
-      category: record.category,
-      description: record.description,
-      unit: record.unit?.trim().toLowerCase(),
-      lengthCm: record.lengthCm,
-      widthCm: record.widthCm,
-      heightCm: record.heightCm,
-    });
-    setFormOpen(true);
-  };
-
   const submitProduct = async (values) => {
     setBusy(true);
     try {
       const payload = {
-        ...(selectedProduct ? {
-          sku: selectedProduct.sku, fragile: selectedProduct.fragile,
-          trackExpiry: selectedProduct.trackExpiry, expiryWarningDays: selectedProduct.expiryWarningDays,
-          preferredZoneId: selectedProduct.preferredZoneId,
-        } : {}),
         name: values.name,
         category: values.category || undefined,
         description: values.description || undefined,
@@ -106,13 +89,8 @@ export default function ProductsPage() {
         widthCm: values.widthCm ?? undefined,
         heightCm: values.heightCm ?? undefined,
       };
-      if (selectedProduct) {
-        await customerApi.products.update(selectedProduct.id, payload);
-        message.success('Đã cập nhật thông tin sản phẩm.');
-      } else {
-        await customerApi.products.create(payload);
-        message.success('Đã tạo sản phẩm.');
-      }
+      await customerApi.products.create(payload);
+      message.success('Đã tạo sản phẩm.');
       setFormOpen(false);
       products.reload();
     } catch (error) {
@@ -179,6 +157,7 @@ export default function ProductsPage() {
     { title: 'Kích thước (cm)', key: 'dimensions', render: (_, record) => [record.lengthCm, record.widthCm, record.heightCm].some((value) => value != null) ? `${record.lengthCm ?? '—'} × ${record.widthCm ?? '—'} × ${record.heightCm ?? '—'}` : '—' },
     { title: 'Thể tích / đơn vị', dataIndex: 'volumeM3', key: 'volumeM3', render: (value) => value == null ? '—' : `${formatNumber(value, 6)} m³` },
     { title: 'Tồn / Khả dụng', key: 'stock', render: (_, record) => <div><strong>{formatNumber(record.onHand)}</strong><Typography.Text type="secondary" className="table-subtext">Khả dụng: {formatNumber(record.available)}</Typography.Text></div> },
+    { title: 'Trạng thái tồn kho', dataIndex: 'stockStatus', key: 'stockStatus', render: (value) => value ? <StatusTag map={STOCK_STATUS} status={stockStatusKey(value)} /> : '—' },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value) => <CustomerStatusTag status={value} /> },
     {
       title: 'Thao tác',
@@ -186,7 +165,6 @@ export default function ProductsPage() {
       render: (_, record) => (
         <Space>
           <Button type="text" icon={<EyeOutlined />} aria-label="Xem chi tiết" onClick={() => openDetails(record)} />
-          <Button type="text" icon={<EditOutlined />} aria-label="Sửa sản phẩm" onClick={() => openEdit(record)} />
           <Tooltip title={record.status === 'HIDDEN' ? 'Bật để hiện sản phẩm' : 'Tắt để ẩn sản phẩm'}>
             <Switch
               checked={record.status !== 'HIDDEN'}
@@ -238,20 +216,20 @@ export default function ProductsPage() {
         </ApiPanel>
       </Card>
 
-      <Modal title={selectedProduct ? 'Cập nhật sản phẩm' : 'Thêm sản phẩm'} open={formOpen} onCancel={() => setFormOpen(false)} onOk={() => form.submit()} confirmLoading={busy} okText={selectedProduct ? 'Lưu thay đổi' : 'Tạo sản phẩm'} width={760}>
+      <Modal title="Thêm sản phẩm" open={formOpen} onCancel={() => setFormOpen(false)} onOk={() => form.submit()} confirmLoading={busy} okText="Tạo sản phẩm" width={760}>
         <Form form={form} layout="vertical" onFinish={submitProduct}>
           <Form.Item name="name" label="Tên sản phẩm" rules={[{ required: true }]}><Input maxLength={200} /></Form.Item>
-          {selectedProduct?.dimensionsLocked && <Typography.Paragraph type="secondary">Kích thước đang khóa vì sản phẩm còn tồn, giữ chỗ hoặc có phiếu nhập/xuất đang xử lý.</Typography.Paragraph>}
           <div className="form-grid">
             <Form.Item name="sku" label="Mã SKU"><Input disabled placeholder="Tự động sinh khi lưu sản phẩm" /></Form.Item>
             <Form.Item name="category" label="Danh mục"><Select allowClear options={categories} /></Form.Item>
-            <Form.Item name="unit" label="Đơn vị tính" rules={[{ required: true, message: 'Vui lòng chọn đơn vị tính.' }]} extra={productOptions.error || undefined}>
+            <Form.Item name="unit" label="Đơn vị quản lý tồn kho" rules={[{ required: true, message: 'Vui lòng chọn đơn vị tính.' }]} extra={productOptions.error || 'Số lượng nhập/xuất được tính theo đơn vị này.'}>
               <Select loading={productOptions.loading} options={(productOptions.data?.units ?? []).map((unit) => ({ value: unit, label: unit }))} placeholder="Chọn đơn vị hàng hóa" />
             </Form.Item>
-            <Form.Item name="lengthCm" label="Chiều dài (cm)" rules={[{ required: true, message: 'Nhập chiều dài.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
-            <Form.Item name="widthCm" label="Chiều rộng (cm)" rules={[{ required: true, message: 'Nhập chiều rộng.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
-            <Form.Item name="heightCm" label="Chiều cao (cm)" rules={[{ required: true, message: 'Nhập chiều cao.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
+            <Form.Item name="lengthCm" label={`Chiều dài một ${stockUnit} (cm)`} rules={[{ required: true, message: 'Nhập chiều dài.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
+            <Form.Item name="widthCm" label={`Chiều rộng một ${stockUnit} (cm)`} rules={[{ required: true, message: 'Nhập chiều rộng.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
+            <Form.Item name="heightCm" label={`Chiều cao một ${stockUnit} (cm)`} rules={[{ required: true, message: 'Nhập chiều cao.' }, { type: 'number', min: 0.01, message: 'Kích thước phải từ 0,01 cm.' }]}><InputNumber disabled={selectedProduct?.dimensionsLocked} min={0.01} precision={2} className="full-width" /></Form.Item>
           </div>
+          <Typography.Paragraph type="secondary">Kích thước của một {stockUnit}, gồm cả bao bì khi lưu kho. Hệ thống tính dung tích bằng kích thước một đơn vị nhân với số lượng; không tự quy đổi thùng sang chai hoặc đơn vị khác.</Typography.Paragraph>
           <Form.Item name="description" label="Mô tả"><Input.TextArea rows={3} /></Form.Item>
         </Form>
       </Modal>
@@ -265,6 +243,7 @@ export default function ProductsPage() {
             <Descriptions.Item label="Đơn vị">{selectedProduct.unit}</Descriptions.Item>
             <Descriptions.Item label="Thể tích / đơn vị">{selectedProduct.volumeM3 == null ? '—' : `${selectedProduct.volumeM3} m³`}</Descriptions.Item>
             <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedProduct.status} /></Descriptions.Item>
+            <Descriptions.Item label="Trạng thái tồn kho">{selectedProduct.stockStatus ? <StatusTag map={STOCK_STATUS} status={stockStatusKey(selectedProduct.stockStatus)} /> : '—'}</Descriptions.Item>
             <Descriptions.Item label="Mô tả">{selectedProduct.description || '—'}</Descriptions.Item>
           </Descriptions>
         )}

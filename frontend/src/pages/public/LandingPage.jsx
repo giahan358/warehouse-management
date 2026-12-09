@@ -54,12 +54,12 @@ export default function LandingPage() {
             <div className="landing-capacity">{formatNumber(plan.capacityM3)} <span>m³</span></div>
             <p className="landing-capacity-label">Dung tích lưu kho được cấp</p>
             <div className="landing-plan-price">{feeLabel(plan.monthlyFee)}</div>
-            <dl><div><dt>Thời hạn hợp đồng mặc định</dt><dd>{plan.contractMonths} tháng</dd></div><div><dt>Chu kỳ thanh toán</dt><dd>Hàng tháng</dd></div><div><dt>Phí xử lý nhập hàng</dt><dd>{feeLabel(plan.inboundFee)}</dd></div><div><dt>Phí xử lý xuất hàng</dt><dd>{feeLabel(plan.outboundFee)}</dd></div></dl>
+            <dl><div><dt>Thời hạn hợp đồng mặc định</dt><dd>{plan.contractMonths} tháng</dd></div><div><dt>Chu kỳ thanh toán</dt><dd>Hàng tháng</dd></div><div><dt>Phí xử lý nhập hàng</dt><dd>Đã bao gồm</dd></div><div><dt>Phí xử lý xuất hàng</dt><dd>Đã bao gồm</dd></div></dl>
             <ul><li><CheckOutlined /> Quản lý sản phẩm và tồn kho</li><li><CheckOutlined /> Đăng ký nhập, yêu cầu xuất hàng</li><li><CheckOutlined /> Nhận tại kho hoặc giao theo yêu cầu</li><li><CheckOutlined /> Xem hóa đơn, thanh toán VNPay</li></ul>
-            <Button block size="large" type={plan.code === 'PRO' ? 'primary' : 'default'} href="/customer/register">Đăng ký tài khoản <ArrowRightOutlined /></Button>
+            <Button block size="large" type={plan.code === 'PRO' ? 'primary' : 'default'} href={`/customer/register?plan=${plan.code}`}>Đăng ký gói này <ArrowRightOutlined /></Button>
           </article>)}
         </div>}
-        <p className="landing-pricing-note">Phí thuê tháng tính theo dung tích gói, kể cả khi chưa sử dụng hết. Phí nhập/xuất tính riêng theo số lượng xử lý; đơn giá chưa bao gồm thuế. Phí vận chuyển thanh toán trực tiếp với đơn vị vận chuyển. Gói và mức phí áp dụng được xác nhận khi thiết lập hợp đồng.</p>
+        <p className="landing-pricing-note">Phí thuê tháng tính theo dung tích gói, kể cả khi chưa sử dụng hết. Đã bao gồm xử lý nhập/xuất tiêu chuẩn; đơn giá chưa gồm VAT. Phí vận chuyển thanh toán trực tiếp với đơn vị vận chuyển. Hoàn tất hồ sơ, xem và xác nhận hợp đồng trước khi thanh toán kỳ đầu để kích hoạt dịch vụ.</p>
       </section>
     </main>
     <footer className="landing-footer"><span>LogiStorage · Kho SGU</span></footer>

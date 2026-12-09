@@ -191,7 +191,10 @@ export function makeCustomerMockPage(items, params = {}) {
   const size = Math.max(1, Number(params.size) || 20)
   const start = page * size
   return {
-    items: items.slice(start, start + size),
+    items: [...items].sort((a, b) => {
+      const dateDifference = (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+      return dateDifference || Number(b.inventoryId ?? b.id ?? 0) - Number(a.inventoryId ?? a.id ?? 0)
+    }).slice(start, start + size),
     meta: { page, size, totalElements: items.length, totalPages: Math.ceil(items.length / size) },
   }
 }

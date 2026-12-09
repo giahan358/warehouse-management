@@ -125,7 +125,7 @@ public class CustomerServiceImpl implements CustomerService {
             throw new BusinessException(HttpStatus.CONFLICT, "PACKAGE_CHANGE_REQUIRES_REVIEW",
                     "Thay đổi gói cần được duyệt riêng hoặc áp dụng khi gia hạn hợp đồng");
         }
-        if (request.capacityM3().compareTo(customer.getServicePackage().defaultCapacityM3()) != 0) {
+        if (request.capacityM3().compareTo(customer.getCapacityM3()) != 0) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "PACKAGE_CAPACITY_FIXED",
                     "Dung tích được xác định theo gói dịch vụ và không nhập tùy ý");
         }
@@ -148,7 +148,6 @@ public class CustomerServiceImpl implements CustomerService {
                 request.bankAccountNumber(),
                 request.bankAccountHolder());
         customer.setTaxCode(blankToNull(request.taxCode()));
-        customer.setCapacityM3(customer.getServicePackage().defaultCapacityM3());
         customerRepository.save(customer);
         plans.updateContract(customer);
         return findDetails(id);

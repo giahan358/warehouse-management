@@ -42,7 +42,6 @@ function ContractTab({ d }) {
       <PopupSection title="Chi Tiết Hợp Đồng Pháp Lý" icon={<FileTextOutlined />}>
         <Row k="Mã số Hợp đồng:" v={<span className="mono-link">{c.code}</span>} />
         <Row k="Loại hợp đồng:" v={c.type} />
-        <Row k="Ngày ký kết:" v={formatDate(c.signedAt)} />
         <Row k="Ngày hết hạn hiệu lực:" v={
           <span style={{ color: remain != null && remain < 0 ? '#ba1a1a' : undefined }}>
             {formatDate(c.expiresAt)}{remain == null ? '' : ` (${remain < 0 ? 'Đã hết hạn' : `Còn ${remain} ngày`})`}

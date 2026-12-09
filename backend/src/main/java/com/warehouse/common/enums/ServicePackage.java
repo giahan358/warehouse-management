@@ -9,7 +9,7 @@ public enum ServicePackage {
         return java.math.BigDecimal.valueOf(switch (this) {
             case STANDARD -> 100;
             case PRO -> 500;
-            case ENTERPRISE -> 1500;
+            case ENTERPRISE -> 1000;
         });
     }
 }

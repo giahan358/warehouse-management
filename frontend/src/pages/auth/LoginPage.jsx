@@ -91,7 +91,6 @@ export default function LoginPage() {
           <Form.Item
             name="password"
             label="Mật khẩu hệ thống"
-            extra={<a onClick={() => message.info('Vui lòng liên hệ Admin IT Support để cấp lại mật khẩu')}>Quên mật khẩu? Liên hệ Admin IT Support</a>}
             rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
           >
             <Input.Password size="large" prefix={<LockOutlined />} placeholder="••••••••" autoComplete="current-password" />

@@ -4,18 +4,17 @@ import { useNavigate } from 'react-router-dom'
 import { Button, Input, Modal, Select, Table, Tag, Tooltip, Space, message } from 'antd'
 import {
    SearchOutlined, ReloadOutlined, EyeOutlined, LockOutlined,
-   PhoneOutlined, UserAddOutlined,
+   PhoneOutlined,
 } from '@ant-design/icons'
 import customerApi from '../../api/customerApi'
 import PageHeader from '../../components/common/PageHeader'
 import CustomerDetailDrawer from '../../components/forms/CustomerDetailDrawer'
-import CustomerCreateModal from '../../components/forms/CustomerCreateModal'
 import CustomerPlanChangeRequestsModal from '../../components/forms/CustomerPlanChangeRequestsModal'
 import { formatNumber } from '../../utils/formatCurrency'
 import { enumLabel } from '../../utils/enumLabels'
 import dayjs from 'dayjs'
 
-const PACKAGE_CAPACITY = { STANDARD: 100, PRO: 500, ENTERPRISE: 1500 }
+const PACKAGE_CAPACITY = { STANDARD: 100, PRO: 500, ENTERPRISE: 1000 }
 
 const PLAN_STYLE = {
   ENTERPRISE: { background: '#dce9ff', color: '#0057c2' },
@@ -37,7 +36,6 @@ export default function CustomerListPage() {
   const [feeStatus, setFeeStatus] = useState('all')
   const [accountStatus, setAccountStatus] = useState('all')
   const [detail, setDetail] = useState({ open: false, customer: null })
-  const [createOpen, setCreateOpen] = useState(false)
   const [planChangesOpen, setPlanChangesOpen] = useState(false)
   const [renewTarget, setRenewTarget] = useState(null)
   const [renewPlan, setRenewPlan] = useState('STANDARD')
@@ -135,7 +133,6 @@ export default function CustomerListPage() {
 
         extra={<Space>
           <Button onClick={() => setPlanChangesOpen(true)}>Yêu cầu nâng gói</Button>
-          <Button type="primary" icon={<UserAddOutlined />} onClick={() => setCreateOpen(true)}>Tạo hồ sơ khách hàng</Button>
         </Space>}
       />
 
@@ -160,9 +157,6 @@ export default function CustomerListPage() {
         onClose={() => setDetail((d) => ({ ...d, open: false }))}
         onCreateInvoice={(c) => navigate('/invoices', { state: { createFor: c.id } })}
         onRenew={startRenewal} />
-
-      <CustomerCreateModal open={createOpen} nextCode={`CUST-VN${String(rows.length + 1).padStart(2, '0')}`}
-        onClose={() => setCreateOpen(false)} onCreated={(row) => setRows((rs) => [...rs, row])} />
 
       <CustomerPlanChangeRequestsModal open={planChangesOpen} onClose={() => setPlanChangesOpen(false)}
         onChanged={() => customerApi.getAll({ page: 0, size: 100 }).then(setRows).catch(e => message.error(e.message))} />

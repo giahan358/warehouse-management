@@ -1,7 +1,7 @@
 import { enumLabel } from './enumLabels';
 
 export const outboundPaymentLabel = (order) => {
-  if (order.carrierCode === 'SELF_PICKUP' || order.carrier === 'SELF_PICKUP') return 'Không thu hộ — nhận tại kho';
+  if (order.carrierCode === 'SELF_PICKUP' || order.carrier === 'SELF_PICKUP') return 'Nhận tại kho';
   if (!order.paymentMethod || ['VNPAY', 'PAID_EXTERNALLY', 'NO_CHARGE'].includes(order.paymentMethod)) return enumLabel('NO_COLLECTION');
   return enumLabel(order.paymentMethod);
 };

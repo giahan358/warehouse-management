@@ -47,7 +47,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                       AND (:status IS NULL OR u.status = :status)
                       AND (:loginMethod IS NULL OR u.login_method = :loginMethod)
                       AND (:hasCustomerProfile IS NULL OR (c.id IS NOT NULL) = :hasCustomerProfile)
-                    ORDER BY u.id
+                    ORDER BY u.created_at DESC, u.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(*)

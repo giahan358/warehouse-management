@@ -455,6 +455,7 @@ class WarehouseApplicationTests {
 		CustomerRepository customerRepository = mock(CustomerRepository.class);
 		Customer customer = mock(Customer.class);
 		when(customer.getServicePackage()).thenReturn(com.warehouse.common.enums.ServicePackage.STANDARD);
+		when(customer.getCapacityM3()).thenReturn(new BigDecimal("100"));
 		when(customerRepository.findLockedById(2L)).thenReturn(Optional.of(customer));
 		when(customerRepository.sumStoredVolume(2L)).thenReturn(new BigDecimal("99.50"));
 		when(customerRepository.sumReservedInboundVolume(2L)).thenReturn(BigDecimal.ONE);

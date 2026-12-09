@@ -31,6 +31,7 @@ import { formatCurrency, formatDate, formatNumber } from '../../utils/customerFo
 import { outboundPaymentLabel, shippingFeeNotice } from '../../utils/outboundPayment';
 import { enumLabel } from '../../utils/enumLabels';
 import { formatQuantityInput as formatRequestedQuantity } from '../../utils/quantityInput';
+import { OUTBOUND_FILTERS, outboundFilterStatus } from '../../utils/outboundStatusFilters';
 
 const pageSize = 10;
 const codStatusLabels = {
@@ -58,9 +59,12 @@ export default function OutboundPage() {
   useEffect(() => {
     if (!createOpen) return;
     let active = true;
-    setBusinessProfile(null);
-    setPrefillLoading(true);
-    customerApi.profile.get().then((profile) => {
+    Promise.resolve().then(() => {
+      if (!active) return null;
+      setBusinessProfile(null);
+      setPrefillLoading(true);
+      return customerApi.profile.get();
+    }).then((profile) => {
       if (!active || !profile) return;
       setBusinessProfile(profile);
       const defaults = {
@@ -212,7 +216,7 @@ export default function OutboundPage() {
     { title: 'Số mặt hàng', dataIndex: 'itemCount', key: 'itemCount', render: (value) => formatNumber(value) },
     { title: 'Thu tiền hàng', key: 'collection', render: (_, record) => outboundPaymentLabel(record) },
     { title: 'COD', dataIndex: 'codAmount', key: 'codAmount', render: (value, record) => record.paymentMethod === 'COD' ? formatCurrency(value) : '—' },
-    { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value, record) => <CustomerStatusTag status={value} label={record.carrier === 'SELF_PICKUP' && value === 'DELIVERED' ? 'Đã nhận tại kho' : undefined} /> },
+    { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (value, record) => <CustomerStatusTag status={value} label={OUTBOUND_FILTERS.find(option => option.value === outboundFilterStatus(record))?.label} /> },
     {
       title: 'Thao tác',
       key: 'actions',
@@ -227,11 +231,7 @@ export default function OutboundPage() {
 
   const statusTabs = [
     { key: '', label: 'Tất cả' },
-    { key: 'PENDING', label: `Chờ xử lý (${counts.data?.pending ?? '—'})` },
-    { key: 'PREPARING', label: `Đang soạn (${counts.data?.preparing ?? '—'})` },
-    { key: 'PACKED', label: `Đã đóng gói (${counts.data?.packed ?? '—'})` },
-    { key: 'IN_DELIVERY', label: `Đang giao (${counts.data?.inDelivery ?? '—'})` },
-    { key: 'DELIVERED', label: `Đã giao (${counts.data?.delivered ?? '—'})` },
+    ...OUTBOUND_FILTERS.map(option => ({ key: option.value, text: option.label, label: `${option.label} (${counts.data?.[option.countKey] ?? '—'})` })),
   ];
 
   const orderItemColumns = [
@@ -272,7 +272,7 @@ export default function OutboundPage() {
             value={status || undefined}
             allowClear
             placeholder="Tất cả trạng thái"
-            options={statusTabs.slice(1).map((tab) => ({ value: tab.key, label: tab.label.split(' (')[0] }))}
+            options={OUTBOUND_FILTERS.map(({ value, label }) => ({ value, label }))}
             onChange={(value) => { setStatus(value || ''); setPage(0); }}
             style={{ width: 180 }}
           />
@@ -386,7 +386,7 @@ export default function OutboundPage() {
           <>
             <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
               <Descriptions.Item label="Mã đơn"><span className="customer-code-link">{selectedOrder.orderCode}</span></Descriptions.Item>
-              <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedOrder.status} label={selectedOrder.carrier === 'SELF_PICKUP' && selectedOrder.status === 'DELIVERED' ? 'Đã nhận tại kho' : undefined} /></Descriptions.Item>
+              <Descriptions.Item label="Trạng thái"><CustomerStatusTag status={selectedOrder.status} label={OUTBOUND_FILTERS.find(option => option.value === outboundFilterStatus(selectedOrder))?.label} /></Descriptions.Item>
               <Descriptions.Item label="Ngày tạo">{formatDate(selectedOrder.createdAt, true)}</Descriptions.Item>
               <Descriptions.Item label="Thu tiền hàng">{outboundPaymentLabel(selectedOrder)}</Descriptions.Item>
               {selectedOrder.paymentMethod === 'COD' && <Descriptions.Item label="Tiền hàng thu hộ">{formatCurrency(selectedOrder.codAmount)}</Descriptions.Item>}

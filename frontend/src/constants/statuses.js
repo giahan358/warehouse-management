@@ -58,7 +58,7 @@ export const FULFILLMENT_STATUS = {
   PENDING: { label: 'Chờ lấy hàng', ...red },
   PICKING: { label: 'Đang lấy hàng', ...blue },
   PACKED: { label: 'Đã đóng gói', ...cyan },
-  HANDED_OVER: { label: 'Đã bàn giao xe', ...gray },
+  HANDED_OVER: { label: 'Đã bàn giao cho ĐVVC', ...gray },
   IN_DELIVERY: { label: 'Đang giao hàng', ...blue },
   DELIVERED: { label: 'Giao thành công', ...green },
   RETURNED: { label: 'Chuyển hoàn kho', ...red },
@@ -72,12 +72,7 @@ export const FULFILLMENT_NEXT = {
   HANDED_OVER: 'IN_DELIVERY',
 }
 
-export const STAFF_STOCK_STATUS = {
-  SAFE: { label: 'Đủ an toàn', ...cyan },
-  LOW: { label: 'Cảnh báo thiếu', ...blue },
-  OUT: { label: 'Hết hàng', ...red },
-  EXPIRING: { label: 'Cận hạn sử dụng', ...orange },
-}
+export const STAFF_STOCK_STATUS = STOCK_STATUS
 
 export const APPEARANCE_OPTIONS = [
   { value: 'OK', label: 'Nguyên vẹn 100%' },

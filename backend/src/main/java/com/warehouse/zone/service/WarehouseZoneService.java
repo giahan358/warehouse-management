@@ -43,21 +43,15 @@ public class WarehouseZoneService {
 
     @Transactional
     public ZoneResponse create(ZoneRequest request, String email) {
-        String code = request.zoneCode().trim().toUpperCase(Locale.ROOT);
-        try {
-            jdbc.update("INSERT INTO warehouse_zones(zone_code,name,capacity_m3,storage_condition,status,created_by,updated_by) VALUES(?,?,?,?, 'ACTIVE', (SELECT id FROM users WHERE LOWER(email)=LOWER(?)), (SELECT id FROM users WHERE LOWER(email)=LOWER(?)))",
-                    code, request.name().trim(), request.capacityM3(), blankToNull(request.storageCondition()), email, email);
-        } catch (DuplicateKeyException ex) {
-            throw new BusinessException(HttpStatus.CONFLICT, "ZONE_CODE_EXISTS", "Mã zone đã tồn tại");
-        }
-        Long id = jdbc.queryForObject("SELECT id FROM warehouse_zones WHERE zone_code=?", Long.class, code);
-        replaceCategories(id, request.allowedCategories());
-        return selectOne(id);
+        throw new BusinessException(HttpStatus.CONFLICT,"FIXED_WAREHOUSE_ZONES","Kho cố định ba zone A, B, C; không hỗ trợ thêm zone.");
+
     }
 
     @Transactional
     public ZoneResponse update(Long id, ZoneUpdateRequest request, String email) {
         ZoneResponse current = selectOne(id);
+        if (!java.util.Set.of("A","B","C").contains(current.zoneCode()) || request.capacityM3().compareTo(new BigDecimal("2000")) != 0)
+            throw new BusinessException(HttpStatus.CONFLICT,"ZONE_CAPACITY_FIXED","Sức chứa mỗi zone cố định 2.000 m³.");
         if (request.capacityM3().compareTo(current.usedM3()) < 0)
             throw new BusinessException(HttpStatus.CONFLICT, "ZONE_CAPACITY_BELOW_USAGE", "Sức chứa không được thấp hơn thể tích đang sử dụng");
         jdbc.update("UPDATE warehouse_zones SET name=?,capacity_m3=?,storage_condition=?,updated_by=(SELECT id FROM users WHERE LOWER(email)=LOWER(?)) WHERE id=?",
@@ -68,6 +62,7 @@ public class WarehouseZoneService {
 
     @Transactional
     public ZoneResponse setStatus(Long id, ZoneStatusRequest request) {
+        if (!"ACTIVE".equals(request.status())) throw new BusinessException(HttpStatus.CONFLICT,"FIXED_WAREHOUSE_ZONES","Ba zone luôn hoạt động trong mô hình kho cố định.");
         ZoneResponse zone = selectOne(id);
         if ("INACTIVE".equals(request.status()) && zone.usedM3().signum() > 0)
             throw new BusinessException(HttpStatus.CONFLICT, "ZONE_HAS_STOCK", "Không thể ngừng zone đang chứa hàng");
