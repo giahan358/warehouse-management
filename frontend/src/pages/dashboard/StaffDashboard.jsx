@@ -8,7 +8,6 @@ import {
 import { useNavigate } from 'react-router-dom'
 import dashboardApi from '../../api/dashboardApi'
 import inventoryApi from '../../api/inventoryApi'
-import inboundApi from '../../api/inboundApi'
 import PageHeader from '../../components/common/PageHeader'
 import StatCard from '../../components/common/StatCard'
 import StatusTag from '../../components/common/StatusTag'
@@ -203,15 +202,13 @@ export default function StaffDashboard() {
         receiptId={asnTask?.receiptId}
         onClose={() => setAsnTask(null)}
 
-        onCount={async () => {
-          try {
-            await inboundApi.startReceipt(asnTask.receiptId)
-            navigate(asnTask.to)
-            setAsnTask(null)
-            await fetchData()
-          } catch (error) {
-            message.error(error?.response?.data?.error?.message ?? error?.response?.data?.message ?? error.message ?? 'Không thể bắt đầu tiếp nhận phiếu ASN')
-          }
+        onCheckin={() => {
+          setAsnTask(null)
+          navigate('/staff/inbound')
+        }}
+        onCount={() => {
+          navigate(asnTask.to)
+          setAsnTask(null)
         }}
       />
     </div>

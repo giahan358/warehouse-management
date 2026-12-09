@@ -18,6 +18,7 @@ import { enumLabel } from '../../utils/enumLabels'
 import { formatNumber } from '../../utils/formatCurrency'
 import { formatDateTime } from '../../utils/formatDate'
 import { formatCountingNote, isDamageAppearance } from '../../utils/inboundCountingNote'
+import { canCountReceipt } from '../../utils/inboundWorkflow'
 
 const isCounted = (l) => l.actual !== null && l.actual !== undefined
 const diffOf = (l) => (isCounted(l) ? l.actual - l.expected : 0)
@@ -99,7 +100,7 @@ export default function InboundDetailPage() {
   }, [lines])
 
   const allCounted = lines.length > 0 && stats.countedLines === lines.length
-  const canCount = receipt?.status === 'RECEIVING'
+  const canCount = canCountReceipt(receipt)
   const reportLine = lines.find((line) => line.sku === reportSku)
 
   useEffect(() => {
@@ -137,6 +138,7 @@ export default function InboundDetailPage() {
   }
 
   const saveDraft = async () => {
+    if (!canCount) return message.warning('Cần check-in vào Dock trước khi kiểm đếm')
     const missingAppearance = lines.find(line => {
       const value = reportDrafts[line.sku] ?? line
       return value.damaged > 0 && !isDamageAppearance(value.appearance)
@@ -164,6 +166,7 @@ export default function InboundDetailPage() {
   }, [lines])
 
   const saveDiscrepancyTemporary = async () => {
+    if (!canCount) return message.warning('Cần check-in vào Dock trước khi kiểm đếm')
     if (!reportSku) return
     const selectedLine = lines.find((line) => line.sku === reportSku)
     const selectedDraft = reportDrafts[reportSku]
@@ -190,6 +193,7 @@ export default function InboundDetailPage() {
   }
 
   const requestConfirm = useCallback(() => {
+    if (!canCount) return message.warning('Cần check-in vào Dock trước khi kiểm đếm')
     if (!allCounted) {
       return message.error('Còn mặt hàng chưa được kiểm đếm')
     }
@@ -199,9 +203,10 @@ export default function InboundDetailPage() {
       return
     }
     setConfirmOpen(true)
-  }, [allCounted, lines, startDiscrepancyReport])
+  }, [canCount, allCounted, lines, startDiscrepancyReport])
 
   const doConfirm = async () => {
+    if (!canCount) return message.warning('Cần check-in vào Dock trước khi kiểm đếm')
     if (placementError) return message.error(placementError)
     const missingLocation = lines.find(line => !line.bin || line.bin === '—')
     if (missingLocation) return message.error(`Chọn vị trí BIN/Rack cho ${missingLocation.name} trước khi xác nhận nhập kho.`)
@@ -261,11 +266,11 @@ export default function InboundDetailPage() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Enter' && e.target === document.body && receipt?.status === 'RECEIVING' && !editing && !confirmOpen) requestConfirm()
+      if (e.key === 'Enter' && e.target === document.body && canCount && !editing && !confirmOpen) requestConfirm()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [requestConfirm, editing, confirmOpen, receipt?.status])
+  }, [requestConfirm, editing, confirmOpen, canCount])
 
   if (loading || !receipt) return <Loading />
 
@@ -367,6 +372,10 @@ export default function InboundDetailPage() {
           </div>
         }
       />
+
+      {!canCount && ['SCHEDULED', 'RECEIVING'].includes(receipt.status) && <div role="alert" className="card-flat" style={{ marginBottom: 16, background: '#fffbe6' }}>
+        Cần chọn Dock và xác nhận check-in thành công tại màn hình lịch nhập kho trước khi kiểm đếm.
+      </div>}
 
       {/* Thông tin phiếu */}
       <div className="card-flat">

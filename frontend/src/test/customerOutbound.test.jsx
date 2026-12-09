@@ -1,11 +1,19 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { message, Modal } from 'antd';
 import { customerApi } from '../api/customerPortalApi';
 import CustomerOutboundPage from '../pages/outbound/CustomerOutboundPage';
 
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  // Ant Design's static messages/modals own React roots outside the rendered page.
+  // Dispose them and finish queued React work before Vitest tears down jsdom.
+  await act(async () => {
+    cleanup();
+    message.destroy();
+    Modal.destroyAll();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
   vi.restoreAllMocks();
 });
 
@@ -86,7 +94,9 @@ describe('Customer outbound requests', () => {
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(dialog.getByLabelText('Tên người nhận'));
     await user.paste('Người nhận riêng');
-    resolveProfile({ legalRepresentative: 'Tên trong hồ sơ', phone: '0901111222', address: 'Địa chỉ hồ sơ' });
+    await act(async () => {
+      resolveProfile({ legalRepresentative: 'Tên trong hồ sơ', phone: '0901111222', address: 'Địa chỉ hồ sơ' });
+    });
     await waitFor(() => expect(dialog.getByLabelText('Số điện thoại')).toHaveValue('0901111222'));
     expect(dialog.getByLabelText('Tên người nhận')).toHaveValue('Người nhận riêng');
   }, 20000);

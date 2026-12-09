@@ -11,6 +11,7 @@ import { formatNumber } from '../../utils/formatCurrency'
 import AsnCreateModal from '../../components/forms/AsnCreateModal'
 import AsnDetailModal from '../../components/common/AsnDetailModal'
 import vehicleApi from '../../api/vehicleApi'
+import { canCountReceipt } from '../../utils/inboundWorkflow'
 
 const DOCK_OPTIONS = [
   { value: 'D-01', label: 'Dock D-01 · Hàng nhẹ' },
@@ -112,7 +113,10 @@ export default function InboundListPage({ staff = false }) {
   }
 
   const columns = [
-    {title:'Kiểm đếm',render:(_,r) => <Button size="small" onClick={() => navigate('/staff/counting/'+(r.receiptId ?? r.id))}>Mở phiếu</Button>},
+    {title:'Kiểm đếm',render:(_,r) => <Button size="small"
+      disabled={!canCountReceipt(r) && !['CONFIRMED', 'CANCELLED'].includes(r.status)}
+      title={!canCountReceipt(r) && ['SCHEDULED', 'RECEIVING'].includes(r.status) ? 'Cần check-in vào Dock trước khi kiểm đếm' : undefined}
+      onClick={() => navigate('/staff/counting/'+(r.receiptId ?? r.id))}>Mở phiếu</Button>},
     {
       title: 'MÃ PHIẾU ASN', dataIndex: 'id',
       render: (v, r) => <span className="mono-link" style={r.status === 'CANCELLED' ? { color: '#727786' } : undefined}>{r.status === 'CANCELLED' && <span style={{ color: '#ba1a1a' }}>⊗ </span>}{v}</span>,

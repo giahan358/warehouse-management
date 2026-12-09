@@ -5,10 +5,11 @@ import inboundApi from '../../api/inboundApi'
 import { formatNumber } from '../../utils/formatCurrency'
 import { enumLabel } from '../../utils/enumLabels'
 import DocumentPdfButton from './DocumentPdfButton'
+import { canCountReceipt } from '../../utils/inboundWorkflow'
 
 const label = { fontSize: 11, color: '#727786', textTransform: 'uppercase' }
 
-export default function AsnDetailModal({ open, receiptId, onClose, onCount, readOnly = false }) {
+export default function AsnDetailModal({ open, receiptId, onClose, onCount, onCheckin, readOnly = false }) {
   // Lưu kết quả kèm id; chỉ setState trong callback của API, không setState đồng bộ trong effect
   const [result, setResult] = useState({ id: null, data: null })
 
@@ -23,6 +24,7 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
 
   const asn = result.id === receiptId ? result.data : null
   const loading = open && !asn
+  const canCount = canCountReceipt(asn)
 
   const columns = [
     { title: 'STT', width: 60, render: (_, __, i) => String(i + 1).padStart(2, '0') },
@@ -54,7 +56,8 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
           <Button onClick={onClose}>Đóng</Button>
           {asn && <DocumentPdfButton resource="inbound-receipts" id={asn.receiptId ?? receiptId} filename={`phieu-nhap-${asn.id}.pdf`} />}
           {!readOnly && <span style={{ display: 'inline-flex', gap: 8 }}>
-            <Button type="primary" icon={<CheckSquareOutlined />} disabled={!asn} onClick={onCount}>
+            {asn?.status === 'SCHEDULED' && onCheckin && <Button onClick={onCheckin}>Check-in vào Dock</Button>}
+            <Button type="primary" icon={<CheckSquareOutlined />} disabled={!canCount} onClick={() => { if (canCount) onCount?.() }}>
               Vào màn hình Kiểm đếm & Nhập SL thực tế
             </Button>
           </span>}
@@ -93,7 +96,11 @@ export default function AsnDetailModal({ open, receiptId, onClose, onCount, read
       <Table rowKey="sku" size="small" loading={loading} columns={columns} dataSource={asn?.lines ?? []} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 760 }} />
 
       {!readOnly && <div style={{ marginTop: 16, padding: 8, background: '#e6f0ff', borderRadius: 8, fontSize: 13 }}>
-        <InfoCircleOutlined style={{ color: '#0057c2' }} /> Bước tiếp theo: tìm SKU trong phiếu, nhập số lượng thực đếm và ghi nhận chênh lệch nếu có.
+        <InfoCircleOutlined style={{ color: '#0057c2' }} /> {canCount
+          ? 'Bước tiếp theo: tìm SKU trong phiếu, nhập số lượng thực đếm và ghi nhận chênh lệch nếu có.'
+          : asn && ['SCHEDULED', 'RECEIVING'].includes(asn.status)
+            ? 'Cần chọn Dock và xác nhận check-in thành công trước khi vào màn hình kiểm đếm.'
+            : 'Chỉ phiếu đang tiếp nhận và đã có Dock mới được kiểm đếm.'}
       </div>}
     </Modal>
   )
