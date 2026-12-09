@@ -5,6 +5,7 @@ import inboundApi from '../../api/inboundApi'
 import PageHeader from '../../components/common/PageHeader'
 import StatusTag from '../../components/common/StatusTag'
 import { INBOUND_STATUS } from '../../constants/statuses'
+import { canCountReceipt } from '../../utils/inboundWorkflow'
 
 // Danh sách phiếu đang kiểm đếm (RECEIVING) → mở phiếu để đếm & xác nhận
 export default function StaffCountingListPage() {
@@ -31,7 +32,9 @@ export default function StaffCountingListPage() {
     { title: 'TRẠNG THÁI', dataIndex: 'status', render: (v) => <StatusTag map={INBOUND_STATUS} status={v} /> },
     {
       title: '', align: 'right',
-      render: (_, r) => <Button type="primary" size="small" onClick={() => navigate(`/staff/counting/${r.receiptId ?? r.id}`)}>Mở phiếu kiểm đếm</Button>,
+      render: (_, r) => <Button type="primary" size="small" disabled={!canCountReceipt(r)}
+        title={!canCountReceipt(r) ? 'Cần check-in vào Dock trước khi kiểm đếm' : undefined}
+        onClick={() => navigate(`/staff/counting/${r.receiptId ?? r.id}`)}>Mở phiếu kiểm đếm</Button>,
     },
   ]
 
