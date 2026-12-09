@@ -26,7 +26,7 @@ it.each([null, 'D-01'])('requires a successful check-in even when the scheduled 
 it('keeps counting disabled for an old receiving receipt without a Dock', async () => {
   vi.spyOn(inboundApi, 'getAsnDetail').mockResolvedValue({ ...receipt, status: 'RECEIVING', dock: '—' })
   render(<AsnDetailModal open receiptId={41} onCount={vi.fn()} onClose={vi.fn()} />)
-  await screen.findByText('Doanh nghiệp thử (CUS-1)')
+  await screen.findByText(/Khách hàng:\s*Doanh nghiệp thử \(CUS-1\)/)
   expect(countButton()).toBeDisabled()
   expect(screen.getByText(/Cần chọn Dock và xác nhận check-in thành công/)).toBeInTheDocument()
 })
