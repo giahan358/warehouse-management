@@ -166,7 +166,7 @@ export default function InvoiceListPage() {
       <div className="card-flat" style={{ padding: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: 16 }}>
           <b>Danh Sách Hóa Đơn Dịch Vụ Kho Vận <span className="chip">{filteredRows.length} bản ghi</span></b>
-          <span className="text-muted">Dữ liệu giao dịch từ backend</span>
+          <span className="text-muted"></span>
         </div>
         <Table rowKey="id" loading={loading} columns={columns} dataSource={filteredRows}
           pagination={{ total: filteredRows.length, pageSize: 10, showSizeChanger: false, showTotal: (t) => `Tổng cộng ${t} hóa đơn phát sinh`, style: { padding: '0 16px' } }} />
