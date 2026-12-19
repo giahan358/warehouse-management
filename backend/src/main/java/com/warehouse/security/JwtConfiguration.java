@@ -24,6 +24,9 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 
 @Configuration
 public class JwtConfiguration {
@@ -41,7 +44,6 @@ public class JwtConfiguration {
         return new NimbusJwtEncoder(new ImmutableSecret<>(jwtSecretKey));
     }
 
-    @Bean
     public JwtDecoder jwtDecoder(
             SecretKey jwtSecretKey,
             @Value("${app.jwt.issuer:warehouse-api}") String issuer) {
@@ -49,6 +51,22 @@ public class JwtConfiguration {
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
         decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
+        return decoder;
+    }
+
+    @Bean
+    public JwtDecoder jwtDecoder(
+            SecretKey jwtSecretKey,
+            @Value("${app.jwt.issuer:warehouse-api}") String issuer,
+            RefreshTokenService refreshTokenService) {
+        NimbusJwtDecoder decoder = (NimbusJwtDecoder) jwtDecoder(jwtSecretKey, issuer);
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer),
+                jwt -> refreshTokenService.isSessionActive(jwt.getClaimAsString("sid"), jwt.getSubject())
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(
+                                new OAuth2Error(
+                                        "invalid_token", "Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.", null))));
         return decoder;
     }
 

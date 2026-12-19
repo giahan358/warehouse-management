@@ -35,7 +35,8 @@ public class DevAuthController {
     @PostMapping("/dev-login")
     public ApiResponse<AuthTokenResponse> devLogin(@Valid @RequestBody DevLoginRequest request, HttpServletResponse response) {
         AuthUserResponse user = authService.devLogin(request.email());
-        refreshTokenCookie.write(response, refreshTokenService.issue(user.id()));
-        return ApiResponse.success(jwtService.createToken(user), "Đăng nhập môi trường phát triển thành công");
+        var refreshToken = refreshTokenService.issue(user.id());
+        refreshTokenCookie.write(response, refreshToken);
+        return ApiResponse.success(jwtService.createToken(user, refreshToken.familyId()), "Đăng nhập môi trường phát triển thành công");
     }
 }

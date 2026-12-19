@@ -1,6 +1,6 @@
 import InternalAccountModal from '../components/forms/InternalAccountModal'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Layout, Badge, Avatar, Dropdown } from 'antd'
+import { Layout, Badge, Avatar, Dropdown, message } from 'antd'
 import { BellOutlined, BankOutlined, DownOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
@@ -41,9 +41,16 @@ export default function Header() {
       { key: 'password', label: 'Đổi mật khẩu' },
       { key: 'logout', label: 'Đăng xuất', danger: true },
     ],
-    onClick: ({ key }) => {
+    onClick: async ({ key }) => {
       if (key === 'password') setAccountMode('password')
-      if (key === 'logout') { logout(); navigate('/login', { replace: true }) }
+      if (key === 'logout') {
+        try {
+          await logout()
+          navigate('/login', { replace: true })
+        } catch {
+          message.error('Đã thoát phiên trên trình duyệt nhưng chưa thu hồi được phiên trên máy chủ. Vui lòng thử đăng xuất lại khi kết nối ổn định.')
+        }
+      }
     },
   }
 

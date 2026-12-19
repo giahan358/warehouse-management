@@ -46,8 +46,9 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         if (user.role() != com.warehouse.common.enums.UserRole.CUSTOMER) {
             throw new ServletException("Google OAuth is available for Customer accounts only");
         }
-        String token = jwtService.createToken(user).accessToken();
-        refreshTokenCookie.write(response, refreshTokenService.issue(user.id()));
+        var refreshToken = refreshTokenService.issue(user.id());
+        String token = jwtService.createToken(user, refreshToken.familyId()).accessToken();
+        refreshTokenCookie.write(response, refreshToken);
         response.sendRedirect(frontendBaseUrl + "/customer/overview#access_token=" + token);
     }
 }

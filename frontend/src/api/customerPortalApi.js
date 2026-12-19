@@ -1,5 +1,5 @@
-import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
-import { clearAccessToken } from './authToken'
+import axiosClient, { USE_MOCK, mockResolve, logoutSession } from './axiosClient'
+import { markSignedOut } from './authToken'
 import servicePlanApi from './servicePlanApi'
 import { outboundFilterStatus } from '../utils/outboundStatusFilters'
 import {
@@ -151,14 +151,10 @@ export const customerApi = {
         logoutError.cause = error
         throw logoutError
       }
-      clearAccessToken()
+      markSignedOut()
       return mockResolve(null)
     }
-    try {
-      return unwrap(await axiosClient.post('/auth/logout'))
-    } finally {
-      clearAccessToken()
-    }
+    return unwrap(await logoutSession())
   },
 
   dashboard: {

@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1")
-public class DocumentReportController {
+public class  DocumentReportController {
     private final DocumentReportService reports;
 
     public DocumentReportController(DocumentReportService reports) { this.reports = reports; }

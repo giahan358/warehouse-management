@@ -1,4 +1,5 @@
 import { Button, Result, Spin } from 'antd';
+import { useEffect, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router-dom';
 import { customerApi } from '../api/customerPortalApi';
 import CustomerLayout from '../layouts/CustomerLayout';
@@ -13,10 +14,23 @@ import CustomerRegisterPage from '../pages/auth/CustomerRegisterPage';
 import CustomerProfileCompletionPage from '../pages/profile/CustomerProfileCompletionPage';
 import useApiData from '../utils/useApiData';
 import rentalApi from '../api/rentalApi';
-import { getAccessToken } from '../api/authToken';
+import { getAccessToken, isSignedOut } from '../api/authToken';
 
 function CustomerRoleRoute() {
   const { data: user, loading, error, errorStatus, reload } = useApiData(customerApi.getIdentity);
+  const [signedOut, setSignedOut] = useState(isSignedOut);
+
+  useEffect(() => {
+    const onLogout = () => setSignedOut(isSignedOut());
+    window.addEventListener('warehouse:logout', onLogout);
+    window.addEventListener('storage', onLogout);
+    return () => {
+      window.removeEventListener('warehouse:logout', onLogout);
+      window.removeEventListener('storage', onLogout);
+    };
+  }, []);
+
+  if (signedOut) return <Navigate to="/customer/login" replace />;
 
   if (loading) {
     return <div className="customer-auth-loading"><Spin size="large" /></div>;
