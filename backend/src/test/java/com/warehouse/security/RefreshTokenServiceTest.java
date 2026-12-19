@@ -42,6 +42,7 @@ class RefreshTokenServiceTest {
         RefreshTokenService.IssuedRefreshToken issued = service.issue(42L);
 
         assertEquals(43, issued.value().length());
+        assertEquals(36, issued.familyId().length());
         assertEquals(Duration.ofDays(14), issued.maxAge());
 
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
@@ -131,15 +132,36 @@ class RefreshTokenServiceTest {
         service.revoke(" ");
         verify(jdbcTemplate, never()).update(anyString(), any(Object[].class));
 
+        when(jdbcTemplate.queryForMap(anyString(), any(Object[].class)))
+                .thenReturn(Map.of("family_id", "session-family"));
         service.revoke("token-to-revoke");
 
-        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
         verify(jdbcTemplate).update(
-                eq("UPDATE auth_refresh_tokens SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP) WHERE token_hash = ?"),
-                args.capture());
-        assertEquals(64, args.getValue()[0].toString().length());
-        assertFalse(args.getValue()[0].equals("token-to-revoke"));
+                eq("UPDATE auth_refresh_tokens SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP) WHERE family_id = ?"),
+                eq("session-family"));
+        ArgumentCaptor<Object> hash = ArgumentCaptor.forClass(Object.class);
+        verify(jdbcTemplate).queryForMap(
+                eq("SELECT family_id FROM auth_refresh_tokens WHERE token_hash = ? FOR UPDATE"), hash.capture());
+        assertEquals(64, hash.getValue().toString().length());
+        assertFalse(hash.getValue().equals("token-to-revoke"));
         assertEquals("warehouse_refresh_token", RefreshTokenService.cookieName());
+    }
+
+    @Test
+    void revokeIgnoresUnknownSessions() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(Object.class)))
+                .thenThrow(new EmptyResultDataAccessException(1));
+        service.revoke("unknown-session");
+        verify(jdbcTemplate, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void sessionRequiresAnUnrevokedUnexpiredTokenForTheSameUser() {
+        assertFalse(service.isSessionActive(null, "42"));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq("family"), eq("42")))
+                .thenReturn(1, 0);
+        org.junit.jupiter.api.Assertions.assertTrue(service.isSessionActive("family", "42"));
+        assertFalse(service.isSessionActive("family", "42"));
     }
 
     private Map<String, Object> row(Long id, String familyId, Timestamp expiresAt, Timestamp revokedAt) {

@@ -111,6 +111,12 @@ class WarehouseApplicationTests {
 	private JwtService jwtService;
 
 	@Autowired
+	private com.warehouse.security.RefreshTokenService refreshTokenService;
+
+	@Autowired
+	private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+	@Autowired
 	private JwtEncoder jwtEncoder;
 
 	@Autowired
@@ -207,7 +213,8 @@ class WarehouseApplicationTests {
 					null,
 					null,
 					false);
-			String validToken = jwtService.createToken(authUser).accessToken();
+			var refreshToken = refreshTokenService.issue(user.getId());
+			String validToken = jwtService.createToken(authUser, refreshToken.familyId()).accessToken();
 
 			mockMvc.perform(post("/api/v1/auth/logout")
 							.header(org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer " + validToken))
@@ -230,7 +237,20 @@ class WarehouseApplicationTests {
 							.header(org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer " + validToken))
 					.andExpect(status().isForbidden())
 					.andExpect(jsonPath("$.error.code").value("ACCOUNT_LOCKED"));
+
+			user.setStatus(UserStatus.ACTIVE);
+			userRepository.saveAndFlush(user);
+			mockMvc.perform(post("/api/v1/auth/logout")
+						.cookie(new Cookie("warehouse_refresh_token", refreshToken.value())))
+					.andExpect(status().isOk());
+			mockMvc.perform(get("/api/v1/auth/me")
+						.header(org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer " + validToken))
+					.andExpect(status().isUnauthorized());
+			mockMvc.perform(post("/api/v1/auth/refresh")
+						.cookie(new Cookie("warehouse_refresh_token", refreshToken.value())))
+					.andExpect(status().isUnauthorized());
 		} finally {
+			jdbcTemplate.update("DELETE FROM auth_refresh_tokens WHERE user_id = ?", user.getId());
 			userRepository.deleteById(user.getId());
 		}
 	}
@@ -341,9 +361,10 @@ class WarehouseApplicationTests {
 	}
 
 	@Test
-	void logoutRequiresAuthenticationAndReturnsSuccessForAuthenticatedRequest() throws Exception {
+	void logoutClearsCookieEvenWhenAccessTokenIsMissing() throws Exception {
 		mockMvc.perform(post("/api/v1/auth/logout"))
-				.andExpect(status().isUnauthorized());
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true));
 
 		mockMvc.perform(post("/api/v1/auth/logout")
 						.with(SecurityMockMvcRequestPostProcessors.jwt()))

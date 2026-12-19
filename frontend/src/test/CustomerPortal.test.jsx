@@ -1,7 +1,8 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import axiosClient from '../api/axiosClient';
 import App from '../App';
+import { markSignedOut } from '../api/authToken';
 
 vi.mock('../api/axiosClient', async (importOriginal) => {
   const actual = await importOriginal();
@@ -54,10 +55,21 @@ function mockCustomerApi(role = 'CUSTOMER') {
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
 describe('customer portal routes', () => {
+  it('removes the customer screen immediately when this browser signs out', async () => {
+    mockCustomerApi();
+    window.history.replaceState({}, '', '/customer/products');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Danh mục & Thông tin sản phẩm' })).toBeInTheDocument();
+    act(() => markSignedOut());
+    await waitFor(() => expect(window.location.pathname).toBe('/customer/login'));
+    expect(screen.queryByRole('heading', { name: 'Danh mục & Thông tin sản phẩm' })).not.toBeInTheDocument();
+  });
+
   it.each([500, undefined])('redirects a browser without a token when identity fails with %s', async (status) => {
     vi.spyOn(axiosClient, 'get').mockImplementation(async path => {
       if (path === '/service-plans') return response([]);

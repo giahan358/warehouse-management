@@ -44,6 +44,7 @@ public class RefreshTokenService {
         if (rawToken == null || rawToken.isBlank()) throw invalidToken();
         Map<String, Object> row;
         try {
+            lockTokenOwner(rawToken);
             row = jdbcTemplate.queryForMap(
                     "SELECT id, user_id, family_id, expires_at, revoked_at FROM auth_refresh_tokens WHERE token_hash = ? FOR UPDATE",
                     hash(rawToken));
@@ -70,7 +71,30 @@ public class RefreshTokenService {
     @Transactional
     public void revoke(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) return;
-        jdbcTemplate.update("UPDATE auth_refresh_tokens SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP) WHERE token_hash = ?", hash(rawToken));
+        try {
+            lockTokenOwner(rawToken);
+            Map<String, Object> row = jdbcTemplate.queryForMap(
+                    "SELECT family_id FROM auth_refresh_tokens WHERE token_hash = ? FOR UPDATE", hash(rawToken));
+            jdbcTemplate.update("UPDATE auth_refresh_tokens SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP) WHERE family_id = ?",
+                    row.get("family_id"));
+        } catch (org.springframework.dao.EmptyResultDataAccessException ignored) {
+            // Logging out an unknown or already removed session is idempotent.
+        }
+    }
+
+    private void lockTokenOwner(String rawToken) {
+        // Serialize refresh and logout before either operation locks a token row.
+        Long userId = jdbcTemplate.queryForObject(
+                "SELECT user_id FROM auth_refresh_tokens WHERE token_hash = ?", Long.class, hash(rawToken));
+        jdbcTemplate.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE", Long.class, userId);
+    }
+
+    public boolean isSessionActive(String familyId, String userId) {
+        if (familyId == null || familyId.isBlank()) return false;
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM auth_refresh_tokens WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP",
+                Integer.class, familyId, userId);
+        return count != null && count > 0;
     }
 
     private IssuedRefreshToken create(Long userId, String familyId) {
@@ -81,7 +105,7 @@ public class RefreshTokenService {
         jdbcTemplate.update(
                 "INSERT INTO auth_refresh_tokens (user_id, token_hash, family_id, expires_at, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
                 userId, hash(raw), familyId, expiresAt);
-        return new IssuedRefreshToken(raw, Duration.ofDays(ttlDays));
+        return new IssuedRefreshToken(raw, Duration.ofDays(ttlDays), familyId);
     }
 
     private String hash(String raw) {
@@ -104,6 +128,10 @@ public class RefreshTokenService {
         return new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
     }
 
-    public record IssuedRefreshToken(String value, Duration maxAge) {}
+    public record IssuedRefreshToken(String value, Duration maxAge, String familyId) {
+        public IssuedRefreshToken(String value, Duration maxAge) {
+            this(value, maxAge, null);
+        }
+    }
     public record RefreshSession(Long userId, IssuedRefreshToken replacement) {}
 }

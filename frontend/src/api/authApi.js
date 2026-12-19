@@ -1,5 +1,5 @@
-import axiosClient, { USE_MOCK, mockResolve } from './axiosClient'
-import { clearAccessToken, setAccessToken } from './authToken'
+import axiosClient, { USE_MOCK, mockResolve, logoutSession } from './axiosClient'
+import { markSignedOut, startSession } from './authToken'
 import { accountsMock } from '../mocks/accounts'
 import { unwrapApi } from './apiResponse'
 
@@ -26,7 +26,7 @@ export const login = async (email, password) => {
     if (!result?.accessToken || !result.user) {
       throw new Error('Phản hồi đăng nhập không chứa JWT hoặc thông tin tài khoản.')
     }
-    setAccessToken(result.accessToken)
+    startSession(result.accessToken)
     return toUser(result?.user)
   }
 
@@ -50,6 +50,7 @@ export const login = async (email, password) => {
     }
   }
   failedAttempts.delete(key)
+  startSession(null)
   // Không trả mật khẩu về cho FE
   return { id: acc.id, name: acc.name, email: acc.email, role: acc.role, org: acc.org }
 }
@@ -64,12 +65,11 @@ export const me = async () => {
   return toUser(await axiosClient.get('/auth/me'))
 }
 export const logout = async () => {
-  if (USE_MOCK) return mockResolve(null)
-  try {
-    await axiosClient.post('/auth/logout')
-  } finally {
-    clearAccessToken()
+  if (USE_MOCK) {
+    markSignedOut()
+    return mockResolve(null)
   }
+  await logoutSession()
 }
 
 export default { login, register, me, logout }

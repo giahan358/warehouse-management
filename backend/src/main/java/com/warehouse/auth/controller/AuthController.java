@@ -117,8 +117,9 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<AuthTokenResponse> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
         AuthUserResponse user = authService.login(request);
-        refreshTokenCookie.write(response, refreshTokenService.issue(user.id()));
-        return ApiResponse.success(jwtService.createToken(user), "Đăng nhập thành công");
+        var refreshToken = refreshTokenService.issue(user.id());
+        refreshTokenCookie.write(response, refreshToken);
+        return ApiResponse.success(jwtService.createToken(user, refreshToken.familyId()), "Đăng nhập thành công");
     }
 
     @PostMapping("/refresh")
@@ -131,7 +132,7 @@ public class AuthController {
                 .getEmail();
         AuthUserResponse user = authService.getCurrentUser(email);
         refreshTokenCookie.write(response, session.replacement());
-        return ApiResponse.success(jwtService.createToken(user), "Làm mới phiên đăng nhập thành công");
+        return ApiResponse.success(jwtService.createToken(user, session.replacement().familyId()), "Làm mới phiên đăng nhập thành công");
     }
 
     @PostMapping("/setup-password")
@@ -148,7 +149,6 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    @SecurityRequirement(name = "bearerAuth")
     public ApiResponse<Void> logout(
             @CookieValue(name = "warehouse_refresh_token", required = false) String rawToken,
             HttpServletResponse response) {

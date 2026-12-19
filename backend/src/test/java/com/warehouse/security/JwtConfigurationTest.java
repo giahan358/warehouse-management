@@ -20,6 +20,46 @@ class JwtConfigurationTest {
     private static final String ISSUER = "warehouse-api";
 
     @Test
+    void springUsesSessionAwareDecoder() {
+        try (var context = new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(
+                    new org.springframework.core.env.MapPropertySource("test", java.util.Map.of("app.jwt.secret", SECRET)));
+            context.registerBean(RefreshTokenService.class, () -> org.mockito.Mockito.mock(RefreshTokenService.class));
+            context.registerBean(com.warehouse.user.repository.UserRepository.class,
+                    () -> org.mockito.Mockito.mock(com.warehouse.user.repository.UserRepository.class));
+            context.register(JwtConfiguration.class);
+            context.refresh();
+            String token = encode(context.getBean(JwtEncoder.class), Instant.now().plusSeconds(60));
+            assertThrows(JwtException.class, () -> context.getBean(JwtDecoder.class).decode(token));
+        }
+    }
+
+    @Test
+    void sessionValidatorRejectsAccessTokenAfterItsSessionIsRevoked() {
+        JwtConfiguration configuration = new JwtConfiguration();
+        SecretKey secretKey = configuration.jwtSecretKey(SECRET);
+        RefreshTokenService sessions = org.mockito.Mockito.mock(RefreshTokenService.class);
+        org.mockito.Mockito.when(sessions.isSessionActive("session-family", "42")).thenReturn(true, false);
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(ISSUER).issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60))
+                .subject("42").claim("role", "CUSTOMER").claim("sid", "session-family").build();
+        String token = configuration.jwtEncoder(secretKey).encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+        JwtDecoder decoder = configuration.jwtDecoder(secretKey, ISSUER, sessions);
+        assertEquals("42", decoder.decode(token).getSubject());
+        assertThrows(JwtException.class, () -> decoder.decode(token));
+    }
+
+    @Test
+    void sessionValidatorRejectsLegacyTokensWithoutSessionId() {
+        JwtConfiguration configuration = new JwtConfiguration();
+        SecretKey secretKey = configuration.jwtSecretKey(SECRET);
+        RefreshTokenService sessions = org.mockito.Mockito.mock(RefreshTokenService.class);
+        String token = encode(configuration.jwtEncoder(secretKey), Instant.now().plusSeconds(60));
+        assertThrows(JwtException.class, () -> configuration.jwtDecoder(secretKey, ISSUER, sessions).decode(token));
+    }
+
+    @Test
     void acceptsValidTokenAndRejectsTokenSignedWithAnotherKey() {
         JwtConfiguration configuration = new JwtConfiguration();
         SecretKey secretKey = configuration.jwtSecretKey(SECRET);

@@ -31,17 +31,21 @@ public class JwtService {
     }
 
     public AuthTokenResponse createToken(AuthUserResponse user) {
+        return createToken(user, null);
+    }
+
+    public AuthTokenResponse createToken(AuthUserResponse user, String familyId) {
         Objects.requireNonNull(user, "user");
         Instant issuedAt = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer(issuer)
                 .issuedAt(issuedAt)
                 .expiresAt(issuedAt.plusSeconds(expirationSeconds))
                 .subject(Objects.requireNonNull(user.id(), "user.id").toString())
-                .claim("role", user.role().name())
-                .build();
+                .claim("role", user.role().name());
+        if (familyId != null) claims.claim("sid", familyId);
         String token = jwtEncoder.encode(JwtEncoderParameters.from(
-                JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims.build())).getTokenValue();
         return new AuthTokenResponse(token, "Bearer", expirationSeconds, user);
     }
 }
