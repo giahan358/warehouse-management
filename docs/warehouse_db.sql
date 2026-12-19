@@ -1,4 +1,5 @@
--- Full database snapshot, including every migration through 20261208_02.
+-- Schema and demo seed data, including migrations through 20261208_02.
+-- Schema aligned with the current local warehouse_db; demo seed data is retained.
 -- Demo data completed on 2026-12-04. Import into an empty/disposable database only.
 -- Demo EMAIL accounts use SguDemo@2026; replace these accounts before public use.
 -- For a NEW or DISPOSABLE database: this script resets tables and sample data.
@@ -68,7 +69,7 @@ CREATE TABLE `users` (
   `email` varchar(255) UNIQUE NOT NULL,
   `phone` varchar(20),
   `password_hash` varchar(255),
-  `google_id` varchar(255) UNIQUE,
+  `google_id` varchar(255),
   `login_method` varchar(20) NOT NULL DEFAULT 'EMAIL' COMMENT 'EMAIL hoặc GOOGLE',
   `role` varchar(30) NOT NULL COMMENT 'ADMIN, WAREHOUSE_STAFF, CUSTOMER',
   `status` varchar(20) NOT NULL COMMENT 'ACTIVE, LOCKED',
@@ -380,7 +381,7 @@ ALTER TABLE `payments` ADD FOREIGN KEY (`confirmed_by`) REFERENCES `users` (`id`
 -- =====================================================================
 -- Bundled migration: 2026-11-04-account-setup-token.sql
 -- =====================================================================
--- Idempotently adds account-setup fields and the Google ID uniqueness constraint.
+-- Idempotently adds account-setup fields.
 -- The current warehouse_db.sql already contains these schema elements.
 
 SET @has_password_setup_token_hash = (
@@ -415,29 +416,7 @@ PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
 
-SET @has_unique_google_id = (
-    SELECT COUNT(*)
-    FROM information_schema.statistics s
-    WHERE s.table_schema = DATABASE()
-      AND s.table_name = 'users'
-      AND s.column_name = 'google_id'
-      AND s.non_unique = 0
-      AND (
-          SELECT COUNT(*)
-          FROM information_schema.statistics index_columns
-          WHERE index_columns.table_schema = s.table_schema
-            AND index_columns.table_name = s.table_name
-            AND index_columns.index_name = s.index_name
-      ) = 1
-);
-SET @migration_sql = IF(
-    @has_unique_google_id = 0,
-    'ALTER TABLE users ADD CONSTRAINT uq_users_google_id UNIQUE (google_id)',
-    'SELECT 1'
-);
-PREPARE migration_statement FROM @migration_sql;
-EXECUTE migration_statement;
-DEALLOCATE PREPARE migration_statement;
+-- google_id is nullable and has no unique index in the current local schema.
 
 -- =====================================================================
 -- Bundled migration: 2026-11-10-outbound-invoice-notes.sql
